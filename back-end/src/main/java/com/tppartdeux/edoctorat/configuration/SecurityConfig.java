@@ -60,10 +60,11 @@ public class SecurityConfig {
                 .headers(headers -> headers
                         .frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/login", "/api/register/**", "/api/verify-token/**",
+                        .requestMatchers("/error", "/api/login", "/api/register/**", "/api/verify-token/**",
                                 "/api/verify-email/**", "/api/resend-verification/**", "/api/request-password-reset/**",
                                 "/api/perform-password-reset/**", "/api/verify-is-prof/**", "/api/createProfesseur", "/api/createCandidat", "/api/createDirecteurCed", "/api/exempleUsers", "/api/actuator/health", "/api/debug-user/**")
                         .permitAll()
+                        .requestMatchers("/api/candidat-parcours/**").hasRole("CANDIDAT")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
@@ -73,7 +74,8 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(Arrays.asList("http://localhost:3000", "http://localhost:5173",
-                "http://localhost:4200", "http://127.0.0.1:4200", "http://localhost:8080"));
+                "http://127.0.0.1:5173", "http://localhost:4200", "http://127.0.0.1:4200",
+                "http://localhost:8080"));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);

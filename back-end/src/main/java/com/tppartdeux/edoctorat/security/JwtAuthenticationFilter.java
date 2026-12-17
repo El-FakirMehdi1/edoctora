@@ -25,27 +25,60 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     JwtTokenService jwtTokenService;
     @Autowired
     private CustomUserDetailsService userDetailsService;
-
-
+    
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-            throws ServletException, IOException {
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain
+    ) throws ServletException, IOException {
 
         String token = jwtTokenService.resolveToken(request);
-        if (token != null &&jwtTokenService.validateToken(token)){
-            String username = jwtTokenService.extractUsername(token);
-            UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-            UsernamePasswordAuthenticationToken auth =
-                    new UsernamePasswordAuthenticationToken(
-                            userDetails,
-                            null,
-                            userDetails.getAuthorities()
-                    );
-            //Optional but standard: add the WebAuthenticationDetailsSource line so details like remote IP are stored.
-            auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-            SecurityContextHolder.getContext().setAuthentication(auth);
+
+        System.out.println("\n===== JWT DEBUG =====");
+        System.out.println("Request URI: " + request.getRequestURI());
+        System.out.println("Token exists: " + (token != null));
+
+        if (token != null) {
+
+            boolean valid = jwtTokenService.validateToken(token);
+            System.out.println("Token valid: " + valid);
+
+            if (valid) {
+                String username = jwtTokenService.extractUsername(token);
+                System.out.println("Username: " + username);
+
+                UserDetails userDetails =
+                        userDetailsService.loadUserByUsername(username);
+
+                System.out.println("Authorities: " +
+                        userDetails.getAuthorities());
+
+                UsernamePasswordAuthenticationToken auth =
+                        new UsernamePasswordAuthenticationToken(
+                                userDetails,
+                                null,
+                                userDetails.getAuthorities()
+                        );
+
+                auth.setDetails(
+                        new WebAuthenticationDetailsSource()
+                                .buildDetails(request)
+                );
+
+                SecurityContextHolder.getContext()
+                        .setAuthentication(auth);
+
+                System.out.println("Authenticated: " +
+                        SecurityContextHolder.getContext()
+                                .getAuthentication().isAuthenticated());
+            }
         }
+
+        System.out.println("=====================");
+
         filterChain.doFilter(request, response);
     }
+
 
 }

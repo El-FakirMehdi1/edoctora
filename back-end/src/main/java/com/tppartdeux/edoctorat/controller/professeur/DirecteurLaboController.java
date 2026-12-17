@@ -6,6 +6,7 @@ import com.tppartdeux.edoctorat.dto.professeur.*;
 
 import com.tppartdeux.edoctorat.model.auth.User;
 import com.tppartdeux.edoctorat.model.professeur.*;
+import com.tppartdeux.edoctorat.model.candidat.Postuler;
 import com.tppartdeux.edoctorat.repository.auth.UserRepository;
 import com.tppartdeux.edoctorat.repository.professeur.CommissionProfesseurRepository;
 import com.tppartdeux.edoctorat.repository.professeur.ProfesseurRepository;
@@ -213,64 +214,102 @@ public class DirecteurLaboController {
     }
 
     // POST /api/commission-with-details/ - Create commission with full details
+
     @PostMapping("/commission-with-details/")
-    public ResponseEntity<?> createCommissionWithDetails(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> createCommissionWithDetails(
+            @RequestBody Map<String, Object> body) {
+
         try {
-            // Validate required fields
-            if (!body.containsKey("dateCommission") || !body.containsKey("heure") || 
-                !body.containsKey("lieu") || !body.containsKey("labo")) {
+            // 1. Validate required fields
+            if (!body.containsKey("dateCommission")
+                    || !body.containsKey("heure")
+                    || !body.containsKey("lieu")
+                    || !body.containsKey("labo")) {
+
                 return ResponseEntity.status(400).body(Map.of(
-                    "error", "Missing required fields",
-                    "message", "dateCommission, heure, lieu, and labo are required"
+                        "error", "Missing required fields",
+                        "message", "dateCommission, heure, lieu, and labo are required"
                 ));
             }
 
-            // Create the commission first
+            // 2. Create the commission
             Commission commission = new Commission();
-            commission.setDateCommission(LocalDate.parse(body.get("dateCommission").toString()));
-            commission.setHeure(LocalTime.parse(body.get("heure").toString()));
+
+            commission.setDateCommission(
+                    LocalDate.parse(body.get("dateCommission").toString())
+            );
+
+            commission.setHeure(
+                    LocalTime.parse(body.get("heure").toString())
+            );
+
             commission.setLieu((String) body.get("lieu"));
-            
-            // Validate and set laboratory
+
+            // 3. Find and validate laboratory
             Long laboId = Long.valueOf(body.get("labo").toString());
+
             Laboratoire labo = laboratoireService.findById(laboId).orElse(null);
+
             if (labo == null) {
                 return ResponseEntity.status(400).body(Map.of(
-                    "error", "Invalid laboratory ID",
-                    "message", "Laboratoire avec l'ID " + laboId + " n'existe pas. Veuillez vérifier votre configuration."
+                        "error", "Invalid laboratory ID",
+                        "message", "Laboratoire avec l'ID " + laboId
+                                + " n'existe pas. Veuillez vérifier votre configuration."
                 ));
             }
+
             commission.setLabo(labo);
 
             Commission createdCommission = commissionService.create(commission);
 
-            // Add participants (professors) to the commission
+            // 4. Add professors as participants
             if (body.containsKey("participantIds")) {
+
                 @SuppressWarnings("unchecked")
-                List<Integer> participantIds = (List<Integer>) body.get("participantIds");
+                List<Integer> participantIds =
+                        (List<Integer>) body.get("participantIds");
+
                 for (Integer profId : participantIds) {
+
                     professeurService.findById(profId.longValue()).ifPresent(prof -> {
+
                         CommissionProfesseurs cp = CommissionProfesseurs.builder()
                                 .commission(createdCommission)
                                 .professeur(prof)
                                 .build();
+
                         commissionProfesseurRepository.save(cp);
                     });
                 }
             }
 
-            // Create examiners for selected candidates and subjects
-            if (body.containsKey("sujetIds") && body.containsKey("candidatCnes")) {
+            // 5. Create examiners for selected candidates and subjects
+            if (body.containsKey("sujetIds")
+                    && body.containsKey("candidatCnes")) {
+
                 @SuppressWarnings("unchecked")
-                List<Integer> sujetIds = (List<Integer>) body.get("sujetIds");
+                List<Integer> sujetIds =
+                        (List<Integer>) body.get("sujetIds");
+
                 @SuppressWarnings("unchecked")
-                List<String> candidatCnes = (List<String>) body.get("candidatCnes");
+                List<String> candidatCnes =
+                        (List<String>) body.get("candidatCnes");
 
                 for (String cne : candidatCnes) {
-                    // Find the candidate's postuler record to get the associated sujet
-                    postulerService.findByCandidatCne(cne).ifPresent(postuler -> {
-                        if (sujetIds.contains(postuler.getSujet().getId().intValue())) {
-                            // Create examiner entry for this candidate
+
+                    // Get all applications of this candidate
+                    List<Postuler> postulations =
+                            postulerService.findAllByCandidatCne(cne);
+
+                    for (Postuler postuler : postulations) {
+
+                        Integer sujetId =
+                                postuler.getSujet().getId().intValue();
+
+                        // Only keep subjects selected for this commission
+                        if (sujetIds.contains(sujetId)) {
+
+                            // Create examiner
                             Examiner examiner = Examiner.builder()
                                     .commission(createdCommission)
                                     .sujet(postuler.getSujet())
@@ -281,42 +320,61 @@ public class DirecteurLaboController {
                                     .publier(false)
                                     .valider(false)
                                     .build();
+
                             examinerService.create(examiner);
                         }
-                    });
+                    }
                 }
             }
 
-            // Get participants and sujets for response
-            List<Professeur> participants = commissionProfesseurRepository.findByCommission(createdCommission)
-                    .stream()
-                    .map(CommissionProfesseurs::getProfesseur)
-                    .collect(Collectors.toList());
+            // 6. Get participants for response
+            List<Professeur> participants =
+                    commissionProfesseurRepository.findByCommission(createdCommission)
+                            .stream()
+                            .map(CommissionProfesseurs::getProfesseur)
+                            .collect(Collectors.toList());
 
-            List<Sujet> sujets = examinerService.findByCommission(createdCommission)
-                    .stream()
-                    .map(Examiner::getSujet)
-                    .distinct()
-                    .collect(Collectors.toList());
+            // 7. Get subjects for response
+            List<Sujet> sujets =
+                    examinerService.findByCommission(createdCommission)
+                            .stream()
+                            .map(Examiner::getSujet)
+                            .distinct()
+                            .collect(Collectors.toList());
 
+            // 8. Return created commission
             return new ResponseEntity<>(
-                    dtoMapper.toCommissionResponse(createdCommission, participants, sujets),
-                    HttpStatus.CREATED);
+                    dtoMapper.toCommissionResponse(
+                            createdCommission,
+                            participants,
+                            sujets
+                    ),
+                    HttpStatus.CREATED
+            );
+
         } catch (java.time.format.DateTimeParseException e) {
+
             return ResponseEntity.status(400).body(Map.of(
-                "error", "Invalid date or time format",
-                "message", "Format de date ou d'heure invalide. Utilisez le format correct (YYYY-MM-DD pour la date, HH:mm pour l'heure)"
+                    "error", "Invalid date or time format",
+                    "message", "Format de date ou d'heure invalide. "
+                            + "Utilisez YYYY-MM-DD pour la date et HH:mm pour l'heure."
             ));
+
         } catch (NumberFormatException e) {
+
             return ResponseEntity.status(400).body(Map.of(
-                "error", "Invalid number format",
-                "message", "L'ID du laboratoire doit être un nombre valide"
+                    "error", "Invalid number format",
+                    "message", "L'ID du laboratoire doit être un nombre valide"
             ));
+
         } catch (Exception e) {
+
             e.printStackTrace();
+
             return ResponseEntity.status(400).body(Map.of(
-                "error", "Commission creation failed",
-                "message", "Erreur lors de la création de la commission: " + e.getMessage()
+                    "error", "Commission creation failed",
+                    "message", "Erreur lors de la création de la commission: "
+                            + e.getMessage()
             ));
         }
     }
@@ -396,16 +454,32 @@ public class DirecteurLaboController {
     }
 
     // GET /api/get-sujet-candidat/{id}/ - Get candidats for a sujet
+
     @GetMapping("/get-sujet-candidat/{id}/")
     public ResponseEntity<ResultDTO<ExaminerResponse>> getSujetCandidats(@PathVariable Long id) {
+
         Sujet sujet = sujetService.findById(id).orElse(null);
+
         if (sujet == null) {
             return ResponseEntity.notFound().build();
         }
 
-        List<Examiner> examiners = examinerService.findBySujet(sujet);
-        List<ExaminerResponse> responses = examiners.stream()
-                .map(dtoMapper::toExaminerResponse)
+        // Get candidates who applied for this subject
+        List<Postuler> postulations = postulerService.findBySujet(sujet);
+
+        // Convert Postuler to ExaminerResponse
+        List<ExaminerResponse> responses = postulations.stream()
+                .map(postuler -> ExaminerResponse.builder()
+                        .id(null)
+                        .sujet(dtoMapper.toSujetResponse(postuler.getSujet()))
+                        .cne(postuler.getCandidat().getCne())
+                        .candidat(dtoMapper.toCandidatResponse(postuler.getCandidat()))
+                        .noteDossier(null)
+                        .noteEntretien(null)
+                        .decision(null)
+                        .commission(null)
+                        .publier(false)
+                        .build())
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(ResultDTO.of(responses));

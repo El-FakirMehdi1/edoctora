@@ -181,13 +181,7 @@ const Login = () => {
       } else {
         const errorData = await response.json().catch(() => ({}));
         
-        if (response.status === 403 && errorData.error === 'EMAIL_NOT_VERIFIED') {
-          toast.error('Veuillez vérifier votre email avant de vous connecter', {
-            description: 'Un email de vérification vous a été envoyé lors de l\'inscription',
-          });
-        } else {
-          toast.error(errorData.error || 'Identifiants incorrects');
-        }
+        toast.error(errorData.error || 'Identifiants incorrects');
       }
     } catch (error) {
       console.error('Login error:', error);

@@ -17,7 +17,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
-import { getCandidatInfo, updateCandidatInfo, CandidatResponse } from '@/api/candidatService';
+import {
+  getCandidatFile,
+  getCandidatInfo,
+  updateCandidatInfo,
+  uploadCandidatFile,
+  CandidatResponse
+} from '@/api/candidatService';
 
 interface CandidatInfo {
   nom: string;
@@ -36,6 +42,7 @@ interface CandidatInfo {
   pays: string;
   fonctionnaire: string;
   pathPhoto?: string;
+  pathCv?: string;
 }
 
 interface ApiError extends Error {
@@ -59,7 +66,10 @@ const InfoPersonnellesPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedCv, setSelectedCv] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [savedPhotoUrl, setSavedPhotoUrl] = useState<string | null>(null);
+  const [isDownloadingCv, setIsDownloadingCv] = useState(false);
 
   const [formData, setFormData] = useState<CandidatInfo>({
     nom: '',
@@ -102,7 +112,8 @@ const InfoPersonnellesPage: React.FC = () => {
           telCandidat: candidatData.telCandidat || '',
           pays: candidatData.pays || 'Maroc',
           fonctionnaire: candidatData.fonctionnaire || 'non',
-          pathPhoto: candidatData.pathPhoto
+          pathPhoto: candidatData.pathPhoto,
+          pathCv: candidatData.pathCv
         });
 
         // Update localStorage with latest user info
@@ -129,6 +140,47 @@ const InfoPersonnellesPage: React.FC = () => {
     fetchData();
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+
+    if (!formData.pathPhoto) {
+      setSavedPhotoUrl(null);
+      return;
+    }
+
+    getCandidatFile('photo')
+      .then((file) => {
+        objectUrl = URL.createObjectURL(file);
+        if (active) {
+          setSavedPhotoUrl(objectUrl);
+        } else {
+          URL.revokeObjectURL(objectUrl);
+        }
+      })
+      .catch((err: unknown) => {
+        console.error('Error loading candidat photo:', err);
+        if (active) {
+          setError('Impossible de charger votre photo enregistrée.');
+        }
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [formData.pathPhoto]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
   const handleInputChange = (field: keyof CandidatInfo, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     setError(null);
@@ -138,13 +190,62 @@ const InfoPersonnellesPage: React.FC = () => {
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
+      const extension = file.name.split('.').pop()?.toLowerCase();
+      const allowedTypes = ['image/png', 'image/jpeg', 'image/bmp'];
+      const allowedExtensions = ['png', 'jpg', 'jpeg', 'bmp'];
+      if (!allowedTypes.includes(file.type) && !allowedExtensions.includes(extension || '')) {
+        setError('Veuillez sélectionner une image PNG, JPEG ou BMP.');
+        event.target.value = '';
+        return;
+      }
       if (file.size > 1000000) {
         setError('La taille du fichier ne peut pas être supérieure à 1 Mo.');
+        event.target.value = '';
         return;
       }
       setSelectedFile(file);
       setPreviewUrl(URL.createObjectURL(file));
       setError(null);
+    }
+  };
+
+  const handleCvSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (file.name.split('.').pop()?.toLowerCase() !== 'pdf') {
+      setError('Le CV doit être un fichier PDF.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 1000000) {
+      setError('La taille du CV ne peut pas être supérieure à 1 Mo.');
+      event.target.value = '';
+      return;
+    }
+
+    setSelectedCv(file);
+    setError(null);
+    setSuccess(null);
+  };
+
+  const handleCvDownload = async () => {
+    setIsDownloadingCv(true);
+    setError(null);
+    try {
+      const file = await getCandidatFile('cv');
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'cv.pdf';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: unknown) {
+      console.error('Error downloading candidat CV:', err);
+      const apiError = err as ApiError;
+      setError(apiError.friendlyMessage || 'Impossible de télécharger votre CV.');
+    } finally {
+      setIsDownloadingCv(false);
     }
   };
 
@@ -173,6 +274,20 @@ const InfoPersonnellesPage: React.FC = () => {
       };
 
       await updateCandidatInfo(updateData);
+
+      if (selectedFile) {
+        const updatedCandidat = await uploadCandidatFile('photo', selectedFile);
+        setFormData((previous) => ({ ...previous, pathPhoto: updatedCandidat.pathPhoto }));
+        setSelectedFile(null);
+        setPreviewUrl(null);
+      }
+
+      if (selectedCv) {
+        const updatedCandidat = await uploadCandidatFile('cv', selectedCv);
+        setFormData((previous) => ({ ...previous, pathCv: updatedCandidat.pathCv }));
+        setSelectedCv(null);
+      }
+
       setSuccess('Vos informations ont été mises à jour avec succès.');
 
       // Update localStorage
@@ -244,7 +359,7 @@ const InfoPersonnellesPage: React.FC = () => {
             <div className="flex items-center gap-6">
               <div className="relative group">
                 <Avatar className="w-24 h-24 border-2 border-gray-200">
-                  <AvatarImage src={previewUrl || formData.pathPhoto} />
+                  <AvatarImage src={previewUrl || savedPhotoUrl || undefined} />
                   <AvatarFallback className="text-xl bg-gray-100 text-gray-600">
                     {formData.prenom.charAt(0)}{formData.nom.charAt(0)}
                   </AvatarFallback>
@@ -269,6 +384,35 @@ const InfoPersonnellesPage: React.FC = () => {
                 </p>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="text-lg">Curriculum vitae</CardTitle>
+            <CardDescription>Importez votre CV au format PDF (taille max : 1 Mo)</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Input
+              id="cv-upload"
+              type="file"
+              accept="application/pdf,.pdf"
+              onChange={handleCvSelect}
+              className="max-w-sm"
+            />
+            {selectedCv && (
+              <p className="text-sm text-gray-600">Nouveau fichier : {selectedCv.name}</p>
+            )}
+            {formData.pathCv && !selectedCv && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleCvDownload}
+                disabled={isDownloadingCv}
+              >
+                {isDownloadingCv ? 'Téléchargement...' : 'Télécharger mon CV enregistré'}
+              </Button>
+            )}
           </CardContent>
         </Card>
 

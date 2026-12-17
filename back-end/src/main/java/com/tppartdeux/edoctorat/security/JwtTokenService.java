@@ -169,15 +169,35 @@ public class JwtTokenService {
     /**
      * Validate token (checks expiration and signature)
      */
+
     public boolean validateToken(String token) {
         try {
-            extractAllClaims(token);
-            return !isTokenExpired(token);
+            Claims claims = extractAllClaims(token);
+
+            System.out.println("Current backend time: " + new Date());
+            System.out.println("Token issued at: " + claims.getIssuedAt());
+            System.out.println("Token expires at: " + claims.getExpiration());
+
+            return !claims.getExpiration().before(new Date());
+
+        } catch (io.jsonwebtoken.ExpiredJwtException e) {
+
+            System.out.println("JWT ERROR: Token expired");
+            System.out.println("Backend time: " + new Date());
+            System.out.println("Token expiration: " +
+                    e.getClaims().getExpiration());
+
+            return false;
+
         } catch (Exception e) {
+            System.out.println("JWT ERROR: " +
+                    e.getClass().getSimpleName());
+
             return false;
         }
     }
-    
+
+
     /**
      * Extract all claims from token
      */

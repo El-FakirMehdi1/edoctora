@@ -89,6 +89,10 @@ const CreateCommissionWizard: React.FC<CreateCommissionWizardProps> = ({
             for (const sujetId of selectedSujets) {
                 try {
                     const response = await DirecteurLaboService.getSujetCandidats(sujetId);
+                    console.log("Sujet ID:", sujetId);
+console.log("Candidates response:", response);
+console.log("Response results:", response?.results);
+
                     const sujet = allSujets.find(s => s.id === sujetId);
                     if (response.results) {
                         response.results.forEach(examiner => {

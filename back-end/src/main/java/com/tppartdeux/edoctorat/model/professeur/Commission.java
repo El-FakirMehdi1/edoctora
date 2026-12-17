@@ -7,7 +7,8 @@ import java.time.LocalTime;
 
 @Entity
 @Table(name = "professeur_commission")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder

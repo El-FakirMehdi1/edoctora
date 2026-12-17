@@ -39,20 +39,34 @@ public class AnnexeService {
         return annexeRepository.findByDiplome(diplome);
     }
 
+    public Optional<Annexe> findByDiplomeAndTypeAnnexe(Diplome diplome, String typeAnnexe) {
+        return annexeRepository.findByDiplomeAndTypeAnnexe(diplome, typeAnnexe);
+    }
+
     public List<Annexe> findByTypeAnnexe(String typeAnnexe) {
         return annexeRepository.findByTypeAnnexe(typeAnnexe);
+    }
+
+    public Annexe saveFileForDiplome(Diplome diplome, String typeAnnexe, String titre, String pathFile) {
+        Annexe annexe = annexeRepository.findByDiplomeAndTypeAnnexe(diplome, typeAnnexe)
+                .orElseGet(Annexe::new);
+        annexe.setTypeAnnexe(typeAnnexe);
+        annexe.setTitre(titre);
+        annexe.setPathFile(pathFile);
+        annexe.setDiplome(diplome);
+        return annexeRepository.save(annexe);
     }
 
     // Update
     public Annexe update(Long id, Annexe annexeDetails) {
         Annexe annexe = annexeRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Annexe not found with id: " + id));
-        
+
         annexe.setTypeAnnexe(annexeDetails.getTypeAnnexe());
         annexe.setTitre(annexeDetails.getTitre());
         annexe.setPathFile(annexeDetails.getPathFile());
         annexe.setDiplome(annexeDetails.getDiplome());
-        
+
         return annexeRepository.save(annexe);
     }
 

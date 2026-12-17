@@ -15,4 +15,10 @@ public interface PostulerRepository extends JpaRepository<Postuler, Long> {
     List<Postuler> findBySujet(Sujet sujet);
     Optional<Postuler> findByCandidatAndSujet(Candidat candidat, Sujet sujet);
     Optional<Postuler> findByCandidat_Cne(String cne);
+    Optional<Postuler> findByCandidat_CneAndSujet_Id(
+            String cne,
+            Long sujetId
+    );
+    List<Postuler> findAllByCandidat_Cne(String cne);
+
 }

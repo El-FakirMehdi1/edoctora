@@ -59,7 +59,7 @@ const SujetsPage: React.FC = () => {
     setLoading(true);
     try {
       const response = await ProfesseurService.getSujets();
-      setSujets(response.results || []);
+      setSujets(response || []);
     } catch (error) {
       console.error('Error fetching sujets:', error);
       setSujets([]);
@@ -88,32 +88,48 @@ const SujetsPage: React.FC = () => {
     }
   };
 
-  const handleCreateSujet = async () => {
-    try {
-      const newSujet = {
-        titre: sujetFormData.titre,
-        description: sujetFormData.description,
-        formationDoctorale: sujetFormData.formationDoctorale ? parseInt(sujetFormData.formationDoctorale) : undefined,
-        coDirecteur: sujetFormData.coDirecteur ? parseInt(sujetFormData.coDirecteur) : undefined,
-      };
+  
+const handleCreateSujet = async () => {
+  try {
+    const newSujet = {
+      titre: sujetFormData.titre,
+      description: sujetFormData.description,
+      formationDoctoraleId: sujetFormData.formationDoctorale
+        ? parseInt(sujetFormData.formationDoctorale)
+        : undefined,
+      coDirecteurId: sujetFormData.coDirecteur
+        ? parseInt(sujetFormData.coDirecteur)
+        : undefined,
+    };
 
-      await ProfesseurService.createSujet(newSujet);
-      toast({
-        title: "Succès",
-        description: "Le sujet a été créé avec succès",
-      });
-      setSujetFormData({ titre: '', description: '', formationDoctorale: '', coDirecteur: '' });
-      setIsSujetDialogOpen(false);
-      await fetchSujets();
-    } catch (error) {
-      console.error('Error creating sujet:', error);
-      toast({
-        title: "Erreur",
-        description: "Erreur lors de la création du sujet",
-        variant: "destructive",
-      });
-    }
-  };
+    await ProfesseurService.createSujet(newSujet);
+
+    toast({
+      title: "Succès",
+      description: "Le sujet a été créé avec succès",
+    });
+
+    setSujetFormData({
+      titre: '',
+      description: '',
+      formationDoctorale: '',
+      coDirecteur: '',
+    });
+
+    setIsSujetDialogOpen(false);
+    await fetchSujets();
+
+  } catch (error) {
+    console.error('Error creating sujet:', error);
+
+    toast({
+      title: "Erreur",
+      description: "Erreur lors de la création du sujet",
+      variant: "destructive",
+    });
+  }
+};
+
 
   const filteredSujets = sujets.filter(sujet =>
     sujet.titre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -212,7 +228,7 @@ const SujetsPage: React.FC = () => {
                     <TableCell>
                       {sujet.formationDoctorale?.titre || 'N/A'}
                     </TableCell>
-                    <TableCell>{formatDate(sujet.dateDepot)}</TableCell>
+                    <TableCell>-</TableCell>
                     <TableCell>
                       {sujet.coDirecteur 
                         ? `${sujet.coDirecteur.prenom} ${sujet.coDirecteur.nom}`

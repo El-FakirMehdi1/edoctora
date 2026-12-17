@@ -75,13 +75,14 @@ public class SendGridEmailService {
             request.setBody(mail.build());
             
             Response response = sg.api(request);
-            
-            if (response.getStatusCode() >= 200 && response.getStatusCode() < 300) {
-                System.out.println("✅ Email sent successfully to: " + toEmail);
-                System.out.println("SendGrid Status Code: " + response.getStatusCode());
-            } else {
-                System.err.println("⚠️ SendGrid returned status: " + response.getStatusCode());
-                System.err.println("Response Body: " + response.getBody());
+
+            System.out.println("SendGrid Status: " + response.getStatusCode());
+            System.out.println("SendGrid Response: " + response.getBody());
+
+            if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
+                throw new RuntimeException(
+                        "SendGrid failed with status: " + response.getStatusCode()
+                );
             }
         } catch (IOException e) {
             System.err.println("❌ Failed to send email to: " + toEmail);

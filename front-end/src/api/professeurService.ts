@@ -41,20 +41,20 @@ export const ProfesseurService = {
   },
 
   // Get sujets for current professeur
-  getSujets: async (): Promise<ResultResponse<SujetResponse>> => {
-    try {
-      const response = await api.get<ResultResponse<SujetResponse>>('/api/sujets/');
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching sujets:', error);
-      throw error;
-    }
-  },
+ getSujets: async (): Promise<SujetResponse[]> => {
+  try {
+    const response = await api.get<SujetResponse[]>('/api/professeur/sujets');
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching sujets:', error);
+    throw error;
+  }
+},
 
   // Get sujet by ID
   getSujetById: async (id: number): Promise<SujetResponse> => {
     try {
-      const response = await api.get<SujetResponse>(`/api/sujets/${id}/`);
+      const response = await api.get<SujetResponse>(`/api/professeur/sujets/${id}/`);
       return response.data;
     } catch (error) {
       console.error('Error fetching sujet:', error);
@@ -63,20 +63,25 @@ export const ProfesseurService = {
   },
 
   // Create a new sujet
-  createSujet: async (sujet: {
-    titre: string;
-    description: string;
-    formationDoctorale?: number;
-    coDirecteur?: number;
-  }): Promise<SujetResponse> => {
-    try {
-      const response = await api.post<SujetResponse>('/api/sujets/', sujet);
-      return response.data;
-    } catch (error) {
-      console.error('Error creating sujet:', error);
-      throw error;
-    }
-  },
+  
+createSujet: async (sujet: {
+  titre: string;
+  description: string;
+  formationDoctoraleId?: number;
+  coDirecteurId?: number;
+}): Promise<SujetResponse> => {
+  try {
+    const response = await api.post<SujetResponse>(
+      '/api/professeur/sujets',
+      sujet
+    );
+    return response.data;
+  } catch (error) {
+    console.error('Error creating sujet:', error);
+    throw error;
+  }
+},
+
 
   // Update a sujet
   updateSujet: async (id: number, sujet: {
@@ -86,7 +91,7 @@ export const ProfesseurService = {
     coDirecteur?: number;
   }): Promise<SujetResponse> => {
     try {
-      const response = await api.put<SujetResponse>(`/api/sujets/${id}/`, sujet);
+      const response = await api.put<SujetResponse>(`/api/professeur/sujets/${id}/`, sujet);
       return response.data;
     } catch (error) {
       console.error('Error updating sujet:', error);
@@ -97,7 +102,7 @@ export const ProfesseurService = {
   // Delete a sujet
   deleteSujet: async (id: number): Promise<void> => {
     try {
-      await api.delete(`/api/sujets/${id}/`);
+      await api.delete(`/api/professeur/sujets/${id}/`);
     } catch (error) {
       console.error('Error deleting sujet:', error);
       throw error;

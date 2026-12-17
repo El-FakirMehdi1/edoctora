@@ -6,7 +6,8 @@ import lombok.*;
 
 @Entity
 @Table(name = "professeur_ced")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder

@@ -1,5 +1,7 @@
 package com.tppartdeux.edoctorat.controller.professeur;
 
+import com.tppartdeux.edoctorat.dto.professeur.CreateSujetRequest;
+import com.tppartdeux.edoctorat.dto.professeur.SujetResponse;
 import com.tppartdeux.edoctorat.model.professeur.Sujet;
 import com.tppartdeux.edoctorat.model.professeur.Professeur;
 import com.tppartdeux.edoctorat.model.professeur.FormationDoctorale;
@@ -32,15 +34,18 @@ public class SujetController {
 
     // Create
     @PostMapping("/professeur/sujets")
-    public ResponseEntity<Sujet> create(@RequestBody Sujet sujet) {
-        Sujet created = sujetService.create(sujet);
+    public ResponseEntity<Sujet> create(
+            @RequestBody CreateSujetRequest request) {
+
+        Sujet created = sujetService.createSujetForProfesseur(request);
+
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
     // Read All
     @GetMapping("/professeur/sujets")
-    public ResponseEntity<List<Sujet>> findAll() {
-        List<Sujet> sujets = sujetService.findAll();
+    public ResponseEntity<List<SujetResponse>> findAll() {
+        List<SujetResponse> sujets = sujetService.findAllForProfesseur();
         return ResponseEntity.ok(sujets);
     }
 
@@ -73,9 +78,10 @@ public class SujetController {
     // Read By Publier
     @GetMapping("/professeur/sujets/publier/{publier}")
     public ResponseEntity<List<Sujet>> findByPublier(@PathVariable Boolean publier) {
-        Optional<List<Sujet>> sujets = sujetService.findByPublier(publier);
-        return sujets.map(ResponseEntity::ok)
-                .orElse(ResponseEntity.ok(List.of()));
+
+        List<Sujet> sujets = sujetService.findByPublier(publier);
+
+        return ResponseEntity.ok(sujets);
     }
 
     // Read By Co-Directeur

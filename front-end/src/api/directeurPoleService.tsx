@@ -55,7 +55,7 @@ export const getAllInscriptions = async (): Promise<Result<Inscription>> => {
  * PATCH /api/publier-sujets/
  */
 export const publierSujets = async (): Promise<{ message: string }> => {
-  const response = await api.put('/api/publier-sujets/', {}, {});
+  const response = await api.patch('/api/publier-sujets/', {}, {});
   return response.data as { message: string };
 };
 
