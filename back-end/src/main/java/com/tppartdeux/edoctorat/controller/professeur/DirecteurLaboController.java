@@ -185,6 +185,60 @@ public class DirecteurLaboController {
         return ResponseEntity.ok(ResultDTO.of(responses, commissions.size(), null, null));
     }
 
+
+    @GetMapping("/commission/{id}/")
+    public ResponseEntity<?> getCommissionById(@PathVariable Long id) {
+
+        Commission commission = commissionService.findById(id).orElse(null);
+
+        if (commission == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        List<Professeur> participants =
+                commissionProfesseurRepository.findByCommission(commission)
+                        .stream()
+                        .map(CommissionProfesseurs::getProfesseur)
+                        .collect(Collectors.toList());
+
+        List<Sujet> sujets =
+                examinerService.findByCommission(commission)
+                        .stream()
+                        .map(Examiner::getSujet)
+                        .distinct()
+                        .collect(Collectors.toList());
+
+        CommissionResponse response =
+                dtoMapper.toCommissionResponse(commission, participants, sujets);
+
+        return ResponseEntity.ok(response);
+    }
+
+
+
+    @PutMapping("/commission/{id}/valider/")
+    public ResponseEntity<?> validerCommission(@PathVariable Long id) {
+
+        try {
+            Commission commission = commissionService.valider(id);
+
+            return ResponseEntity.ok(
+                    dtoMapper.toCommissionResponse(
+                            commission,
+                            Collections.emptyList(),
+                            Collections.emptyList()
+                    )
+            );
+
+        } catch (RuntimeException e) {
+
+            return ResponseEntity.badRequest().body(
+                    Map.of("error", e.getMessage())
+            );
+        }
+    }
+
+
     // POST /api/commission/ - Create commission
     @PostMapping("/commission/")
     public ResponseEntity<CommissionResponse> createCommission(@RequestBody Map<String, Object> body) {

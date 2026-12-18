@@ -158,17 +158,40 @@ public class DtoMapperService {
                 .build();
     }
 
-    public CommissionResponse toCommissionResponse(Commission commission, List<Professeur> participants, List<Sujet> sujets) {
+
+    public CommissionResponse toCommissionResponse(
+            Commission commission,
+            List<Professeur> participants,
+            List<Sujet> sujets) {
+
         if (commission == null) return null;
+
         return CommissionResponse.builder()
                 .id(commission.getId())
-                .dateCommission(commission.getDateCommission() != null ? commission.getDateCommission().toString() : null)
-                .heure(commission.getHeure() != null ? commission.getHeure().toString() : null)
-                .valider(false) // Default, adjust based on actual logic
+                .dateCommission(
+                        commission.getDateCommission() != null
+                                ? commission.getDateCommission().toString()
+                                : null)
+                .heure(
+                        commission.getHeure() != null
+                                ? commission.getHeure().toString()
+                                : null)
+                .valider(commission.getStatut() == StatutCommission.VALIDEE)
+                .statut(commission.getStatut())
                 .lieu(commission.getLieu())
-                .labo(commission.getLabo() != null ? commission.getLabo().getId() : null)
-                .participants(participants != null ? participants.stream().map(this::toProfesseurResponse).collect(Collectors.toList()) : Collections.emptyList())
-                .sujets(sujets != null ? sujets.stream().map(this::toSujetResponse).collect(Collectors.toList()) : Collections.emptyList())
+                .labo(commission.getLabo() != null
+                        ? commission.getLabo().getId()
+                        : null)
+                .participants(participants != null
+                        ? participants.stream()
+                        .map(this::toProfesseurResponse)
+                        .collect(Collectors.toList())
+                        : Collections.emptyList())
+                .sujets(sujets != null
+                        ? sujets.stream()
+                        .map(this::toSujetResponse)
+                        .collect(Collectors.toList())
+                        : Collections.emptyList())
                 .build();
     }
 

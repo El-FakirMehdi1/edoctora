@@ -25,6 +25,11 @@ public class Commission {
 
     @Column(nullable = false)
     private LocalTime heure;
+    
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private StatutCommission statut = StatutCommission.EN_ATTENTE;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "professeur_laboratoire_fk", nullable = false)

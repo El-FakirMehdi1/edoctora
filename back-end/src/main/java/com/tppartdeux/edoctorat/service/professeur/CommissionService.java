@@ -2,6 +2,7 @@ package com.tppartdeux.edoctorat.service.professeur;
 
 import com.tppartdeux.edoctorat.model.professeur.Commission;
 import com.tppartdeux.edoctorat.model.professeur.Laboratoire;
+import com.tppartdeux.edoctorat.model.professeur.StatutCommission;
 import com.tppartdeux.edoctorat.repository.professeur.CommissionRepository;
 import lombok.RequiredArgsConstructor;
 
@@ -76,4 +77,21 @@ public class CommissionService {
     public long count() {
         return commissionRepository.count();
     }
+
+    public Commission valider(Long id) {
+
+        Commission commission = commissionRepository.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Commission not found"));
+
+        if (commission.getStatut() != StatutCommission.EN_ATTENTE) {
+            throw new RuntimeException(
+                    "Cette commission n'est pas en attente");
+        }
+
+        commission.setStatut(StatutCommission.VALIDEE);
+
+        return commissionRepository.save(commission);
+    }
+
 }
