@@ -1,7 +1,10 @@
+
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
+
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+
 import {
     Table as DataTable,
     TableBody,
@@ -10,10 +13,9 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+
 import { Commission } from '@/models/Commission';
-import { Professeur } from '@/models/Professeur';
-import { Sujet } from '@/models/Sujet';
-import { Eye, CheckCircle } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import { DirecteurLaboService } from '@/api/directeurLaboService';
 
 interface CommissionsTabProps {
@@ -27,8 +29,10 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
     onCreateCommission,
     onValidateCommission
 }) => {
+
     const [commissions, setCommissions] = useState<Commission[]>([]);
     const [loading, setLoading] = useState(false);
+    const [validatingId, setValidatingId] = useState<number | null>(null);
 
     useEffect(() => {
         fetchCommissions();
@@ -36,49 +40,92 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
 
     const fetchCommissions = async () => {
         setLoading(true);
+
         try {
             const response = await DirecteurLaboService.getAllCommissions();
+
             console.log('Fetched commissions:', response);
-            
-            // Convert CommissionResponse[] to Commission[] by properly typing participants
-            const convertedCommissions: Commission[] = (response.results || []).map(commission => ({
-                id: commission.id,
-                dateCommission: commission.dateCommission,
-                heure: commission.heure,
-                valider: commission.valider,
-                lieu: commission.lieu,
-                labo: commission.labo,
-                participants: (commission.participants as unknown[]).map(p => {
-                    // Type guard to check if participant has required Professeur fields
-                    const participant = p as Record<string, unknown>;
-                    return {
-                        id: typeof participant.id === 'number' ? participant.id : 0,
-                        nom: typeof participant.nom === 'string' ? participant.nom : '',
-                        prenom: typeof participant.prenom === 'string' ? participant.prenom : ''
-                    };
-                }),
-                sujets: [] // subjects field is also unknown in response, initialize as empty array
-            }));
-            
+
+            const convertedCommissions: Commission[] =
+                (response.results || []).map(commission => ({
+                    id: commission.id,
+                    dateCommission: commission.dateCommission,
+                    heure: commission.heure,
+                    valider: commission.valider,
+                    lieu: commission.lieu,
+                    labo: commission.labo,
+
+                    participants: (commission.participants as unknown[]).map(p => {
+                        const participant = p as Record<string, unknown>;
+
+                        return {
+                            id: typeof participant.id === 'number'
+                                ? participant.id : 0,
+
+                            nom: typeof participant.nom === 'string'
+                                ? participant.nom : '',
+
+                            prenom: typeof participant.prenom === 'string'
+                                ? participant.prenom : ''
+                        };
+                    }),
+
+                    sujets: []
+                }));
+
             setCommissions(convertedCommissions);
+
         } catch (error) {
             console.error('Error fetching commissions:', error);
             setCommissions([]);
+
         } finally {
             setLoading(false);
         }
     };
 
     const filteredCommissions = commissions.filter(commission =>
-        commission.lieu.toLowerCase().includes(searchTerm.toLowerCase())
+        commission.lieu?.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
+    // Afficher le statut de la commission
     const getStatusBadge = (valider: boolean) => {
         return valider ? (
-            <Badge className="bg-green-500">Validé</Badge>
+            <Badge className="bg-green-500">
+                Validé
+            </Badge>
         ) : (
-            <Badge className="bg-yellow-500">Non validé</Badge>
+            <Badge className="bg-yellow-500">
+                En attente
+            </Badge>
         );
+    };
+
+    // Valider une commission
+    const handleValidate = async (commissionId: number) => {
+
+        setValidatingId(commissionId);
+
+        try {
+            // Appel Backend
+            await onValidateCommission(commissionId);
+
+            // Modifier l'état dans React après succès
+            setCommissions(previous =>
+                previous.map(commission =>
+                    commission.id === commissionId
+                        ? { ...commission, valider: true }
+                        : commission
+                )
+            );
+
+        } catch (error) {
+            console.error('Error validating commission:', error);
+            alert('Erreur lors de la validation de la commission.');
+
+        } finally {
+            setValidatingId(null);
+        }
     };
 
     return (
@@ -89,13 +136,14 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
             className="space-y-6"
         >
 
-
             {loading ? (
                 <div className="flex justify-center py-8">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                 </div>
             ) : (
+
                 <DataTable>
+
                     <TableHeader>
                         <TableRow>
                             <TableHead>Date</TableHead>
@@ -103,52 +151,91 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
                             <TableHead>Heure</TableHead>
                             <TableHead>Membres</TableHead>
                             <TableHead>Sujets</TableHead>
+                            <TableHead>Statut</TableHead>
                             <TableHead>Actions</TableHead>
                         </TableRow>
                     </TableHeader>
+
                     <TableBody>
+
                         {filteredCommissions.length > 0 ? (
-                            filteredCommissions.map((commission) => (
+
+                            filteredCommissions.map(commission => (
+
                                 <TableRow key={commission.id}>
+
                                     <TableCell>
-                                        {new Date(commission.dateCommission).toLocaleDateString('fr-FR')}
+                                        {new Date(
+                                            commission.dateCommission
+                                        ).toLocaleDateString('fr-FR')}
                                     </TableCell>
-                                    <TableCell>{commission.lieu}</TableCell>
-                                    <TableCell>{commission.heure}</TableCell>
-                                    <TableCell>{commission.participants.map((participant) => participant.nom).join(', ')}</TableCell>
-                                    <TableCell>{commission.sujets.map((sujet) => <div key={sujet.id}></div>)}</TableCell>
+
                                     <TableCell>
-                                        <div className="flex gap-2">
-                                            {!commission.valider && (
-                                                <Button 
-                                                    variant="default" 
-                                                    size="sm"
-                                                    onClick={() => onValidateCommission(commission.id)}
-                                                >
-                                                    <CheckCircle className="w-4 h-4 mr-1" />
-                                                    Valider
-                                                </Button>
-                                            )}
-                                        </div>
+                                        {commission.lieu}
                                     </TableCell>
+
+                                    <TableCell>
+                                        {commission.heure}
+                                    </TableCell>
+
+                                    <TableCell>
+                                        {commission.participants
+                                            .map(participant => participant.nom)
+                                            .join(', ')}
+                                    </TableCell>
+
+                                    <TableCell>
+                                        {commission.sujets.length} sujet(s)
+                                    </TableCell>
+
+                                    <TableCell>
+                                        {getStatusBadge(commission.valider)}
+                                    </TableCell>
+
+                                    <TableCell>
+
+                                        {!commission.valider && (
+
+                                            <Button
+                                                variant="default"
+                                                size="sm"
+                                                disabled={validatingId === commission.id}
+                                                onClick={() => handleValidate(commission.id)}
+                                            >
+                                                <CheckCircle className="w-4 h-4 mr-1" />
+
+                                                {validatingId === commission.id
+                                                    ? 'Validation...'
+                                                    : 'Valider'}
+                                            </Button>
+
+                                        )}
+
+                                    </TableCell>
+
                                 </TableRow>
+
                             ))
+
                         ) : (
+
                             <TableRow>
-                                <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                                <TableCell
+                                    colSpan={7}
+                                    className="text-center py-8 text-muted-foreground"
+                                >
                                     Aucune commission trouvée
                                 </TableCell>
                             </TableRow>
+
                         )}
+
                     </TableBody>
+
                 </DataTable>
+
             )}
 
-            {filteredCommissions.length === 0 && (
-                <div className="text-center py-8 text-muted-foreground">
-                    Aucune commission trouvée
-                </div>
-            )}
         </motion.div>
     );
 };

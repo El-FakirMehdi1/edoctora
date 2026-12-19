@@ -29,6 +29,7 @@ import com.tppartdeux.edoctorat.service.candidat.PostulerService;
 import com.tppartdeux.edoctorat.service.professeur.SujetService;
 import com.tppartdeux.edoctorat.service.auth.UserService;
 import com.tppartdeux.edoctorat.model.auth.User;
+import com.tppartdeux.edoctorat.dto.professeur.NotificationResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
@@ -406,10 +407,49 @@ public class CandidatController {
 
     // --- NOTIFICATIONS ---
 
+    // GET /api/candidat/notifications
     @GetMapping("/notifications")
-    public ResponseEntity<ResultDTO<Notification>> getCandidatNotifications() {
-        List<Notification> notifications = notificationService.findAll();
-        return ResponseEntity.ok(ResultDTO.of(notifications));
+    public ResponseEntity<ResultDTO<NotificationResponse>> getCandidatNotifications(
+            @RequestHeader("Authorization") String authHeader) {
+
+        try {
+            // 1. Récupérer le token
+            String token = authHeader.replace("Bearer ", "");
+
+            // 2. Récupérer l'utilisateur connecté
+            String username = jwtTokenService.getUsernameFromToken(token);
+
+            User user = userService.findByUsername(username).orElse(null);
+
+            if (user == null) {
+                return ResponseEntity.status(401).build();
+            }
+
+            // 3. Récupérer le candidat connecté
+            Candidat candidat = candidatService.findByUser(user).orElse(null);
+
+            if (candidat == null) {
+                return ResponseEntity.ok(
+                        ResultDTO.of(Collections.emptyList())
+                );
+            }
+
+            // 4. Récupérer uniquement ses notifications
+            List<Notification> notifications =
+                    notificationService.findByCandidat(candidat);
+
+            // 5. Transformer les Entities en DTO
+            List<NotificationResponse> responses = notifications.stream()
+                    .map(dtoMapper::toNotificationResponse)
+                    .collect(Collectors.toList());
+
+            // 6. Retourner les DTO
+            return ResponseEntity.ok(ResultDTO.of(responses));
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.status(401).build();
+        }
     }
     // POST /api/candidat/postules/final-choice
     @PostMapping("/postules/final-choice")

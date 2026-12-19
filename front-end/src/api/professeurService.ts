@@ -16,6 +16,32 @@ interface ResultResponse<T> {
   previous: string | null;
   results: T[];
 }
+// Candidat qui a postulé à un sujet
+export interface PostulerCandidateResponse {
+  postulerId: number;
+  candidat: {
+    id: number;
+    cne: string;
+    nomCandidatAr?: string;
+    prenomCandidatAr?: string;
+    ville?: string;
+    telCandidat?: string;
+  };
+}
+
+// Notification créée après l'envoi d'une convocation
+export interface NotificationResponse {
+  id: number;
+  type: string;
+  commission: Commission;
+  sujet: SujetResponse;
+}
+// Données envoyées pour enregistrer une évaluation
+export interface EvaluationRequest {
+  noteDossier: number;
+  noteEntretien: number;
+  decision: 'REJECT' | 'NOT_ADMIS' | 'LP' | 'LA' | 'ABSENT';
+}
 
 export const ProfesseurService = {
   // Get formations doctorales
@@ -119,7 +145,79 @@ createSujet: async (sujet: {
       throw error;
     }
   },
+  // Get candidats who applied to a sujet in a commission
+getCandidatsBySujetAndCommission: async (
+  commissionId: number,
+  sujetId: number
+): Promise<ResultResponse<PostulerCandidateResponse>> => {
+  try {
+    const response = await api.get<ResultResponse<PostulerCandidateResponse>>(
+      `/api/commissions/${commissionId}/sujets/${sujetId}/candidats/`
+    );
 
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching candidats by sujet:', error);
+    throw error;
+  }
+},
+
+// Send convocations to selected candidats
+sendConvocations: async (
+  commissionId: number,
+  sujetId: number,
+  postulerIds: number[]
+): Promise<ResultResponse<NotificationResponse>> => {
+  try {
+    const response = await api.post<ResultResponse<NotificationResponse>>(
+      `/api/commissions/${commissionId}/sujets/${sujetId}/convocations/`,
+      {
+        postulerIds: postulerIds
+      }
+    );
+
+    return response.data;
+  } catch (error) {
+    console.error('Error sending convocations:', error);
+    throw error;
+  }
+},
+    // Get examiner evaluations for a sujet in a commission
+getExaminersByCommissionAndSujet: async (
+  commissionId: number,
+  sujetId: number
+): Promise<ExaminerResponse[]> => {
+  try {
+    const response = await api.get<ResultResponse<ExaminerResponse>>(
+      `/api/commissions/${commissionId}/sujets/${sujetId}/examiner/`
+    );
+
+    return response.data.results || [];
+  } catch (error) {
+    console.error('Error fetching examiners:', error);
+    throw error;
+  }
+},
+
+// Update candidate evaluation
+updateEvaluation: async (
+  commissionId: number,
+  sujetId: number,
+  examinerId: number,
+  evaluation: EvaluationRequest
+): Promise<ExaminerResponse> => {
+  try {
+    const response = await api.put<ResultResponse<ExaminerResponse>>(
+      `/api/commissions/${commissionId}/sujets/${sujetId}/examiner/${examinerId}/`,
+      evaluation
+    );
+
+    return response.data.results[0];
+  } catch (error) {
+    console.error('Error updating evaluation:', error);
+    throw error;
+  }
+},
   // Get examiner results for current professeur
   getResultats: async (limit?: number, offset?: number): Promise<ResultResponse<ExaminerResponse>> => {
     try {

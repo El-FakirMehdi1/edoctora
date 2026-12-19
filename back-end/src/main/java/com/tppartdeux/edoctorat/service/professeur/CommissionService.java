@@ -5,6 +5,9 @@ import com.tppartdeux.edoctorat.model.professeur.Laboratoire;
 import com.tppartdeux.edoctorat.model.professeur.StatutCommission;
 import com.tppartdeux.edoctorat.repository.professeur.CommissionRepository;
 import lombok.RequiredArgsConstructor;
+import com.tppartdeux.edoctorat.repository.professeur.CommissionProfesseurRepository;
+import com.tppartdeux.edoctorat.model.professeur.CommissionProfesseurs;
+import com.tppartdeux.edoctorat.model.professeur.Professeur;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -21,6 +24,7 @@ public class CommissionService {
 
     @Autowired
     private final CommissionRepository commissionRepository;
+    private final CommissionProfesseurRepository commissionProfesseurRepository;
 
     //CRUD Functions
     // Create
@@ -76,6 +80,15 @@ public class CommissionService {
 
     public long count() {
         return commissionRepository.count();
+    }
+
+    public List<Commission> findByProfesseur(Professeur professeur) {
+
+        return commissionProfesseurRepository.findByProfesseur(professeur)
+                .stream()
+                .map(CommissionProfesseurs::getCommission)
+                .distinct()
+                .toList();
     }
 
     public Commission valider(Long id) {

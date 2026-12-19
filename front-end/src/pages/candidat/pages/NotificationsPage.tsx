@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Trophy,
 } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -23,7 +24,6 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +32,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+
 import {
   getCandidatNotifications,
   getCandidatPostulations,
@@ -40,22 +41,29 @@ import {
   PostulationResponse,
 } from "@/api/candidatService";
 
+// ================= INTERFACES =================
+
 interface Commission {
-  dateCommission: string;
-  heure: string;
-  lieu: string;
+  dateCommission?: string;
+  heure?: string;
+  lieu?: string;
 }
+
 interface Notification {
   id: number;
+  type?: string;
   sujet: { titre: string };
   commission: Commission;
 }
+
 interface Resultat {
   id: number;
   sujet: { titre: string };
   selected: boolean;
   status: "accepted" | "pending" | "rejected";
 }
+
+// ================= COMPONENT =================
 
 const NotificationsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -65,69 +73,110 @@ const NotificationsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  // ================= FETCH DATA =================
+
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
       setError(null);
+
       try {
+        // -------- NOTIFICATIONS --------
+
         const notificationsResponse = await getCandidatNotifications();
-        const notifData = notificationsResponse.results || [];
-        setNotifications(
-          notifData.map((n: NotificationResponse) => ({
-            id: n.id,
-            sujet: { titre: n.sujet?.titre || n.sujetTitre || "" },
-            commission: {
-              dateCommission:
-                n.dateCommission || n.commission?.dateCommission || "",
-              heure: n.heure || n.commission?.heure || "",
-              lieu: n.lieu || n.commission?.lieu || "",
-            },
-          })),
-        );
+
+        console.log("Notifications API response:", notificationsResponse);
+
+        const notifData = notificationsResponse?.results;
+
+        if (!Array.isArray(notifData)) {
+          throw new Error("Format invalide des notifications");
+        }
+
+        console.log("Number of notifications:", notifData.length);
+
+        const formattedNotifications: Notification[] = notifData.map((n) => ({
+          id: n.id,
+          type: n.type,
+          sujet: {
+            titre: n.sujet?.titre || n.sujetTitre || "Sujet non disponible",
+          },
+          commission: {
+            dateCommission:
+              n.dateCommission || n.commission?.dateCommission || "",
+            heure: n.heure || n.commission?.heure || "",
+            lieu: n.lieu || n.commission?.lieu || "",
+          },
+        }));
+
+        setNotifications(formattedNotifications);
+
+        // -------- POSTULATIONS --------
 
         const postulationsResponse = await getCandidatPostulations();
-        const postulations = postulationsResponse.results || [];
-        setResultats(
-          postulations.map((p: PostulationResponse) => {
-            let status: "accepted" | "pending" | "rejected" = "pending";
-            if (p.confirmed)
-              status = "accepted"; // <-- On utilise confirmed
-            else if (p.etat === "rejected" || p.rejected) status = "rejected";
-            return {
-              id: p.id,
-              sujet: { titre: p.sujet?.titre || p.sujetTitre || "" },
-              selected: p.selected || false,
-              status,
-            };
-          }),
-        );
+
+        console.log("Postulations API response:", postulationsResponse);
+
+        const postulations: PostulationResponse[] =
+          postulationsResponse?.results ?? [];
+
+        const formattedResultats: Resultat[] = postulations.map((p) => {
+          let status: "accepted" | "pending" | "rejected" = "pending";
+
+          if (p.confirmed) {
+            status = "accepted";
+          } else if (p.etat === "rejected" || p.rejected) {
+            status = "rejected";
+          }
+
+          return {
+            id: p.id,
+            sujet: {
+              titre: p.sujet?.titre || p.sujetTitre || "Sujet non disponible",
+            },
+            selected: p.selected ?? false,
+            status,
+          };
+        });
+
+        setResultats(formattedResultats);
       } catch (err) {
+        console.error("Error loading candidate notifications:", err);
         setError("Impossible de charger les notifications.");
       } finally {
         setIsLoading(false);
       }
     };
+
     fetchData();
   }, []);
+
+  // ================= CHOOSE FINAL SUBJECT =================
 
   const handleChooseSubject = async (resultat: Resultat) => {
     setError(null);
     setSuccessMessage(null);
+
     try {
       await chooseFinalSujet(resultat.id);
+
       setResultats((prev) =>
         prev.map((r) => ({
           ...r,
           selected: r.id === resultat.id,
         })),
       );
+
       setSuccessMessage(
         "Félicitations ! Votre choix final est enregistré. Vous pouvez maintenant constituer votre dossier.",
       );
     } catch (err) {
+      console.error("Error choosing final subject:", err);
       setError("Erreur lors de l'enregistrement de votre choix.");
     }
   };
+
+  // ================= DOSSIER LINKS =================
 
   const dossierLinks = [
     { label: "Pièces à fournir", url: "#", icon: FileText },
@@ -141,15 +190,23 @@ const NotificationsPage: React.FC = () => {
     { label: "Charte de thèse / ميثاق الاطروحة", url: "#", icon: Download },
   ];
 
-  if (isLoading)
+  // ================= LOADING =================
+
+  if (isLoading) {
     return (
       <div className="p-10 text-center">
-        <Loader2 className="animate-spin mx-auto" /> Chargement...
+        <Loader2 className="animate-spin mx-auto mb-2" />
+        Chargement...
       </div>
     );
+  }
+
+  // ================= RENDER =================
 
   return (
     <div className="space-y-6">
+      {/* HEADER */}
+
       <div className="flex items-center gap-3">
         <div className="bg-primary/10 p-2 rounded-lg">
           <Bell className="w-6 h-6 text-primary" />
@@ -162,12 +219,17 @@ const NotificationsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* ERRORS */}
+
       {error && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+
+      {/* SUCCESS */}
+
       {successMessage && (
         <Alert className="border-green-500 bg-green-50">
           <CheckCircle className="h-4 w-4 text-green-600" />
@@ -178,17 +240,19 @@ const NotificationsPage: React.FC = () => {
       )}
 
       {/* CONVOCATIONS */}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-primary" /> Convocations aux
-            commissions
+            <Calendar className="w-5 h-5 text-primary" />
+            Convocations aux commissions
           </CardTitle>
           <CardDescription>
             Présentez-vous aux dates et lieux indiqués avec votre dossier
             complet
           </CardDescription>
         </CardHeader>
+
         <CardContent>
           {notifications.length === 0 ? (
             <div className="text-center py-8">
@@ -204,64 +268,82 @@ const NotificationsPage: React.FC = () => {
                   tous les documents requis.
                 </AlertDescription>
               </Alert>
-              {notifications.map((notification) => (
-                <div
-                  key={notification.id}
-                  className="p-4 border border-gray-200 rounded-lg hover:border-primary/50 transition-colors"
-                >
-                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                    <div className="flex-1 space-y-3">
-                      <div>
-                        <Badge variant="outline" className="mb-2">
-                          Commission
-                        </Badge>
-                        <h4 className="font-medium text-gray-900">
-                          {notification.sujet.titre}
-                        </h4>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
-                        <div className="flex items-center gap-2 text-gray-600">
-                          <Calendar className="w-4 h-4 text-primary" />
-                          <span>
-                            {new Date(
-                              notification.commission.dateCommission,
-                            ).toLocaleDateString("fr-FR", {
-                              weekday: "long",
-                              year: "numeric",
-                              month: "long",
-                              day: "numeric",
-                            })}
-                          </span>
+
+              {notifications.map((notification) => {
+                const date = notification.commission.dateCommission;
+
+                const formattedDate =
+                  date && !isNaN(new Date(date).getTime())
+                    ? new Date(date).toLocaleDateString("fr-FR", {
+                        weekday: "long",
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })
+                    : "Date non disponible";
+
+                return (
+                  <div
+                    key={notification.id}
+                    className="p-4 border border-gray-200 rounded-lg hover:border-primary/50 transition-colors"
+                  >
+                    <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                      <div className="flex-1 space-y-3">
+                        <div>
+                          <Badge variant="outline" className="mb-2">
+                            {notification.type === "CONVOCATION"
+                              ? "Convocation"
+                              : "Commission"}
+                          </Badge>
+                          <h4 className="font-medium text-gray-900">
+                            {notification.sujet.titre}
+                          </h4>
                         </div>
-                        <div className="flex items-center gap-2 text-gray-600">
-                          <Clock className="w-4 h-4 text-primary" />
-                          <span>{notification.commission.heure}</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-gray-600">
-                          <MapPin className="w-4 h-4 text-primary" />
-                          <span>{notification.commission.lieu}</span>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+                          <div className="flex items-center gap-2 text-gray-600">
+                            <Calendar className="w-4 h-4 text-primary" />
+                            <span>{formattedDate}</span>
+                          </div>
+                          <div className="flex items-center gap-2 text-gray-600">
+                            <Clock className="w-4 h-4 text-primary" />
+                            <span>
+                              {notification.commission.heure ||
+                                "Heure non disponible"}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-gray-600">
+                            <MapPin className="w-4 h-4 text-primary" />
+                            <span>
+                              {notification.commission.lieu ||
+                                "Lieu non disponible"}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* RÉSULTATS */}
+      {/* RESULTS */}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-primary" /> Résultats
+            <Trophy className="w-5 h-5 text-primary" />
+            Résultats
           </CardTitle>
           <CardDescription>
             Veuillez confirmer votre choix de sujet parmi les propositions
             acceptées
           </CardDescription>
         </CardHeader>
+
         <CardContent>
           {resultats.length === 0 ? (
             <div className="text-center py-8">
@@ -287,11 +369,14 @@ const NotificationsPage: React.FC = () => {
                         <h4 className="font-medium text-gray-900">
                           {resultat.sujet.titre}
                         </h4>
+
                         {resultat.status === "accepted" && (
                           <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
-                            <CheckCircle className="w-3 h-3 mr-1" /> Accepté
+                            <CheckCircle className="w-3 h-3 mr-1" />
+                            Accepté
                           </Badge>
                         )}
+
                         {resultat.status === "pending" && (
                           <Badge
                             variant="outline"
@@ -300,6 +385,7 @@ const NotificationsPage: React.FC = () => {
                             En attente
                           </Badge>
                         )}
+
                         {resultat.status === "rejected" && (
                           <Badge variant="destructive">Non retenu</Badge>
                         )}
@@ -312,8 +398,8 @@ const NotificationsPage: React.FC = () => {
                           size="sm"
                           onClick={() => handleChooseSubject(resultat)}
                         >
-                          <CheckCircle className="w-4 h-4 mr-2" /> Confirmer ce
-                          sujet
+                          <CheckCircle className="w-4 h-4 mr-2" />
+                          Confirmer ce sujet
                         </Button>
                       )}
 
@@ -321,20 +407,22 @@ const NotificationsPage: React.FC = () => {
                         <>
                           <Link to="/candidat-dashboard/demande-inscription">
                             <Button size="sm" variant="outline">
-                              <FileText className="w-4 h-4 mr-2" /> Imprimer
-                              demande d'inscription
+                              <FileText className="w-4 h-4 mr-2" />
+                              Imprimer demande d'inscription
                             </Button>
                           </Link>
+
                           <Dialog
                             open={showDossierModal}
                             onOpenChange={setShowDossierModal}
                           >
                             <DialogTrigger asChild>
                               <Button size="sm">
-                                <Download className="w-4 h-4 mr-2" />{" "}
+                                <Download className="w-4 h-4 mr-2" />
                                 Constitution du dossier
                               </Button>
                             </DialogTrigger>
+
                             <DialogContent className="sm:max-w-md">
                               <DialogHeader>
                                 <DialogTitle>
@@ -345,6 +433,7 @@ const NotificationsPage: React.FC = () => {
                                   votre inscription
                                 </DialogDescription>
                               </DialogHeader>
+
                               <div className="space-y-2 mt-4">
                                 {dossierLinks.map((link, index) => (
                                   <a

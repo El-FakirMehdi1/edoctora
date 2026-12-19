@@ -21,6 +21,10 @@ public interface ExaminerRepository extends JpaRepository<Examiner, Long> {
     List<Examiner> findByPublier(Boolean publier);
     List<Examiner> findByValider(Boolean valider);
     Optional<Examiner> findByCandidatAndSujet(Candidat candidat, Sujet sujet);
+    List<Examiner> findByCommissionAndSujet(
+            Commission commission,
+            Sujet sujet
+    );
     
     @Query(value = "SELECT new com.tppartdeux.edoctorat.dto.professeur.PostulerJoinedResponse(" +
             "    p.id," +

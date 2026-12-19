@@ -71,6 +71,12 @@ public class ExaminerService {
     public Optional<Examiner> findByCandidatAndSujet(Candidat candidat, Sujet sujet) {
         return examinerRepository.findByCandidatAndSujet(candidat, sujet);
     }
+    public List<Examiner> findByCommissionAndSujet(
+            Commission commission,
+            Sujet sujet
+    ) {
+        return examinerRepository.findByCommissionAndSujet(commission, sujet);
+    }
 
     // Update
     public Examiner update(Long id, Examiner examinerDetails) {
@@ -88,6 +94,25 @@ public class ExaminerService {
         
         return examinerRepository.save(examiner);
     }
+
+
+    public Examiner updateEvaluation(
+            Long id,
+            Float noteDossier,
+            Integer noteEntretien,
+            String decision
+    ) {
+        Examiner examiner = examinerRepository.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Examiner not found with id: " + id));
+
+        examiner.setNoteDossier(noteDossier);
+        examiner.setNoteEntretien(noteEntretien);
+        examiner.setDecision(decision);
+
+        return examinerRepository.save(examiner);
+    }
+
 
     // Delete
     public void delete(Long id) {

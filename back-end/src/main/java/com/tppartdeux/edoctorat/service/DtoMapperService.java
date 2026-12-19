@@ -194,6 +194,24 @@ public class DtoMapperService {
                         : Collections.emptyList())
                 .build();
     }
+    public NotificationResponse toNotificationResponse(Notification notification) {
+        if (notification == null) return null;
+
+        return NotificationResponse.builder()
+                .id(notification.getId())
+                .type(notification.getType())
+                .commission(
+                        notification.getCommission() != null
+                                ? toCommissionResponse(
+                                notification.getCommission(),
+                                Collections.emptyList(),
+                                Collections.emptyList()
+                        )
+                                : null
+                )
+                .sujet(toSujetResponse(notification.getSujet()))
+                .build();
+    }
 
     public ExaminerResponse toExaminerResponse(Examiner examiner) {
         if (examiner == null) return null;
@@ -245,6 +263,14 @@ public class DtoMapperService {
                     .nom(candidatPostulerDTO.getNom())
                     .prenom(candidatPostulerDTO.getPrenom())
                     .build())
+                .build();
+    }
+    public PostulerCandidateResponse toPostulerCandidateResponse(Postuler postuler) {
+        if (postuler == null) return null;
+
+        return PostulerCandidateResponse.builder()
+                .postulerId(postuler.getId())
+                .candidat(toCandidatResponse(postuler.getCandidat()))
                 .build();
     }
 

@@ -33,7 +33,7 @@ export interface ConfigResponse {
 }
 
 export interface NotificationResponse {
-  id: number; sujet?: { titre: string }; sujetTitre?: string; dateCommission?: string; heure?: string; lieu?: string;
+  id: number; type?: string, sujet?: { titre: string }; sujetTitre?: string; dateCommission?: string; heure?: string; lieu?: string;
   commission?: { dateCommission: string; heure: string; lieu: string; };
 }
 
