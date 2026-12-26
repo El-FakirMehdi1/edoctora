@@ -230,16 +230,6 @@ export const DirecteurLaboService = {
     }
   },
 
-  // Send convocation to candidat
-  sendConvocation: async (id: number): Promise<void> => {
-    try {
-      await apiClient.post(`/api/convoque-candidat/${id}/`);
-    } catch (error) {
-      console.error('Error sending convocation:', error);
-      throw error;
-    }
-  },
-
   // Get candidats with their postulated sujets and related info (joined data)
   getJoinedCandidats: async (): Promise<PostulerJoinedResponse[]> => {
     try {

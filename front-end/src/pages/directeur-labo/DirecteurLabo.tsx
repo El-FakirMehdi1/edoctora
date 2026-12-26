@@ -7,7 +7,6 @@ import {
   Download, 
   GraduationCap,
   Calendar,
-  UserCheck,
   Search,
   Plus,
   Eye,
@@ -40,7 +39,6 @@ import CandidatesTab from './CandidatesTab';
 import SubjectsTab from './SubjectsTab';
 import CommissionsTab from './CommissionsTab';
 import ResultsTab from './ResultsTab';
-import PreselectionTab from './PreselectionTab';
 import PvGlobalTab from './PvGlobalTab';
 import CreateCommissionWizard from './CreateCommissionWizard';
 import Header from '../../components/layout/Header';
@@ -48,7 +46,6 @@ import Header from '../../components/layout/Header';
 // Import models
 import { Candidat, JoinedCandidate } from '@/models/Candidat';
 import { Sujet } from '@/models/Sujet';
-import { Commission } from '@/models/Commission';
 import { FormationDoctorale } from '@/models/FormationDoctorale';
 import { Examiner } from '@/models/Examiner';
 import { Professeur } from '@/models/Professeur';
@@ -60,7 +57,7 @@ import { DirecteurLaboService } from '@/api/directeurLaboService';
 import { useToast } from '@/hooks/use-toast';
 
 const DirecteurLaboInterface: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'candidats' | 'sujets' | 'commissions' | 'preselection' | 'resultats' | 'pv'>('candidats');
+  const [activeTab, setActiveTab] = useState<'candidats' | 'sujets' | 'commissions' | 'resultats' | 'pv'>('candidats');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -71,7 +68,7 @@ const DirecteurLaboInterface: React.FC = () => {
   // State for data
   const [candidats, setCandidats] = useState<Candidat[]>([]);
   const [sujets, setSujets] = useState<Sujet[]>([]);
-  const [commissions, setCommissions] = useState<Commission[]>([]);
+  const [commissionRevision, setCommissionRevision] = useState(0);
   const [formations, setFormations] = useState<FormationDoctorale[]>([]);
   const [results, setResults] = useState<Examiner[]>([]);
   const [professeurs, setProfesseurs] = useState<Professeur[]>([]);
@@ -164,7 +161,6 @@ const DirecteurLaboInterface: React.FC = () => {
     try {
       await fetchCandidats();
       await fetchSujets();
-      await fetchCommissions();
       await fetchFormations();
       await fetchResults();
       await fetchJoinedCandidats(); // Add this call
@@ -229,16 +225,7 @@ const DirecteurLaboInterface: React.FC = () => {
     }
   };
 
-  const fetchCommissions = async () => {
-    // try {
-    //   const response = await DirecteurLaboService.getAllCommissions();
-    //   console.log('Fetched commissions:', response);
-    //   setCommissions(response.results || []);
-    // } catch (error) {
-    //   console.error('Error fetching commissions:', error);
-    //   setCommissions([]);
-    // }
-  };
+  const fetchCommissions = async () => setCommissionRevision(value => value + 1);
 
 
   const fetchFormations = async () => {
@@ -346,13 +333,7 @@ const DirecteurLaboInterface: React.FC = () => {
   };
 
   const handleValidateCommission = async (commissionId: number) => {
-    try {
-      await DirecteurLaboService.validateCommission(commissionId, { valider: true });
-      await fetchCommissions();
-    } catch (error) {
-      console.error('Error validating commission:', error);
-      await fetchCommissions(); // Refresh anyway to show current state
-    }
+    await DirecteurLaboService.validateCommission(commissionId, { valider: true });
   };
 
   const handleLogout = () => {
@@ -456,10 +437,6 @@ const DirecteurLaboInterface: React.FC = () => {
     )
   );
 
-  const filteredCommissions = commissions.filter(commission =>
-    commission && commission.lieu && 
-    commission.lieu.toLowerCase().includes(searchTerm.toLowerCase())
-  );
 
   const filteredResults = results.filter(result =>
     result && (
@@ -554,14 +531,6 @@ const DirecteurLaboInterface: React.FC = () => {
                 Commissions
               </Button>
               <Button
-                variant={activeTab === 'preselection' ? 'default' : 'outline'}
-                onClick={() => setActiveTab('preselection')}
-                className="flex items-center gap-2"
-              >
-                <UserCheck className="w-4 h-4" />
-                Présélection
-              </Button>
-              <Button
                 variant={activeTab === 'resultats' ? 'default' : 'outline'}
                 onClick={() => setActiveTab('resultats')}
                 className="flex items-center gap-2"
@@ -627,18 +596,14 @@ const DirecteurLaboInterface: React.FC = () => {
                 )}
 
                 {activeTab === 'commissions' && (
-                  <CommissionsTab 
+                  <CommissionsTab
+                    key={commissionRevision}
                     searchTerm={searchTerm}
                     onCreateCommission={() => setIsCommissionDialogOpen(true)}
                     onValidateCommission={handleValidateCommission}
                   />
                 )}
 
-                {activeTab === 'preselection' && (
-                  <PreselectionTab onSendInvitations={function (): void {
-                    throw new Error('Function not implemented.');
-                  } }                  />
-                )}
 
                 {activeTab === 'resultats' && (
                   <ResultsTab 

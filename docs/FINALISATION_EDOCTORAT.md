@@ -1,0 +1,22 @@
+# Finalisation eDoctorat
+
+Branche feature/edoctorat-finalisation issue de main d151c07, identique au HEAD distant lors du contrôle. Trois modifications locales préexistantes dans application.properties, package.json et directeurLaboService.tsx. Le service local cible déjà PUT /api/commission/{id}/valider/. Conserver cette correction locale pour les essais.
+
+Spring Boot et JPA utilisent PostgreSQL. Le filtre JWT fournit le principal Spring. React appelle les contrôleurs via les services TypeScript. Sous Windows, exécuter mvn spring-boot:run dans back-end avec une base de développement configurée et npm.cmd run dev dans front-end.
+
+Le build Vite initial et après correction réussit avec un avertissement de taille. La compilation Java réussit. Le démarrage avec une connexion volontairement indisponible échoue dans JPA. Aucune vérification de persistance PostgreSQL ni session OAuth réelle. Depuis back-end, mvn -o test -Dtest=CommissionServiceTest réussit avec deux tests Mockito.
+
+| Rôle | Fonctionnalité demandée | État initial | Modification réalisée | Test effectué | État final |
+|---|---|---|---|---|---|
+| Directeur labo | Validation | Erreur absorbée et état forcé | Contrôle du directeur du laboratoire, relecture API et validation répétable | Deux tests unitaires et build | Persistance à vérifier |
+| Directeur labo | Commissions | Liste globale sans associations | GET /api/commission/ et détail filtrés, participants et sujets issus des examens | Compilation | Association sans examen à réaliser |
+| Directeur labo | Retrait présélection | Callback vide et ancienne route simulant un succès | Navigation retirée et POST convoque-candidat supprimé | Build | Contrôle navigateur en attente |
+| Directeur labo | OAuth, changement de rôle, candidats, sujets, CSV, résultats, inscrits, PV global | Listes globales détectées, reste à auditer | Aucune | Aucun | À traiter |
+| Professeur | OAuth, sujets, candidats, commissions, évaluations, convocations, inscriptions, PV individuel | Service de convocation distinct identifié | Aucune | Aucun | À vérifier |
+| Candidat | Compte, dossier, CV, photo, diplômes, trois candidatures, notifications | À auditer | Aucune | Aucun | À traiter |
+| CED | Trois périmètres, candidats, sujets, résultats, inscrits et rapport | À auditer | Aucune | Aucun | À traiter |
+| Pôle | Consultations, rapport, calendrier, publication LP et LA | À auditer | Aucune | Aucun | À traiter |
+| Scolarité | Réception, validation et commentaire | À auditer | Aucune | Aucun | À traiter |
+| Coordonnateur | Inscrits par formation | À auditer | Aucune | Aucun | À traiter |
+
+Poursuivre par la sécurisation des écritures et la relation commission-sujet, puis les parcours par rôle et les essais intégrés sur base isolée. Les deux fichiers .env et des documents uploads sont suivis. Retirer ces fichiers de l’index et renouveler les secrets exposés.

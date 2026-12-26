@@ -77,7 +77,7 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
 
         } catch (error) {
             console.error('Error fetching commissions:', error);
-            setCommissions([]);
+            alert('Impossible de charger les commissions.');
 
         } finally {
             setLoading(false);
@@ -110,14 +110,7 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
             // Appel Backend
             await onValidateCommission(commissionId);
 
-            // Modifier l'état dans React après succès
-            setCommissions(previous =>
-                previous.map(commission =>
-                    commission.id === commissionId
-                        ? { ...commission, valider: true }
-                        : commission
-                )
-            );
+            await fetchCommissions();
 
         } catch (error) {
             console.error('Error validating commission:', error);

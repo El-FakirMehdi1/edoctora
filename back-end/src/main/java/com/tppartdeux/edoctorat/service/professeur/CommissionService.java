@@ -91,12 +91,18 @@ public class CommissionService {
                 .toList();
     }
 
-    public Commission valider(Long id) {
+    public Commission valider(Long id, Long directeurId) {
 
         Commission commission = commissionRepository.findById(id)
                 .orElseThrow(() ->
                         new RuntimeException("Commission not found"));
 
+        Laboratoire labo = commission.getLabo();
+        if (directeurId == null || labo == null || labo.getDirecteur() == null
+                || !directeurId.equals(labo.getDirecteur().getId())) {
+            throw new SecurityException("Acc?s refus?");
+        }
+        if (commission.getStatut() == StatutCommission.VALIDEE) return commission;
         if (commission.getStatut() != StatutCommission.EN_ATTENTE) {
             throw new RuntimeException(
                     "Cette commission n'est pas en attente");
