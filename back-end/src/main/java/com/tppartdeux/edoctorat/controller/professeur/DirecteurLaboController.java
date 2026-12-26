@@ -81,17 +81,20 @@ public class DirecteurLaboController {
     }
 
     @GetMapping("/labo-candidats-joined/")
-    public ResponseEntity<List<PostulerJoinedResponse>> getCandidatsJoined(
+    public ResponseEntity<List<PostulerJoinedResponse>> getCandidatsJoined(java.security.Principal principal,
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset) {
         try {
-            List<PostulerJoinedResponse> candidatsJoined = postulerService.getCandidatsJoinedData();
+            Professeur directeur = currentProfessor(principal);
+            if (directeur == null) return ResponseEntity.status(403).build();
+            List<PostulerJoinedResponse> candidatsJoined = postulerService.getCandidatsJoinedData(
+                    sujet -> dirige(directeur, sujet.getProfesseur().getLabo()));
 
             int start = offset != null ? offset : 0;
             int end = limit != null ? Math.min(start + limit, candidatsJoined.size()) : candidatsJoined.size();
 
             List<PostulerJoinedResponse> responses = candidatsJoined.subList(start, end);
-            System.out.println("Responses: " + responses);
+
             return ResponseEntity.ok(responses); // <-- tableau direct
         } catch (Exception e) {
             return ResponseEntity.status(500).build();
@@ -379,12 +382,23 @@ public class DirecteurLaboController {
         return ResponseEntity.ok(ResultDTO.of(responses, professeurs.size(), null, null));
     }
 
+    private List<Examiner> examensLabo(Professeur directeur) {
+        return laboratoireService.findByDirecteur(directeur).stream()
+                .flatMap(labo -> commissionService.findByLabo(labo).stream())
+                .flatMap(commission -> examinerService.findByCommission(commission).stream())
+                .filter(examen -> examen.getSujet() != null && examen.getSujet().getProfesseur() != null
+                        && dirige(directeur, examen.getSujet().getProfesseur().getLabo()))
+                .toList();
+    }
+
     // GET /api/labo_candidat/ - Get candidats in labo examiners
     @GetMapping("/labo_candidat/")
-    public ResponseEntity<ResultDTO<ExaminerResponse>> getLaboCandidats(
+    public ResponseEntity<ResultDTO<ExaminerResponse>> getLaboCandidats(java.security.Principal principal,
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset) {
-        List<Examiner> examiners = examinerService.findAll();
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null) return ResponseEntity.status(403).build();
+        List<Examiner> examiners = examensLabo(directeur);
 
         int start = offset != null ? offset : 0;
         int end = limit != null ? Math.min(start + limit, examiners.size()) : examiners.size();
@@ -399,7 +413,7 @@ public class DirecteurLaboController {
     // GET /api/get-sujet-candidat/{id}/ - Get candidats for a sujet
 
     @GetMapping("/get-sujet-candidat/{id}/")
-    public ResponseEntity<ResultDTO<ExaminerResponse>> getSujetCandidats(@PathVariable Long id) {
+    public ResponseEntity<ResultDTO<ExaminerResponse>> getSujetCandidats(@PathVariable Long id, java.security.Principal principal) {
 
         Sujet sujet = sujetService.findById(id).orElse(null);
 
@@ -407,7 +421,7 @@ public class DirecteurLaboController {
             return ResponseEntity.notFound().build();
         }
 
-        // Get candidates who applied for this subject
+        if (!dirige(currentProfessor(principal), sujet.getProfesseur().getLabo())) return ResponseEntity.status(403).build();
         List<Postuler> postulations = postulerService.findBySujet(sujet);
 
         // Convert Postuler to ExaminerResponse
@@ -430,7 +444,7 @@ public class DirecteurLaboController {
 
     // PUT /api/labo_valider_examiner/{id}/ - Validate examiner
     @PutMapping("/labo_valider_examiner/{id}/")
-    public ResponseEntity<ExaminerResponse> validerExaminer(
+    public ResponseEntity<ExaminerResponse> validerExaminer(java.security.Principal principal,
             @PathVariable Long id,
             @RequestBody Map<String, Object> body) {
         try {
@@ -439,12 +453,16 @@ public class DirecteurLaboController {
                 return ResponseEntity.notFound().build();
             }
 
+            if (!dirige(currentProfessor(principal), examiner.getCommission().getLabo())) {
+                return ResponseEntity.status(403).build();
+            }
+            if (body.containsKey("decision") || Boolean.TRUE.equals(examiner.getPublier())) {
+                return ResponseEntity.status(409).build();
+            }
             if (body.containsKey("valider")) {
                 examiner.setValider((Boolean) body.get("valider"));
             }
-            if (body.containsKey("decision")) {
-                examiner.setDecision((String) body.get("decision"));
-            }
+
 
             Examiner updated = examinerService.update(id, examiner);
             return ResponseEntity.ok(dtoMapper.toExaminerResponse(updated));

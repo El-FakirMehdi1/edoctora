@@ -26,3 +26,7 @@ Poursuivre par la sécurisation des écritures et la relation commission-sujet, 
 Le pilote MySQL d?clar? par Maven et charg? par Hikari refuse l?URL PostgreSQL forc?e en test avant connexion r?seau. Reproduction avec URL en boucle locale sur port 1 et ddl-auto=validate. Configuration locale intacte.
 
 La table additive professeur_commission_sujet (commission_id, sujet_id) est requise avant d?ploiement. Le mapping JPA la cr?e en mode update. En mode validate, cr?er cette table avec deux cl?s ?trang?res vers professeur_commission et professeur_sujet et une cl? primaire composite. Les anciennes associations restent lisibles via Examiner. Les sujets historiques sans trace sont impossibles ? d?duire. Le responsable de chaque sujet est ajout? aux participants dans son laboratoire. La cr?ation est transactionnelle et la s?lection des candidats revient au professeur. Trois tests CommissionServiceTest r?ussis, build Vite r?ussi apr?s correction de la fermeture JSX. V?rifier la suppression des liens participants en base et la modification des associations.
+
+## R?sultats
+
+GET /api/labo_candidat/ parcourt les commissions dirig?es et contr?le le laboratoire du sujet. L?onglet charge ? son ouverture avec recherche et filtres. La validation administrative refuse les changements de d?cision et les r?sultats publi?s. Les candidatures jointes sont filtr?es avant projection. Build r?ussi apr?s correction JSX et trois tests de commission r?ussis. Tests inter-laboratoires HTTP en attente.

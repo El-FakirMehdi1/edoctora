@@ -70,7 +70,8 @@ const DirecteurLaboInterface: React.FC = () => {
   const [sujets, setSujets] = useState<Sujet[]>([]);
   const [commissionRevision, setCommissionRevision] = useState(0);
   const [formations, setFormations] = useState<FormationDoctorale[]>([]);
-  const [results, setResults] = useState<Examiner[]>([]);
+  const [results, setResults] = useState<Examiner[] | null>(null);
+  const [resultsError, setResultsError] = useState(false);
   const [professeurs, setProfesseurs] = useState<Professeur[]>([]);
  
   // Dialog states
@@ -162,7 +163,7 @@ const DirecteurLaboInterface: React.FC = () => {
       await fetchCandidats();
       await fetchSujets();
       await fetchFormations();
-      await fetchResults();
+
       await fetchJoinedCandidats(); // Add this call
     } catch (error) {
       console.error('Error fetching data:', error);
@@ -249,18 +250,16 @@ const DirecteurLaboInterface: React.FC = () => {
       setProfesseurs([]);
     }
   };
-  const fetchResults = async () => {
-    // try {
-    //   // Assuming there's an API to get examiner results
-    //   // Using the labo candidat service as it likely contains results
-    //   const response = await DirecteurLaboService.getLaboCandidats();
-    //   console.log('Fetched results:', response);
-    //   setResults(response.results || []);
-    // } catch (error) {
-    //   console.error('Error fetching results:', error);
-    //   setResults([]);
-    // }
-  };
+  useEffect(() => {
+    if (activeTab !== 'resultats') return;
+    let active = true;
+    setResults(null);
+    setResultsError(false);
+    DirecteurLaboService.getLaboCandidats()
+      .then(response => { if (active) setResults(response.results); })
+      .catch(() => { if (active) setResultsError(true); });
+    return () => { active = false; };
+  }, [activeTab]);
 
   const fetchJoinedCandidats = async () => {
     try {
@@ -438,14 +437,6 @@ const DirecteurLaboInterface: React.FC = () => {
   );
 
 
-  const filteredResults = results.filter(result =>
-    result && (
-      (result.candidat?.nom && result.candidat.nom.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (result.candidat?.prenom && result.candidat.prenom.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (result.sujet?.titre && result.sujet.titre.toLowerCase().includes(searchTerm.toLowerCase()))
-    )
-  );
-
   const getDecisionBadge = (decision: string) => {
     switch (decision.toLowerCase()) {
       case 'admis':
@@ -605,13 +596,15 @@ const DirecteurLaboInterface: React.FC = () => {
                 )}
 
 
-                {activeTab === 'resultats' && (
+                {activeTab === 'resultats' && (resultsError ? (
+                  <p role="alert">Impossible de charger les résultats.</p>
+                ) : results === null ? <p>Chargement des résultats...</p> : (
                   <ResultsTab 
                     results={results}
                     searchTerm={searchTerm}
                     onViewCandidateDetails={handleViewCandidateDetails}
                   />
-                )}
+                ))}
 
                 {activeTab === 'pv' && (
                   <PvGlobalTab 
