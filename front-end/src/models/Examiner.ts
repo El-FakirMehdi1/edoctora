@@ -14,5 +14,6 @@ export interface Examiner {
     commission:number;
     candidat:Candidat;
     publier:boolean;
+    valider?:boolean;
 
 }

@@ -450,7 +450,11 @@ public class DirecteurLaboController {
         Professeur directeur = currentProfessor(principal);
         if (directeur == null) return ResponseEntity.status(403).build();
         List<com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.Section> sections = new java.util.ArrayList<>();
-        for (Laboratoire labo : laboratoireService.findByDirecteur(directeur)) {
+        var labos = laboratoireService.findByDirecteur(directeur);
+        if (labos.isEmpty()) return ResponseEntity.status(403).build();
+        if (labos.size() != 1) return ResponseEntity.status(409).build();
+        java.util.Set<Long> inclus = new java.util.HashSet<>();
+        for (Laboratoire labo : labos) {
             for (Commission commission : commissionService.findByLabo(labo)) {
                 var membres = commissionProfesseurRepository.findByCommission(commission).stream()
                         .map(CommissionProfesseurs::getProfesseur).toList();
@@ -458,13 +462,15 @@ public class DirecteurLaboController {
                 for (Sujet sujet : commissionService.sujets(commission, examens)) {
                     if (!dirige(directeur, sujet.getProfesseur().getLabo())) continue;
                     sections.add(new com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.Section(commission, sujet, membres,
-                            examens.stream().filter(e -> e.getSujet() != null && sujet.getId().equals(e.getSujet().getId())).toList()));
+                            examens.stream().filter(e -> e.getCommission() != null && commission.getId().equals(e.getCommission().getId()))
+                                    .filter(e -> e.getSujet() != null && sujet.getId().equals(e.getSujet().getId()))
+                                    .filter(e -> inclus.add(e.getId())).toList()));
                 }
             }
         }
         if (sections.isEmpty()) return ResponseEntity.noContent().build();
         return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=PV-laboratoire.pdf")
-                .body(com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.generer(sections));
+                .body(com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.generer(sections, labos.getFirst()));
     }
 
     private List<Examiner> examensLabo(Professeur directeur) {
@@ -542,6 +548,11 @@ public class DirecteurLaboController {
                 return ResponseEntity.status(403).build();
             }
             if (body.containsKey("decision") || Boolean.TRUE.equals(examiner.getPublier())) {
+                return ResponseEntity.status(409).build();
+            }
+            if (!(body.get("valider") instanceof Boolean) || examiner.getDecision() == null
+                    || examiner.getDecision().isBlank() || examiner.getCommission().getStatut() != StatutCommission.VALIDEE
+                    || !dirige(currentProfessor(principal), examiner.getSujet().getProfesseur().getLabo())) {
                 return ResponseEntity.status(409).build();
             }
             if (body.containsKey("valider")) {

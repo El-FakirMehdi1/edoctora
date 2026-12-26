@@ -762,6 +762,7 @@ public class ProfesseurController {
             List<Sujet> sujets = sujetService.findByProfesseur(professeur);
             List<Inscription> allInscriptions = sujets.stream()
                     .flatMap(s -> inscriptionService.findBySujet(s).stream())
+                    .filter(i -> Boolean.TRUE.equals(i.getValider()))
                     .collect(Collectors.toList());
 
             // Apply pagination

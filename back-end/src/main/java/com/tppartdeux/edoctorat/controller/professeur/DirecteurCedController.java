@@ -20,6 +20,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api")
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('DIRECTEUR_CED')")
 public class DirecteurCedController {
 
     private final DirecteurCedService directeurCedService;

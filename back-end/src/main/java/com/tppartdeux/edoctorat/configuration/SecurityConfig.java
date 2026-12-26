@@ -70,11 +70,13 @@ public class SecurityConfig {
                         .requestMatchers("/api/candidat/**").hasRole("CANDIDAT")
                         .requestMatchers("/api/scolarite/**").hasRole("SCOLARITE")
                         .requestMatchers("/api/get-ced-*/", "/api/download-registration-report").hasRole("DIRECTEUR_CED")
-                        .requestMatchers("/api/get-all-*/", "/api/professeur/calendrier/**",
-                                "/api/publier-*/", "/api/download-pole-registration-report/").hasRole("DIRECTEUR_POLE")
+                        .requestMatchers("/api/get-all-*/",
+                                "/api/publier-*/", "/api/publier-liste-*/", "/api/download-pole-registration-report/").hasRole("DIRECTEUR_POLE")
                         .requestMatchers("/api/directeur-labo/**", "/api/labo/**", "/api/labo_*",
                                 "/api/labo_*/", "/api/commission/**", "/api/commission-with-details/",
                                 "/api/sujetslabo/**", "/api/get-sujet-candidat/**").hasRole("DIRECTEUR_LABO")
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/professeur/calendrier").authenticated()
+                        .requestMatchers("/api/professeur/calendrier", "/api/professeur/calendrier/**").hasRole("DIRECTEUR_POLE")
                         .requestMatchers("/api/professeur/**", "/api/commissions/**", "/api/participant/",
                                 "/api/examiner/", "/api/inscrits/", "/api/get-professeur-candidats/",
                                 "/api/sujets/**").hasRole("PROFESSEUR")

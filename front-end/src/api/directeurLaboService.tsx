@@ -143,7 +143,6 @@ export const DirecteurLaboService = {
     labo: number;
     participantIds: number[];
     sujetIds: number[];
-    candidatCnes: string[];
   }): Promise<CommissionResponse> => {
     try {
       const response = await apiClient.post<CommissionResponse>('/api/commission-with-details/', commissionData);

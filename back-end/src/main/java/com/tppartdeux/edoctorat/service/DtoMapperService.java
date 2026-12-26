@@ -122,6 +122,7 @@ public class DtoMapperService {
                 .id(postuler.getId())
                 .pathFile(postuler.getPathFile())
                 .confirmed(postuler.getConfirmed())
+                .selected(postuler.getSelected())
                 .sujet(toSujetResponse(postuler.getSujet()))
                 .candidat(toCandidatResponse(postuler.getCandidat()))
                 .build();
@@ -224,6 +225,7 @@ public class DtoMapperService {
                 .decision(examiner.getDecision())
                 .commission(examiner.getCommission() != null ? examiner.getCommission().getId() : null)
                 .candidat(toCandidatResponse(examiner.getCandidat()))
+                .valider(examiner.getValider())
                 .publier(examiner.getPublier())
                 .build();
     }

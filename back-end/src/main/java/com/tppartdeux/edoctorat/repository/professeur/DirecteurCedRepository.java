@@ -21,7 +21,7 @@ public interface DirecteurCedRepository
     @Query("""
         SELECT c.id
         FROM Ced c
-        WHERE c.directeur.user.email = :email
+        WHERE c.directeur.user.username = :email
         """)
     Optional<Long> findCedIdByDirecteurEmail(
             @Param("email") String email

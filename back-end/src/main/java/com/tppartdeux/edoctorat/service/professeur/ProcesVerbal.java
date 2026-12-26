@@ -53,7 +53,53 @@ public final class ProcesVerbal {
     }
 
     public static byte[] generer(List<Section> sections) throws IOException {
+        return generer(sections, null);
+    }
+
+    private static List<String> synthese(List<Section> sections, Laboratoire labo) {
+        Set<Long> commissions = new HashSet<>();
+        Set<Long> sujets = new HashSet<>();
+        Set<Long> candidats = new HashSet<>();
+        Map<String, Integer> decisions = new TreeMap<>();
+        for (Section section : sections) {
+            commissions.add(section.commission().getId());
+            sujets.add(section.sujet().getId());
+            for (Examiner examen : section.examens()) {
+                if (examen.getCandidat() != null) candidats.add(examen.getCandidat().getId());
+                String decision = examen.getDecision();
+                decisions.merge(decision == null || decision.isBlank() ? "EN ATTENTE" : decision.trim(), 1, Integer::sum);
+            }
+        }
+        List<String> resume = new ArrayList<>();
+        resume.add("Laboratoire : " + labo.getNomLaboratoire());
+        resume.add("Direction : " + nom(labo.getDirecteur()));
+        resume.add("Date de production : " + java.time.LocalDate.now());
+        resume.add("Commissions : " + commissions.size() + "   |   Sujets distincts : " + sujets.size());
+        resume.add("Candidats distincts : " + candidats.size() + "   |   Evaluations : "
+                + decisions.values().stream().mapToInt(Integer::intValue).sum());
+        decisions.forEach((decision, total) -> resume.add(decision + " : " + total));
+        return resume;
+    }
+
+    public static byte[] generer(List<Section> sections, Laboratoire labo) throws IOException {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            if (labo != null) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                document.addPage(page);
+                try (PDPageContentStream out = new PDPageContentStream(document, page)) {
+                    ligne(out, "eDoctorat   /   Cycle doctoral", 38, 803, true);
+                    ligne(out, "Proc\u00e8s-verbal global du laboratoire", 38, 768, true);
+                    int position = 730;
+                    for (String valeur : synthese(sections, labo)) {
+                        for (String part : couper(valeur, 57)) {
+                            ligne(out, part, 38, position, false);
+                            position -= 18;
+                        }
+                    }
+                    ligne(out, "Signature de la direction du laboratoire", 38, 110, true);
+                    ligne(out, "Page 1", 500, 28, false);
+                }
+            }
             for (Section section : sections) {
                 Commission c = section.commission();
                 Sujet s = section.sujet();
@@ -68,6 +114,7 @@ public final class ProcesVerbal {
                 List<String> lignes = entete.stream().flatMap(t -> couper(t, 83).stream()).toList();
                 int debut = 0;
                 int index = 0;
+                int suite = 0;
                 do {
                     PDPage page = new PDPage(PDRectangle.A4);
                     document.addPage(page);
@@ -90,19 +137,19 @@ public final class ProcesVerbal {
                                 var candidat = e.getCandidat();
                                 var user = candidat == null ? null : candidat.getUser();
                                 List<String> nom = couper(user == null ? "-" : user.getLastName() + " " + user.getFirstName(), 22);
-                                if (nom.size() > 40) {
-                                    nom = new ArrayList<>(nom.subList(0, 39));
-                                    nom.add("...");
-                                }
-                                if (y - nom.size() * 13 < 85) break;
+                                int disponibles = (y - 85) / 13;
+                                if (disponibles < 1 || (nom.size() <= 40 && disponibles < nom.size() - suite)) break;
                                 ligne(out, candidat == null ? "-" : candidat.getCne(), x[0], y, false);
                                 ligne(out, texte(e.getNoteDossier()), x[2], y, false);
                                 ligne(out, texte(e.getNoteEntretien()), x[3], y, false);
                                 ligne(out, e.getDecision() == null || e.getDecision().isBlank() ? "EN ATTENTE" : e.getDecision(), x[4], y, false);
-                                for (String part : nom) {
+                                while (suite < nom.size() && disponibles-- > 0) {
+                                    String part = nom.get(suite++);
                                     ligne(out, part, x[1], y, false);
                                     y -= 13;
                                 }
+                                if (suite < nom.size()) break;
+                                suite = 0;
                                 out.moveTo(38, y + 3);
                                 out.lineTo(555, y + 3);
                                 out.stroke();

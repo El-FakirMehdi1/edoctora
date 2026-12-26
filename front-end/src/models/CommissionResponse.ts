@@ -1,3 +1,4 @@
+import type { Sujet } from './Sujet';
 export interface CommissionResponse {
   id: number;
   dateCommission: string;
@@ -6,5 +7,5 @@ export interface CommissionResponse {
   lieu: string;
   labo: number;
   participants: unknown[];
-  sujets: unknown[];
+  sujets: Sujet[];
 }

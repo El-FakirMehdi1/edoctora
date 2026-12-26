@@ -25,7 +25,7 @@ export default function ImportSujets({ refresh }: { refresh: () => void }) {
       if (data.importes > 0) refresh();
     } catch (err) {
       setError((err as { response?: { data?: { message?: string } } }).response?.data?.message
-        || 'Import impossible. V?rifiez le fichier UTF-8 (1 Mo maximum) et vos droits.');
+        || 'Import impossible. Vérifiez le fichier UTF-8 (1 Mo maximum) et vos droits.');
     } finally {
       setBusy(false);
     }
@@ -33,7 +33,7 @@ export default function ImportSujets({ refresh }: { refresh: () => void }) {
   return <details className="my-3 rounded-md border p-4">
     <summary className="cursor-pointer font-medium">Importer CSV</summary>
     <div className="my-3 flex flex-wrap items-center gap-4">
-      <a className="underline" download="sujets.csv" href={'data:text/csv;charset=utf-8,' + encodeURIComponent(modele + '\n')}>Mod?le CSV</a>
+      <a className="underline" download="sujets.csv" href={'data:text/csv;charset=utf-8,' + encodeURIComponent(modele + '\n')}>Modèle CSV</a>
       <input aria-label="Fichier de sujets" type="file" accept=".csv" disabled={busy} onChange={event => {
         const selected = event.target.files?.[0];
         event.target.value = '';
@@ -46,10 +46,10 @@ export default function ImportSujets({ refresh }: { refresh: () => void }) {
     {busy && <p role="status">Traitement en cours...</p>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {bilan && <>
-      <p>{bilan.importes} import?s ? {bilan.rejetes} lignes invalides ? {bilan.lignes.length} lignes au total</p>
+      <p>{bilan.importes} importés - {bilan.rejetes} lignes invalides - {bilan.lignes.length} lignes au total</p>
       <div className="my-3 max-h-64 overflow-auto">
         <table className="w-full text-left text-sm">
-          <thead><tr><th>Ligne</th><th>Titre</th><th>Responsable</th><th>Formation</th><th>Contr?le</th></tr></thead>
+          <thead><tr><th>Ligne</th><th>Titre</th><th>Responsable</th><th>Formation</th><th>Contrôle</th></tr></thead>
           <tbody>{bilan.lignes.map(l => <tr className="border-t" key={l.numero}>
             <td>{l.numero}</td><td>{l.titre}</td><td>{l.responsable}</td><td>{l.formation}</td>
             <td className={l.erreur ? 'text-destructive' : ''}>{l.erreur || 'Valide'}</td>
@@ -57,7 +57,7 @@ export default function ImportSujets({ refresh }: { refresh: () => void }) {
         </table>
       </div>
       {file && !bilan.rejetes && !bilan.importes &&
-        <Button disabled={busy} onClick={() => importer(file, true)}>Confirmer l?importation</Button>}
+        <Button disabled={busy} onClick={() => importer(file, true)}>Confirmer l'importation</Button>}
     </>}
   </details>;
 }

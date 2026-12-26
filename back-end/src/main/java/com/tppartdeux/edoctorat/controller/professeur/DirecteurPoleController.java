@@ -31,6 +31,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('DIRECTEUR_POLE')")
 public class DirecteurPoleController {
 
     private final SujetService sujetService;
@@ -42,6 +43,21 @@ public class DirecteurPoleController {
     private final PostulerService postulerService;
 
     private final ExaminerService examinerService;
+    private final com.tppartdeux.edoctorat.repository.professeur.ExaminerRepository publicationRepository;
+    private final com.tppartdeux.edoctorat.service.candidat.NotificationService notificationService;
+    private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission periodes;
+
+    private void publierResultat(Examiner examen) {
+        String type = "RESULTAT_" + examen.getDecision();
+        examen.setPublier(true);
+        boolean existe = notificationService.findByCandidat(examen.getCandidat()).stream()
+                .anyMatch(n -> type.equals(n.getType()) && n.getSujet() != null && n.getCommission() != null
+                        && n.getSujet().getId().equals(examen.getSujet().getId())
+                        && n.getCommission().getId().equals(examen.getCommission().getId()));
+        if (!existe) notificationService.create(com.tppartdeux.edoctorat.model.candidat.Notification.builder()
+                .candidat(examen.getCandidat()).sujet(examen.getSujet()).commission(examen.getCommission())
+                .type(type).build());
+    }
 
     private final DtoMapperService dtoMapper;
 
@@ -258,6 +274,7 @@ public class DirecteurPoleController {
 
     // Consulter le calendrier
 
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
     @GetMapping("/professeur/calendrier")
     public ResponseEntity<List<DirecteurPoleCalendrier>> getCalendrier() {
 
@@ -324,17 +341,21 @@ public class DirecteurPoleController {
     // 7. PUBLIER LA LISTE PRINCIPALE (LP)
     // =========================================
 
-    @PostMapping("/publier-liste-principale/")
+    @PostMapping({"/publier-liste-principale/", "/publier-liste-principale"})
     @Transactional
     public ResponseEntity<?> publierListePrincipale(
             Authentication authentication) {
 
         verifierDirecteurPole(authentication);
+        if (!periodes.publication("LP")) {
+            return ResponseEntity.status(409).body(java.util.Map.of("message", "Publication hors calendrier"));
+        }
+        
+
 
         int nombre = 0;
 
-        List<Examiner> resultats =
-                examinerService.findAll();
+        List<Examiner> resultats = publicationRepository.verrouillerResultats();
 
         for (Examiner examiner : resultats) {
 
@@ -348,12 +369,7 @@ public class DirecteurPoleController {
                     && Boolean.TRUE.equals(examiner.getValider())
                     && !Boolean.TRUE.equals(examiner.getPublier())) {
 
-                examiner.setPublier(true);
-
-                examinerService.update(
-                        examiner.getId(),
-                        examiner
-                );
+                publierResultat(examiner);
 
                 nombre++;
             }
@@ -380,11 +396,15 @@ public class DirecteurPoleController {
             Authentication authentication) {
 
         verifierDirecteurPole(authentication);
+        if (!periodes.publication("LA")) {
+            return ResponseEntity.status(409).body(java.util.Map.of("message", "Publication hors calendrier"));
+        }
+        
+
 
         int nombre = 0;
 
-        List<Examiner> resultats =
-                examinerService.findAll();
+        List<Examiner> resultats = publicationRepository.verrouillerResultats();
 
         for (Examiner examiner : resultats) {
 
@@ -398,12 +418,7 @@ public class DirecteurPoleController {
                     && Boolean.TRUE.equals(examiner.getValider())
                     && !Boolean.TRUE.equals(examiner.getPublier())) {
 
-                examiner.setPublier(true);
-
-                examinerService.update(
-                        examiner.getId(),
-                        examiner
-                );
+                publierResultat(examiner);
 
                 nombre++;
             }

@@ -73,6 +73,7 @@ const DirecteurLaboInterface: React.FC = () => {
   const [commissionRevision, setCommissionRevision] = useState(0);
   const [formations, setFormations] = useState<FormationDoctorale[]>([]);
   const [results, setResults] = useState<Examiner[] | null>(null);
+  const [revision, setRevision] = useState(0);
   const [resultsError, setResultsError] = useState(false);
   const [professeurs, setProfesseurs] = useState<Professeur[]>([]);
  
@@ -261,7 +262,7 @@ const DirecteurLaboInterface: React.FC = () => {
       .then(response => { if (active) setResults(response.results); })
       .catch(() => { if (active) setResultsError(true); });
     return () => { active = false; };
-  }, [activeTab]);
+  }, [activeTab, revision]);
 
   const fetchJoinedCandidats = async () => {
     try {
@@ -605,6 +606,7 @@ const DirecteurLaboInterface: React.FC = () => {
                 ) : results === null ? <p>Chargement des résultats...</p> : (
                   <ResultsTab 
                     results={results}
+                    onReload={() => setRevision(n => n + 1)}
                     searchTerm={searchTerm}
                     onViewCandidateDetails={handleViewCandidateDetails}
                   />

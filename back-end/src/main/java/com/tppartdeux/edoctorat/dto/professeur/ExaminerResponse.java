@@ -23,4 +23,5 @@ public class ExaminerResponse {
     private Long commission;
     private CandidatResponse candidat;
     private Boolean publier;
+    private Boolean valider;
 }

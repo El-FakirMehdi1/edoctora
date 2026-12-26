@@ -15,6 +15,10 @@ import java.util.Optional;
 
 @Repository
 public interface ExaminerRepository extends JpaRepository<Examiner, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select e from Examiner e where e.valider = true and e.publier = false order by e.id")
+    List<Examiner> verrouillerResultats();
+
     List<Examiner> findByCommission(Commission commission);
     List<Examiner> findBySujet(Sujet sujet);
     List<Examiner> findByCandidat(Candidat candidat);

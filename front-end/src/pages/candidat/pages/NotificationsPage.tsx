@@ -85,7 +85,6 @@ const NotificationsPage: React.FC = () => {
 
         const notificationsResponse = await getCandidatNotifications();
 
-        console.log("Notifications API response:", notificationsResponse);
 
         const notifData = notificationsResponse?.results;
 
@@ -93,7 +92,6 @@ const NotificationsPage: React.FC = () => {
           throw new Error("Format invalide des notifications");
         }
 
-        console.log("Number of notifications:", notifData.length);
 
         const formattedNotifications: Notification[] = notifData.map((n) => ({
           id: n.id,
@@ -115,7 +113,6 @@ const NotificationsPage: React.FC = () => {
 
         const postulationsResponse = await getCandidatPostulations();
 
-        console.log("Postulations API response:", postulationsResponse);
 
         const postulations: PostulationResponse[] =
           postulationsResponse?.results ?? [];
@@ -123,7 +120,9 @@ const NotificationsPage: React.FC = () => {
         const formattedResultats: Resultat[] = postulations.map((p) => {
           let status: "accepted" | "pending" | "rejected" = "pending";
 
-          if (p.confirmed) {
+          const admission = notifData.some(n => n.sujet?.id === p.sujet?.id && n.sujet?.id != null &&
+            ['RESULTAT_LP', 'RESULTAT_ACCEPTE'].includes(n.type?.toUpperCase() ?? ''));
+          if (admission) {
             status = "accepted";
           } else if (p.etat === "rejected" || p.rejected) {
             status = "rejected";
@@ -153,11 +152,13 @@ const NotificationsPage: React.FC = () => {
 
   // ================= CHOOSE FINAL SUBJECT =================
 
+  const [choixEnCours, setChoixEnCours] = useState(false);
   const handleChooseSubject = async (resultat: Resultat) => {
     setError(null);
     setSuccessMessage(null);
 
     try {
+      setChoixEnCours(true);
       await chooseFinalSujet(resultat.id);
 
       setResultats((prev) =>
@@ -173,7 +174,7 @@ const NotificationsPage: React.FC = () => {
     } catch (err) {
       console.error("Error choosing final subject:", err);
       setError("Erreur lors de l'enregistrement de votre choix.");
-    }
+    } finally { setChoixEnCours(false); }
   };
 
   // ================= DOSSIER LINKS =================
@@ -270,6 +271,17 @@ const NotificationsPage: React.FC = () => {
               </Alert>
 
               {notifications.map((notification) => {
+                if (notification.type && notification.type !== 'CONVOCATION') {
+                  const libelles: Record<string, string> = {
+                    RESULTAT_LP: 'Liste principale', RESULTAT_LA: "Liste d?attente",
+                    RESULTAT_ACCEPTE: 'Liste principale', RESULTAT_ATTENTE: "Liste d?attente",
+                    INSCRIPTION_VALIDEE: 'Inscription validée', DOSSIER_INCOMPLET: 'Dossier à compléter'
+                  };
+                  return <div key={notification.id} className="rounded-lg border p-4">
+                    <Badge variant="outline">{libelles[notification.type.toUpperCase()] || notification.type}</Badge>
+                    <h4 className="mt-2 font-medium">{notification.sujet.titre}</h4>
+                  </div>;
+                }
                 const date = notification.commission.dateCommission;
 
                 const formattedDate =
@@ -396,7 +408,7 @@ const NotificationsPage: React.FC = () => {
                       {resultat.status === "accepted" && !resultat.selected && (
                         <Button
                           size="sm"
-                          onClick={() => handleChooseSubject(resultat)}
+                          disabled={choixEnCours || resultats.some(r => r.selected)} onClick={() => handleChooseSubject(resultat)}
                         >
                           <CheckCircle className="w-4 h-4 mr-2" />
                           Confirmer ce sujet
