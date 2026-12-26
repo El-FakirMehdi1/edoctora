@@ -58,3 +58,7 @@ Le calendrier utilise des intitul?s libres. Pour ouvrir les candidatures, d?fini
 Les publications s?rialisent les r?sultats valid?s non publi?s et cr?ent des notifications en base. Les d?cisions historiques restent intactes. La synth?se du PV compte les candidats distincts s?par?ment des ?valuations. Les deux tests de calendrier passent, neuf tests unitaires au total. Le contr?le TypeScript a d?tect? les imports Angular inutilis?s et des mod?les incomplets. Recontr?ler apr?s int?gration.
 
 Contr?le apr?s publication et choix final : neuf tests Maven r?ussis, tsc --noEmit -p tsconfig.app.json r?ussi et build Vite r?ussi.
+
+## Tests isol?s
+
+Dans back-end lancer mvn test. H2 est limit? au scope test. La configuration de test cr?e uniquement le sch?ma en m?moire et ?choue ? la premi?re erreur DDL. Onze tests passent. Le test d'int?gration persiste une commission, un sujet sans examen et les entit?s li?es, valide, vide le contexte JPA, relit le statut et le sujet puis refuse un autre directeur. Cette op?ration est transactionnelle et annul?e en fin de test. La relecture ne simule pas un red?marrage du serveur.
