@@ -13,6 +13,7 @@ import lombok.*;
 @Builder
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Ced {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -23,7 +24,6 @@ public class Ced {
     @Column(length = 100)
     private String pathImage;
 
-    //abbreviation
     @Column(length = 255)
     private String initiale;
 
@@ -31,7 +31,12 @@ public class Ced {
     private String titre;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "professeur_professeur_fk")
-    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "labo", "user"})
+    @JoinColumn(name = "directeur_id")
+    @JsonIgnoreProperties({
+            "hibernateLazyInitializer",
+            "handler",
+            "labo",
+            "user"
+    })
     private Professeur directeur;
 }

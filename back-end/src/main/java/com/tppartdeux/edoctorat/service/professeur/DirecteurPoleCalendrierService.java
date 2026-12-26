@@ -1,13 +1,15 @@
 package com.tppartdeux.edoctorat.service.professeur;
 
+import com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier;
+import com.tppartdeux.edoctorat.repository.professeur.DirecteurPoleCalendrierRepository;
+
 import lombok.RequiredArgsConstructor;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
-import com.tppartdeux.edoctorat.repository.professeur.DirecteurPoleCalendrierRepository;
-import com.tppartdeux.edoctorat.model.professeur.*;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -17,62 +19,182 @@ import java.util.Optional;
 @Transactional
 public class DirecteurPoleCalendrierService {
 
-    @Autowired
-    private final DirecteurPoleCalendrierRepository directeurPoleCalendrierRepository;
+    private final DirecteurPoleCalendrierRepository
+            directeurPoleCalendrierRepository;
 
-    //CRUD Functions
-    // Create
-    public DirecteurPoleCalendrier create(DirecteurPoleCalendrier directeurPoleCalendrier) {
-        return directeurPoleCalendrierRepository.save(directeurPoleCalendrier);
+    // Ajouter une période
+
+    public DirecteurPoleCalendrier create(
+            DirecteurPoleCalendrier calendrier) {
+
+        verifierCalendrier(calendrier);
+
+        calendrier.setId(null);
+
+        return directeurPoleCalendrierRepository.save(calendrier);
     }
 
-    // Read
+    // Consulter toutes les périodes
+
+    @Transactional(readOnly = true)
     public List<DirecteurPoleCalendrier> findAll() {
+
         return directeurPoleCalendrierRepository.findAll();
     }
 
+    // Rechercher par ID
+
+    @Transactional(readOnly = true)
     public Optional<DirecteurPoleCalendrier> findById(Integer id) {
+
         return directeurPoleCalendrierRepository.findById(id);
     }
 
+    // Rechercher par destinataire
+
+    @Transactional(readOnly = true)
     public List<DirecteurPoleCalendrier> findByPour(String pour) {
+
         return directeurPoleCalendrierRepository.findByPour(pour);
     }
 
-    public List<DirecteurPoleCalendrier> findByDateDebutBetween(LocalDate startDate, LocalDate endDate) {
-        return directeurPoleCalendrierRepository.findByDateDebutBetween(startDate, endDate);
+    // Rechercher par date de début
+
+    @Transactional(readOnly = true)
+    public List<DirecteurPoleCalendrier> findByDateDebutBetween(
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        return directeurPoleCalendrierRepository
+                .findByDateDebutBetween(startDate, endDate);
     }
 
-    public List<DirecteurPoleCalendrier> findByDateFinBetween(LocalDate startDate, LocalDate endDate) {
-        return directeurPoleCalendrierRepository.findByDateFinBetween(startDate, endDate);
+    // Rechercher par date de fin
+
+    @Transactional(readOnly = true)
+    public List<DirecteurPoleCalendrier> findByDateFinBetween(
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        return directeurPoleCalendrierRepository
+                .findByDateFinBetween(startDate, endDate);
     }
 
-    // Update
-    public DirecteurPoleCalendrier update(Integer id, DirecteurPoleCalendrier directeurPoleCalendrierDetails) {
-        DirecteurPoleCalendrier directeurPoleCalendrier = directeurPoleCalendrierRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("DirecteurPoleCalendrier not found with id: " + id));
-        
-        directeurPoleCalendrier.setAction(directeurPoleCalendrierDetails.getAction());
-        directeurPoleCalendrier.setDateDebut(directeurPoleCalendrierDetails.getDateDebut());
-        directeurPoleCalendrier.setDateFin(directeurPoleCalendrierDetails.getDateFin());
-        directeurPoleCalendrier.setPour(directeurPoleCalendrierDetails.getPour());
-        
-        return directeurPoleCalendrierRepository.save(directeurPoleCalendrier);
+    // Modifier une période
+
+    public DirecteurPoleCalendrier update(
+            Integer id,
+            DirecteurPoleCalendrier calendrier) {
+
+        DirecteurPoleCalendrier ancien =
+                directeurPoleCalendrierRepository.findById(id)
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND,
+                                        "Calendrier introuvable : " + id
+                                ));
+
+        verifierCalendrier(calendrier);
+
+        ancien.setAction(calendrier.getAction());
+        ancien.setDateDebut(calendrier.getDateDebut());
+        ancien.setDateFin(calendrier.getDateFin());
+        ancien.setPour(calendrier.getPour());
+
+        return directeurPoleCalendrierRepository.save(ancien);
     }
 
-    // Delete
+    // Supprimer une période
+
     public void delete(Integer id) {
+
         if (!directeurPoleCalendrierRepository.existsById(id)) {
-            throw new RuntimeException("DirecteurPoleCalendrier not found with id: " + id);
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Calendrier introuvable : " + id
+            );
         }
+
         directeurPoleCalendrierRepository.deleteById(id);
     }
 
+    // Méthodes existantes conservées
+
     public void deleteAll() {
+
         directeurPoleCalendrierRepository.deleteAll();
     }
 
+    @Transactional(readOnly = true)
     public long count() {
+
         return directeurPoleCalendrierRepository.count();
+    }
+
+    // Validation des données
+
+    private void verifierCalendrier(
+            DirecteurPoleCalendrier calendrier) {
+
+        if (calendrier == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Les données du calendrier sont obligatoires"
+            );
+        }
+
+        if (calendrier.getAction() == null
+                || calendrier.getAction().isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "L'action est obligatoire"
+            );
+        }
+
+        if (calendrier.getAction().length() > 500) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "L'action ne doit pas dépasser 500 caractères"
+            );
+        }
+
+        if (calendrier.getPour() == null
+                || calendrier.getPour().isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Le destinataire est obligatoire"
+            );
+        }
+
+        if (calendrier.getPour().length() > 50) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Le destinataire ne doit pas dépasser 50 caractères"
+            );
+        }
+
+        if (calendrier.getDateDebut() == null
+                || calendrier.getDateFin() == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Les dates sont obligatoires"
+            );
+        }
+
+        if (calendrier.getDateDebut()
+                .isAfter(calendrier.getDateFin())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date de début ne peut pas dépasser la date de fin"
+            );
+        }
     }
 }

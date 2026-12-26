@@ -58,12 +58,12 @@ const DirecteurPoleLayout: React.FC = () => {
   };
 
   const navItems = [
-    { path: '/pole-dashboard/sujets', label: 'Sujets', icon: BookOpen },
     { path: '/pole-dashboard/candidats', label: 'Candidats', icon: Users },
-    { path: '/pole-dashboard/commissions', label: 'Commissions', icon: FileText },
+    { path: '/pole-dashboard/sujets', label: 'Sujets', icon: BookOpen },
+    { path: '/pole-dashboard/resultats', label: 'Résultats', icon: FileText },
+    { path: '/pole-dashboard/inscription', label: 'Inscrits', icon: ClipboardList },
     { path: '/pole-dashboard/calendrier', label: 'Calendrier', icon: Calendar },
-    { path: '/pole-dashboard/communiquer', label: 'Communiquer', icon: MessageSquare },
-    { path: '/pole-dashboard/inscription', label: 'Inscription', icon: ClipboardList },
+    { path: '/pole-dashboard/communiquer', label: 'Publication', icon: MessageSquare },
   ];
 
   return (
@@ -82,7 +82,8 @@ const DirecteurPoleLayout: React.FC = () => {
               Espace Directeur de Pôle
             </h1>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Gestion et supervision des sujets, candidats, commissions et calendrier du pôle doctoral
+              Gestion et supervision des candidats, sujets, résultats,
+              inscriptions et calendrier du pôle doctoral
             </p>
           </motion.div>
         </div>
