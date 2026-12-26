@@ -74,12 +74,17 @@ public class JwtTokenService {
     /**
      * Generate refresh token
      */
-    public String generateRefreshToken(String username){
+    public String generateRefreshToken(String username) {
+        return generateRefreshToken(username, java.util.List.of());
+    }
+
+    public String generateRefreshToken(String username, java.util.List<String> roles) {
         Date now = new Date();
         return Jwts.builder()
                 .setIssuedAt(now)
                 .claim("username", username)
                 .claim("token_type", "refresh")
+                .claim("roles", roles)
                 .signWith(key, SignatureAlgorithm.HS256)
                 .setExpiration(new Date(now.getTime() + getRefreshExperationTime()))
                 .compact();
@@ -169,6 +174,14 @@ public class JwtTokenService {
     /**
      * Validate token (checks expiration and signature)
      */
+
+    public java.util.Set<String> rolesSignes(String token) {
+        var identites = extractAllClaims(token).get("roles");
+        if (!(identites instanceof java.util.List<?> liste)) return java.util.Set.of();
+        return liste.stream().filter(String.class::isInstance).map(String.class::cast)
+                .map(r -> r.toLowerCase(java.util.Locale.ROOT))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
 
     public boolean validateToken(String token) {
         return verifierType(token, "access");

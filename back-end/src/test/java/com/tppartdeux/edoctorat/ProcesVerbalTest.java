@@ -16,7 +16,7 @@ class ProcesVerbalTest {
         Commission commission = new Commission();
         commission.setLabo(labo);
         Sujet sujet = new Sujet();
-        sujet.setTitre("?tude des mat?riaux");
+        sujet.setTitre("Étude des matériaux");
         List<Examiner> examens = new ArrayList<>();
         for (int i = 0; i < 100; i++) {
             Examiner examen = new Examiner();
@@ -27,7 +27,7 @@ class ProcesVerbalTest {
         try (var doc = PDDocument.load(ProcesVerbal.generer(List.of(section)))) {
             assertTrue(doc.getNumberOfPages() > 1);
             String contenu = new PDFTextStripper().getText(doc);
-            for (String mot : List.of("LP", "LA", "REJECT", "NOT_ADMIS", "ABSENT", "EN ATTENTE", "mat?riaux")) {
+            for (String mot : List.of("LP", "LA", "REJECT", "NOT_ADMIS", "ABSENT", "EN ATTENTE", "matériaux")) {
                 assertTrue(contenu.contains(mot), mot);
             }
         }

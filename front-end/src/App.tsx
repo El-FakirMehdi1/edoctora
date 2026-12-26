@@ -1,10 +1,11 @@
 import Coordonnateur from './pages/coordonnateur/Coordonnateur';
+import { clearSession } from '@/utils/session';
 import { hasRole, isTokenExpired } from '@/utils/authUtils';
 
 function EspaceAutorise({ role, children }: { role: string; children: React.ReactNode }) {
   const token = localStorage.getItem('accessToken') || localStorage.getItem('access_token') || localStorage.getItem('token');
   if (!token || isTokenExpired(token)) return <Navigate to="/login" replace />;
-  if (!hasRole(token, role)) return <Navigate to="/" replace />;
+  if (!hasRole(token, role)) return <Navigate to="/login" replace />;
   return <><NavigationRoles />{children}</>;
 }
 
@@ -21,11 +22,12 @@ function NavigationRoles() {
     "/coordonnateur-dashboard": "coordonnateur"
 };
   const autorises = Object.entries(espaces).filter(([, role]) => hasRole(token, role));
-  if (autorises.length < 2) return null;
+  if (autorises.length < 2 && !autorises.some(([, role]) => role.startsWith("coord"))) return null;
   return <nav className="flex flex-wrap justify-center gap-3 border-b bg-background px-4 py-2 text-sm" aria-label="Changer de rôle">
     {autorises.map(([url, role]) => <Link key={url} className="rounded px-3 py-1 capitalize hover:bg-muted" to={url}>
       {role.replace(/_/g, ' ')}
     </Link>)}
+    <button className="px-2 text-destructive" onClick={() => { clearSession(); window.location.assign('/login'); }}>Se déconnecter</button>
   </nav>;
 }
 import {

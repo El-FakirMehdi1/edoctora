@@ -653,6 +653,7 @@ public class ProfesseurController {
             value = "/commissions/{commissionId}/sujets/{sujetId}/pv/",
             produces = MediaType.APPLICATION_PDF_VALUE
     )
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public ResponseEntity<byte[]> downloadSujetPV(@PathVariable Long commissionId,
             @PathVariable Long sujetId, java.security.Principal principal) throws java.io.IOException {
         if (principal == null) return ResponseEntity.status(401).build();
@@ -673,7 +674,7 @@ public class ProfesseurController {
         }
         List<Examiner> examens = examinerService.findByCommissionAndSujet(commission, sujet);
         var section = new ProcesVerbal.Section(commission, sujet, membres, examens);
-        return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=PV-" + commissionId + "-" + sujetId + ".pdf")
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).header("Content-Disposition", "attachment; filename=PV-" + commissionId + "-" + sujetId + ".pdf")
                 .body(ProcesVerbal.generer(List.of(section)));
     }
 

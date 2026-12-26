@@ -73,19 +73,14 @@ public class UserService {
             return Optional.empty();
         }
 
-        String accessToken = jwtTokenService.generateAccessToken(
-                user.getUsername(),
-                user.getUserGroups().stream()
-                        .filter(userGroup -> userGroup.getGroup() != null)
-                        .map(userGroup -> userGroup.getGroup().getName())
-                        .toList()
-        );
-        String refreshToken = jwtTokenService.generateRefreshToken(user.getUsername());
-
         java.util.List<String> userGroups = user.getUserGroups().stream()
-                .filter(userGroup -> userGroup.getGroup() != null)
-                .map(userGroup -> userGroup.getGroup().getName())
-                .toList();
+                .filter(g -> g.getGroup() != null && g.getGroup().getName() != null)
+                .map(g -> g.getGroup().getName().toLowerCase(java.util.Locale.ROOT))
+                .filter(r -> !r.equals("professeur") && !r.equals("directeur_labo"))
+                .distinct().sorted().toList();
+        if (userGroups.isEmpty()) return Optional.empty();
+        String accessToken = jwtTokenService.generateAccessToken(user.getUsername(), userGroups);
+        String refreshToken = jwtTokenService.generateRefreshToken(user.getUsername(), userGroups);
 
         String primaryRole = userGroups.isEmpty() ? "candidat" : userGroups.get(0);
 
@@ -101,6 +96,7 @@ public class UserService {
 
     public Optional<UserInfoResponse> getUserInfoFromToken(String accessToken, String role) {
         try {
+            if (!jwtTokenService.validateToken(accessToken)) return Optional.empty();
             String identifier = jwtTokenService.getUsernameFromToken(accessToken);
             User user = userRepository.findByUsername(identifier);
             if (user == null) {
@@ -112,6 +108,8 @@ public class UserService {
             if (!Boolean.TRUE.equals(user.getIsActive()) || user.getUserGroups() == null
                     || user.getUserGroups().stream().noneMatch(g -> g.getGroup() != null
                             && demande.equalsIgnoreCase(g.getGroup().getName()))) return Optional.empty();
+            var rolesSession = jwtTokenService.rolesSignes(accessToken);
+            if (!rolesSession.contains(demande.toLowerCase(java.util.Locale.ROOT))) return Optional.empty();
             switch (demande.toLowerCase(java.util.Locale.ROOT)) {
                 case "candidat":
                     Candidat candidat = candidatRepository.findByUser(user).orElse(null);
@@ -123,6 +121,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 case "ced":
@@ -143,6 +142,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 case "directeur_pole":
@@ -155,6 +155,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 case "directeur_labo":
@@ -167,6 +168,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 case "professeur":
@@ -179,6 +181,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 default:
@@ -189,6 +192,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
             }
@@ -204,15 +208,13 @@ public class UserService {
             String identifier = jwtTokenService.getUsernameFromToken(refreshToken);
             User user = userRepository.findByUsername(identifier);
             if (user == null) user = userRepository.findByEmail(identifier);
-            if (user == null) return Optional.empty();
-
-            if (!Boolean.TRUE.equals(user.getIsActive())) return Optional.empty();
-            String newAccessToken = jwtTokenService.generateAccessToken(
-                    user.getUsername(),
-                    user.getUserGroups().stream()
-                            .map(userGroup -> userGroup.getGroup().getName())
-                            .toList()
-            );
+            if (user == null || !Boolean.TRUE.equals(user.getIsActive())) return Optional.empty();
+            var initial = jwtTokenService.rolesSignes(refreshToken);
+            java.util.List<String> actifs = user.getUserGroups().stream().filter(m -> m.getGroup() != null)
+                    .map(m -> m.getGroup().getName().toLowerCase(java.util.Locale.ROOT))
+                    .filter(initial::contains).distinct().sorted().toList();
+            if (actifs.isEmpty()) return Optional.empty();
+            String newAccessToken = jwtTokenService.generateAccessToken(user.getUsername(), actifs);
             return Optional.of(newAccessToken);
         } catch (Exception e) {
             return Optional.empty();

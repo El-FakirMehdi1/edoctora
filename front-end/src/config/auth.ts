@@ -4,7 +4,7 @@ export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localho
 // Google OAuth2 Client ID (à configurer)
 // Obtenez-le depuis : https://console.cloud.google.com/apis/credentials
 // Créez un fichier .env avec VITE_GOOGLE_CLIENT_ID=votre-client-id
-export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
 
 // Endpoint for unified login
 export const UNIFIED_LOGIN_ENDPOINT = '/api/login';

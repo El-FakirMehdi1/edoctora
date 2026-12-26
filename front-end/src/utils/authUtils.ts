@@ -15,34 +15,8 @@ export interface JwtPayload {
  * @returns user role or null if not found
  */
 export const getUserRoleFromToken = (token: string | null): string | null => {
-  if (!token) return null;
-
-  try {
-    const decoded = jwtDecode<JwtPayload>(token);
-    let roles: string[] = [];
-
-    // Try different possible locations for roles in JWT
-    if (decoded.roles && Array.isArray(decoded.roles)) {
-      roles = decoded.roles;
-    } else if (decoded.authorities && Array.isArray(decoded.authorities)) {
-      roles = decoded.authorities.map((auth: string) => auth.replace('ROLE_', '').toLowerCase());
-    } else if (decoded.groups && Array.isArray(decoded.groups)) {
-      roles = decoded.groups;
-    } else {
-      // Fallback to checking other possible fields
-      if (decoded.userRole) {
-        roles = [decoded.userRole];
-      } else if (decoded.role) {
-        roles = [decoded.role];
-      }
-    }
-
-    // Return primary role or default to candidat
-    return roles.length > 0 ? roles[0].toLowerCase() : 'candidat';
-  } catch (error) {
-    console.error('Error decoding token:', error);
-    return null;
-  }
+  const assigned = getUserRolesFromToken(token);
+  return assigned.includes('directeur_labo') ? 'directeur_labo' : assigned[0] ?? null;
 };
 
 /**
@@ -108,7 +82,7 @@ export const getUserRolesFromToken = (token: string | null): string[] => {
       }
     }
 
-    return roles;
+    return [...new Set(roles.map(role => role.replace(/^role_/i, '').toLowerCase()))];
   } catch (error) {
     console.error('Error decoding token:', error);
     return [];
@@ -129,12 +103,6 @@ export const hasRole = (token: string | null, roleToCheck: string): boolean => {
   // Normalize the role to check
   const normalizedRole = roleToCheck.toLowerCase();
   
-  // Check if user has the exact role
-  if (userRoles.includes(normalizedRole)) {
-    return true;
-  }
-  
-  // For other roles, check exact match
   return userRoles.includes(normalizedRole);
 };
 
@@ -166,12 +134,6 @@ export const getHighestRole = (token: string | null): string => {
     }
   }
   
-  // Check for directeur roles that also grant professeur privileges
-  for (const directeurRole of ['directeur_ced', 'directeur_labo', 'directeur_pole']) {
-    if (userRoles.includes(directeurRole)) {
-      return directeurRole;
-    }
-  }
   
   return 'candidat';
 };

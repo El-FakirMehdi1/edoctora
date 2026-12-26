@@ -1,3 +1,5 @@
+import api from '@/api/api';
+import { clearSession } from '@/utils/session';
 import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -28,37 +30,17 @@ const ProfesseurLayout: React.FC = () => {
   const [loggedProfesseur, setLoggedProfesseur] = useState<LoggedProfesseur | null>(null);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        const userData = JSON.parse(storedUser);
-        const professeurData: LoggedProfesseur = {
-          nom: userData.nom || userData.lastName || 'Professeur',
-          prenom: userData.prenom || userData.firstName || '',
-          email: userData.email || 'professeur@univ.ma',
-          grade: userData.grade || ''
-        };
-        setLoggedProfesseur(professeurData);
-      } catch (error) {
-        console.error('Error parsing user data:', error);
-        setLoggedProfesseur({
-          nom: 'Professeur',
-          prenom: '',
-          email: 'professeur@univ.ma'
-        });
-      }
-    } else {
-      setLoggedProfesseur({
-        nom: 'Professeur',
-        prenom: '',
-        email: 'professeur@univ.ma'
+    let active = true;
+    api.get<LoggedProfesseur>('/api/get-user-info/professeur')
+      .then(({ data }) => { if (active) setLoggedProfesseur(data); })
+      .catch(() => {
+        if (active) setLoggedProfesseur({ nom: '', prenom: '', email: '' });
       });
-    }
+    return () => { active = false; };
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearSession();
     window.location.href = '/login';
     setShowLogoutConfirmation(false);
   };

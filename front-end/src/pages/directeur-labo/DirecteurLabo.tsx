@@ -1,3 +1,4 @@
+import { clearSession } from '@/utils/session';
 import DocumentsCandidat from '@/components/DocumentsCandidat';
 import ImportSujets from './ImportSujets';
 import InscritsTab from './InscritsTab';
@@ -129,7 +130,7 @@ const DirecteurLaboInterface: React.FC = () => {
         const directorData = await DirecteurLaboService.getDirecteurLaboInfo();
         setLoggedDirector(directorData);
       } catch (error) {
-        console.error('Error fetching director info:', error);
+        
         toast({
           title: "Erreur",
           description: "Impossible de récupérer les informations du directeur. Veuillez vous reconnecter.",
@@ -140,14 +141,7 @@ const DirecteurLaboInterface: React.FC = () => {
         if (storedUser) {
           try {
             const userData = JSON.parse(storedUser);
-            const fallbackDirector: DirecteurLabo = {
-              id: userData.id,
-              nom: userData.nom || userData.lastName,
-              prenom: userData.prenom || userData.firstName,
-              email: userData.email,
-              departement: userData.departement || 'Informatique'
-            };
-            setLoggedDirector(fallbackDirector);
+            setLoggedDirector(null);
           } catch (e) {
             console.error('Error parsing localStorage user data:', e);
           }
@@ -336,12 +330,7 @@ const DirecteurLaboInterface: React.FC = () => {
 
   const handleLogout = () => {
     // Clear authentication tokens from localStorage
-    localStorage.removeItem('token');
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('user');
+    clearSession();
     
     // Redirect to login page
     window.location.href = '/login';

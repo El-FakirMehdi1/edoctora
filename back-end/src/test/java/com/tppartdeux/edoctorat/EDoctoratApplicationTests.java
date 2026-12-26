@@ -11,8 +11,80 @@ import org.springframework.boot.test.context.SpringBootTest;
         "spring.datasource.driver-class-name=org.h2.Driver", "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"})
 class EDoctoratApplicationTests {
 
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.controller.professeur.DirecteurLaboController directionApi;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier google;
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.auth.GoogleOAuthService oauth;
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.security.crypto.password.PasswordEncoder encodeur;
+
     @Test
-    void contextLoads() {
+    void contexteUtiliseLaBaseIsolee() {
+        em.unwrap(org.hibernate.Session.class).doWork(c -> assertTrue(c.getMetaData().getURL().startsWith("jdbc:h2:mem:")));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void googleExigeCompteVerifieEtGroupesEffectifs() throws Exception {
+        var preuve = org.mockito.Mockito.mock(com.google.api.client.googleapis.auth.oauth2.GoogleIdToken.class);
+        var payload = new com.google.api.client.googleapis.auth.oauth2.GoogleIdToken.Payload();
+        payload.setEmail("compte-multiple@example.invalid");
+        payload.setEmailVerified(true);
+        org.mockito.Mockito.when(preuve.getPayload()).thenReturn(payload);
+        org.mockito.Mockito.when(google.verify("reponse-de-test")).thenReturn(preuve);
+        assertTrue(oauth.authenticateWithGoogle("").isEmpty());
+        assertTrue(oauth.authenticateWithGoogle("invalide").isEmpty());
+        assertTrue(oauth.authenticateWithGoogle("reponse-de-test").isEmpty());
+        String codeLocal = java.util.UUID.randomUUID().toString();
+        User user = new User();
+        user.setUsername("compte-multiple-test");
+        user.setEmail("compte-multiple@example.invalid");
+        user.setPassword(encodeur.encode(codeLocal));
+        user.setDateJoined(java.time.LocalDateTime.now());
+        user.setIsSuperuser(false);
+        user.setIsStaff(true);
+        user.setIsActive(true);
+        em.persist(user);
+        var candidat = com.tppartdeux.edoctorat.model.auth.Group.builder().name("candidat").build();
+        em.persist(candidat);
+        em.persist(com.tppartdeux.edoctorat.model.auth.UserGroups.builder().user(user).group(candidat).build());
+        em.flush();
+        em.clear();
+        assertTrue(oauth.authenticateWithGoogle("reponse-de-test").isEmpty());
+        var enseignant = com.tppartdeux.edoctorat.model.auth.Group.builder().name("professeur").build();
+        var directeur = com.tppartdeux.edoctorat.model.auth.Group.builder().name("directeur_labo").build();
+        em.persist(enseignant);
+        em.persist(directeur);
+        User compte = em.find(User.class, user.getId());
+        em.persist(com.tppartdeux.edoctorat.model.auth.UserGroups.builder().user(compte).group(enseignant).build());
+        var droit = com.tppartdeux.edoctorat.model.auth.UserGroups.builder().user(compte).group(directeur).build();
+        em.persist(droit);
+        em.flush();
+        em.clear();
+        payload.setEmailVerified(false);
+        assertTrue(oauth.authenticateWithGoogle("reponse-de-test").isEmpty());
+        payload.setEmailVerified(true);
+        var session = oauth.authenticateWithGoogle("reponse-de-test").orElseThrow();
+        assertEquals("directeur_labo", session.getRole());
+        assertEquals(java.util.Set.of("professeur", "directeur_labo"), jwt.rolesSignes(session.getAccess()));
+        assertTrue(comptes.getUserInfoFromToken(session.getAccess(), "professeur").isPresent());
+        assertTrue(comptes.getUserInfoFromToken(session.getAccess(), "directeur_pole").isEmpty());
+        assertTrue(comptes.getUserInfoFromToken(session.getAccess(), "candidat").isEmpty());
+        assertTrue(comptes.refreshAccessToken(session.getAccess()).isEmpty());
+        var local = comptes.unifiedLogin(user.getEmail(), codeLocal).orElseThrow();
+        assertEquals(java.util.Set.of("candidat"), jwt.rolesSignes(local.getAccess()));
+        assertTrue(comptes.getUserInfoFromToken(local.getAccess(), "professeur").isEmpty());
+        assertEquals(java.util.Set.of("candidat"), jwt.rolesSignes(comptes.refreshAccessToken(local.getRefresh()).orElseThrow()));
+        // Detacher le compte pour eviter de recreer le lien par cascade lors du flush.
+        em.clear();
+        em.remove(em.getReference(com.tppartdeux.edoctorat.model.auth.UserGroups.class, droit.getId()));
+        em.flush();
+        em.clear();
+        assertEquals(java.util.Set.of("professeur"), jwt.rolesSignes(comptes.refreshAccessToken(session.getRefresh()).orElseThrow()));
+        em.find(User.class, user.getId()).setIsActive(false);
+        em.flush();
+        em.clear();
+        assertTrue(oauth.authenticateWithGoogle("reponse-de-test").isEmpty());
+        assertTrue(comptes.refreshAccessToken(session.getRefresh()).isEmpty());
     }
 
 
@@ -164,6 +236,8 @@ class EDoctoratApplicationTests {
             assertEquals(1, notifications.findByCandidat(candidat).size());
             assertEquals(1, examens.findByCandidat(candidat).size());
             assertNull(examens.findByCandidat(candidat).getFirst().getNoteDossier());
+            verifierProcesVerbaux(auth, prof, commission, sujet, candidat, centre, formation);
+
 
             String entete = "titre,description,email_professeur,email_codirecteur,formation_doctorale\n";
             String ligne = "Sujet de test CSV,Description," + user.getEmail() + ",," + formation.getId();
@@ -334,6 +408,92 @@ class EDoctoratApplicationTests {
                     .getSingleResult());
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    private void verifierProcesVerbaux(org.springframework.security.core.Authentication professeurConnecte,
+            Professeur prof, Commission commission, Sujet sujet,
+            com.tppartdeux.edoctorat.model.candidat.Candidat candidat, Ced centre, FormationDoctorale formation) throws Exception {
+        var contexte = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        var responsable = new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DIRECTEUR_LABO");
+        var directeur = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                professeurConnecte.getName(), null, java.util.List.of(responsable));
+        String[] decisions = {"LP", "LA", "REJECT", "NOT_ADMIS", "ABSENT", "REFUS", "EN ATTENTE"};
+        for (int i = 0; i < 90; i++) {
+            var evaluation = Examiner.builder().commission(em.getReference(Commission.class, commission.getId()))
+                    .candidat(candidat).sujet(em.getReference(Sujet.class, sujet.getId()))
+                    .decision(decisions[i % decisions.length]).publier(false).valider(false).noteDossier(12f).noteEntretien(13).build();
+            em.persist(evaluation);
+        }
+        em.flush();
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> directionApi.pvGlobal(professeurConnecte, null));
+
+        User autreUser = new User();
+        autreUser.setUsername("autre-directeur-test");
+        autreUser.setEmail("autre-directeur@example.invalid");
+        autreUser.setPassword("fixture");
+        autreUser.setDateJoined(java.time.LocalDateTime.now());
+        autreUser.setIsSuperuser(true);
+        autreUser.setIsStaff(true);
+        autreUser.setIsActive(true);
+        em.persist(autreUser);
+        Professeur autreProf = new Professeur();
+        autreProf.setUser(autreUser);
+        autreProf.setEtablissementId("TEST");
+        autreProf.setNombreEncadrer(0);
+        autreProf.setNombreProposer(0);
+        em.persist(autreProf);
+        Laboratoire externe = new Laboratoire();
+        externe.setNomLaboratoire("Autre laboratoire");
+        externe.setDirecteur(autreProf);
+        externe.setCed(centre);
+        externe.setEtablissementId("TEST");
+        em.persist(externe);
+        autreProf.setLabo(externe);
+        Sujet horsLabo = new Sujet();
+        horsLabo.setTitre("Sujet laboratoire externe");
+        horsLabo.setPublier(false);
+        horsLabo.setProfesseur(autreProf);
+        horsLabo.setFormationDoctorale(formation);
+        em.persist(horsLabo);
+        Commission seconde = new Commission();
+        seconde.setLabo(externe);
+        seconde.setDateCommission(java.time.LocalDate.now().plusDays(2));
+        seconde.setHeure(java.time.LocalTime.NOON);
+        seconde.setLieu("A");
+        seconde.getSujets().add(horsLabo);
+        em.persist(seconde);
+        em.persist(Examiner.builder().commission(seconde).sujet(horsLabo).candidat(candidat)
+                .decision("HORS_LABO").publier(false).valider(false).noteDossier(12f).noteEntretien(13).build());
+        em.flush();
+        var individuel = professeurApi.downloadSujetPV(commission.getId(), sujet.getId(), professeurConnecte);
+        assertEquals(200, individuel.getStatusCode().value());
+        verifierTexte(individuel.getBody(), "HORS_LABO", "ABSENT", "NOT_ADMIS", "REFUS", "REJECT", "EN ATTENTE", "LP", "LA");
+        contexte.setAuthentication(directeur);
+        try {
+            assertEquals(403, directionApi.pvGlobal(directeur, externe.getId()).getStatusCode().value());
+            var global = directionApi.pvGlobal(directeur, null);
+            assertEquals(200, global.getStatusCode().value());
+            verifierTexte(global.getBody(), "HORS_LABO", "ABSENT", "REJECT", "Evaluations : 91", "Candidats distincts : 1");
+            var autreDirecteur = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                    autreUser.getUsername(), null, java.util.List.of(responsable));
+            contexte.setAuthentication(autreDirecteur);
+            var autrePv = directionApi.pvGlobal(autreDirecteur, externe.getId());
+            assertEquals(200, autrePv.getStatusCode().value());
+            verifierTexte(autrePv.getBody(), "NOT_ADMIS", "HORS_LABO", "Evaluations : 1");
+        } finally {
+            contexte.setAuthentication(professeurConnecte);
+        }
+    }
+
+    private void verifierTexte(byte[] fichier, String interdit, String... attendus) throws Exception {
+        assertNotNull(fichier);
+        try (var doc = org.apache.pdfbox.pdmodel.PDDocument.load(fichier)) {
+            var texte = new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
+            assertFalse(texte.contains(interdit));
+            for (String attendu : attendus) assertTrue(texte.contains(attendu), attendu);
+            if (attendus.length > 2) assertTrue(doc.getNumberOfPages() > 1);
         }
     }
 }

@@ -2,19 +2,12 @@ package com.tppartdeux.edoctorat.service.auth;
 
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
-import com.google.api.client.http.javanet.NetHttpTransport;
-import com.google.api.client.json.jackson2.JacksonFactory;
 import com.tppartdeux.edoctorat.dto.auth.AuthProfResponse;
 import com.tppartdeux.edoctorat.dto.auth.TokenResponse;
 import com.tppartdeux.edoctorat.model.auth.User;
-import com.tppartdeux.edoctorat.model.auth.UserGroups;
-import com.tppartdeux.edoctorat.model.auth.Group;
 import com.tppartdeux.edoctorat.repository.auth.UserRepository;
-import com.tppartdeux.edoctorat.repository.auth.GroupRepository;
-import com.tppartdeux.edoctorat.repository.auth.UserGroupRepository;
 import com.tppartdeux.edoctorat.security.JwtTokenService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -29,17 +22,11 @@ public class GoogleOAuthService {
     private final UserRepository userRepository;
     private final JwtTokenService jwtTokenService;
 
-    @Value("${google.client-id}")
-    private String clientId;
+    private final GoogleIdTokenVerifier verifier;
 
     public Optional<AuthProfResponse> authenticateWithGoogle(String idTokenString) {
         try {
-
-            // Verify the ID token
-            GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), JacksonFactory.getDefaultInstance())
-                    .setAudience(List.of(clientId))
-                    .build();
-
+            if (idTokenString == null || idTokenString.isBlank() || idTokenString.length() > 16384) return Optional.empty();
             GoogleIdToken idToken = verifier.verify(idTokenString);
             if (idToken == null) {
                 return Optional.empty();
@@ -58,23 +45,18 @@ public class GoogleOAuthService {
                     || !Boolean.TRUE.equals(payload.getEmailVerified())) return Optional.empty();
             java.util.Set<String> autorises = java.util.Set.of("professeur", "directeur_labo", "directeur_ced",
                     "directeur_pole", "scolarite", "coordonnateur");
-            if (user.getUserGroups().stream().noneMatch(g -> g.getGroup() != null
-                    && autorises.contains(g.getGroup().getName().toLowerCase(java.util.Locale.ROOT)))) {
-                return Optional.empty();
-            }
-
             List<String> roles = user.getUserGroups().stream()
-                .filter(userGroup -> userGroup.getGroup() != null)
-                .map(userGroup -> userGroup.getGroup().getName())
-                .toList();
-
+                    .filter(m -> m.getGroup() != null && m.getGroup().getName() != null)
+                    .map(m -> m.getGroup().getName().toLowerCase(java.util.Locale.ROOT))
+                    .filter(autorises::contains).distinct()
+                    .sorted(java.util.Comparator.comparingInt(r -> r.equals("directeur_labo") ? 0 : r.equals("professeur") ? 2 : 1))
+                    .toList();
+            if (roles.isEmpty()) return Optional.empty();
             String accessToken = jwtTokenService.generateAccessToken(user.getUsername(), roles);
-            String refreshToken = jwtTokenService.generateRefreshToken(user.getUsername());
+            String refreshToken = jwtTokenService.generateRefreshToken(user.getUsername(), roles);
 
             // Determine primary role
-            String primaryRole = roles.stream()
-                    .filter(r -> autorises.contains(r.toLowerCase(java.util.Locale.ROOT)))
-                    .findFirst().orElseThrow();
+            String primaryRole = roles.getFirst();
 
             // Build response
             TokenResponse tokenResponse = TokenResponse.builder()
@@ -97,7 +79,7 @@ public class GoogleOAuthService {
 
             return Optional.of(response);
 
-        } catch (IOException | GeneralSecurityException e) {
+        } catch (IOException | GeneralSecurityException | IllegalArgumentException e) {
             return Optional.empty();
         }
     }

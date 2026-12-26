@@ -38,11 +38,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 UserDetails details = userDetailsService.loadUserByUsername(jwtTokenService.extractUsername(token));
                 if (details.isEnabled() && details.isAccountNonLocked()) {
-                    var authentication = new UsernamePasswordAuthenticationToken(details, null, details.getAuthorities());
-                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                    var groupes = jwtTokenService.rolesSignes(token);
+                    var autorites = details.getAuthorities().stream()
+                            .filter(a -> a.getAuthority().startsWith("ROLE_")
+                                    && groupes.contains(a.getAuthority().substring(5).toLowerCase(java.util.Locale.ROOT)))
+                            .toList();
+                    if (!autorites.isEmpty()) {
+                        var authentication = new UsernamePasswordAuthenticationToken(details, null, autorites);
+                        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authentication);
+                    }
                 }
-            } catch (org.springframework.security.core.userdetails.UsernameNotFoundException e) {
+            } catch (org.springframework.security.core.userdetails.UsernameNotFoundException | io.jsonwebtoken.JwtException e) {
                 SecurityContextHolder.clearContext();
             }
         }

@@ -1,3 +1,4 @@
+import { clearSession } from '@/utils/session';
 import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
@@ -38,31 +39,11 @@ instance.interceptors.response.use(
     if (error.response) {
       // The server responded with a status code outside the 2xx range
       const { status } = error.response;
-      
-      if (status === 401 && !originalRequest._retry) {
-        originalRequest._retry = true;
-        
-        try {
-          // For your app, implement a proper token refresh if needed
-          // For now, just redirect to login
-
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          window.location.href = '/login';
-          return Promise.reject(error);
-        } catch (refreshError) {
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          window.location.href = '/login';
-          return Promise.reject(refreshError);
-        }
+      if (status === 401) {
+        clearSession();
+        window.location.assign('/login');
+        return Promise.reject(error);
       }
-      
-      // Add specific error handling for different status codes
       switch (status) {
         case 403: {
 

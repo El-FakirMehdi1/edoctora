@@ -100,12 +100,13 @@ public class DirecteurLaboController {
                 ));
             }
 
+            if (laboratoireService.findByDirecteur(professeur).isEmpty()) return ResponseEntity.status(403).build();
             DirecteurLaboResponse response = dtoMapper.toDirecteurLaboResponse(professeur);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of(
                 "error", "Internal Server Error",
-                "message", "Error retrieving directeur labo information: " + e.getMessage()
+                "message", "Error retrieving directeur labo information: "
             ));
         }
     }
@@ -482,12 +483,24 @@ public class DirecteurLaboController {
         return ResponseEntity.ok(ResultDTO.of(responses, professeurs.size(), null, null));
     }
 
-    @GetMapping(value = "/labo/pv/", produces = "application/pdf")
-    public ResponseEntity<byte[]> pvGlobal(java.security.Principal principal) throws java.io.IOException {
+    @GetMapping("/labo/pv/laboratoires/")
+    public ResponseEntity<?> laboratoiresPv(java.security.Principal principal) {
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null) return ResponseEntity.status(403).build();
+        var labos = laboratoireService.findByDirecteur(directeur);
+        if (labos.isEmpty()) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(labos.stream().map(l -> java.util.Map.of(
+                "id", l.getId(), "nom", l.getNomLaboratoire())).toList());
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @GetMapping(value = {"/labo/pv/", "/directeur-labo/pv-global/"}, produces = "application/pdf")
+    public ResponseEntity<byte[]> pvGlobal(java.security.Principal principal, @RequestParam(required = false) Long laboId) throws java.io.IOException {
         Professeur directeur = currentProfessor(principal);
         if (directeur == null) return ResponseEntity.status(403).build();
         List<com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.Section> sections = new java.util.ArrayList<>();
         var labos = laboratoireService.findByDirecteur(directeur);
+        if (laboId != null) labos = labos.stream().filter(l -> laboId.equals(l.getId())).toList();
         if (labos.isEmpty()) return ResponseEntity.status(403).build();
         if (labos.size() != 1) return ResponseEntity.status(409).build();
         java.util.Set<Long> inclus = new java.util.HashSet<>();
@@ -506,7 +519,7 @@ public class DirecteurLaboController {
             }
         }
         if (sections.isEmpty()) return ResponseEntity.noContent().build();
-        return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=PV-laboratoire.pdf")
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).header("Content-Disposition", "attachment; filename=PV-laboratoire.pdf")
                 .body(com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.generer(sections, labos.getFirst()));
     }
 

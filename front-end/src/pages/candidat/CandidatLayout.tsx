@@ -1,3 +1,4 @@
+import { clearSession } from '@/utils/session';
 import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -71,8 +72,7 @@ const CandidatLayout: React.FC = () => {
   }, [location.pathname]); // <-- SE DÉCLENCHE À CHAQUE CHANGEMENT DE PAGE
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearSession();
     window.location.href = '/login';
   };
 

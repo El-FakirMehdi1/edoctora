@@ -10,7 +10,7 @@ export default function DownloadPV({ path, label }: { path: string; label: strin
     setBusy(true);
     setError('');
     try {
-      const response = await api.get<Blob>(path, { responseType: 'blob' });
+      const response = await api.get<Blob>(path, { responseType: 'blob', timeout: 120000 });
       if (response.status === 204) {
         setError('Aucune commission avec sujet dans ce laboratoire.');
         return;
@@ -20,12 +20,19 @@ export default function DownloadPV({ path, label }: { path: string; label: strin
       }
       const link = document.createElement('a');
       link.href = URL.createObjectURL(response.data);
-      link.download = path.split('/').filter(Boolean).join('-') + '.pdf';
+      link.download = path.split('?')[0].split('/').filter(Boolean).join('-') + '.pdf';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     } catch (err) {
       const status = (err as { response?: { status?: number } }).response?.status;
-      setError(status === 403 ? 'Accès refusé pour ce procès-verbal.' : 'Téléchargement impossible.');
+      const raisons: Record<number, string> = {
+        401: 'Session expirée. Reconnectez-vous.',
+        403: 'Accès refusé. Vérifiez la participation et la responsabilité du sujet.',
+        404: 'Commission ou sujet introuvable.',
+        409: 'Plusieurs laboratoires sont associés au compte. Contactez la direction.',
+        500: 'La production du PDF a échoué.',
+      };
+      setError(raisons[status ?? 0] || "Téléchargement indisponible.");
     } finally {
       setBusy(false);
     }
