@@ -19,7 +19,7 @@ interface JwtPayload {
   authorities?: string[];
   roles?: string[];
   groups?: string[];
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 const navItems = [

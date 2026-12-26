@@ -1,3 +1,4 @@
+import DecisionBadge from '@/components/DecisionBadge';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { 
@@ -146,23 +147,7 @@ const DirecteurCed = () => {
   };
 
   // Function to get decision badge
-  const getDecisionBadge = (decision: string) => {
-    if (!decision) return <Badge variant="secondary">Non défini</Badge>;
-    switch (decision.toLowerCase()) {
-      case 'accepte':
-      case 'accepté':
-      case 'admis':
-        return <Badge variant="default" className="bg-green-500">Accepté</Badge>;
-      case 'refuse':
-      case 'refusé':
-        return <Badge variant="default" className="bg-red-500">Refusé</Badge>;
-      case 'attente':
-      case 'en attente':
-        return <Badge variant="default" className="bg-yellow-500">En attente</Badge>;
-      default:
-        return <Badge variant="secondary">{decision}</Badge>;
-    }
-  };
+
 
   // Function to get status badge
   const getStatusBadge = (valider: boolean) => {
@@ -298,7 +283,7 @@ const DirecteurCed = () => {
                             <TableCell>{examiner.candidat?.email || '-'}</TableCell>
                             <TableCell>{examiner.candidat?.telCandidat || '-'}</TableCell>
                             <TableCell>{examiner.sujet?.titre || '-'}</TableCell>
-                            <TableCell>{getDecisionBadge(examiner.decision)}</TableCell>
+                            <TableCell><DecisionBadge decision={examiner.decision} /></TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -353,7 +338,7 @@ const DirecteurCed = () => {
                             <TableCell>{resultat.candidat ? `${resultat.candidat.nom} ${resultat.candidat.prenom}` : '-'}</TableCell>
                             <TableCell>{resultat.noteDossier ?? '-'}</TableCell>
                             <TableCell>{resultat.noteEntretien ?? '-'}</TableCell>
-                            <TableCell>{getDecisionBadge(resultat.decision)}</TableCell>
+                            <TableCell><DecisionBadge decision={resultat.decision} /></TableCell>
                             <TableCell>{getPublicationBadge(resultat.publier)}</TableCell>
                           </TableRow>
                         ))}

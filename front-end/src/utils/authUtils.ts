@@ -6,7 +6,9 @@ export interface JwtPayload {
   authorities?: string[];
   roles?: string[];
   groups?: string[];
-  [key: string]: any;
+    userRole?: string;
+  role?: string;
+  [key: string]: unknown;
 }
 
 /**

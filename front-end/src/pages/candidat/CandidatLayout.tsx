@@ -20,7 +20,7 @@ import Header from '@/components/layout/Header';
 import { getCandidatInfo, getCandidatNotifications, getCandidatParcours } from '@/api/candidatService';
 
 const CandidatLayout: React.FC = () => {
-  const [candidatInfo, setCandidatInfo] = useState<any>(null);
+  const [candidatInfo, setCandidatInfo] = useState<Awaited<ReturnType<typeof getCandidatInfo>> | null>(null);
   const [notificationCount, setNotificationCount] = useState(0);
   const [progressPercentage, setProgressPercentage] = useState(0);
   const [isLoading, setIsLoading] = useState(true);

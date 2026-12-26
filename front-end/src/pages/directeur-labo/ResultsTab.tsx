@@ -1,3 +1,4 @@
+import DecisionBadge from '@/components/DecisionBadge';
 import { DirecteurLaboService } from '@/api/directeurLaboService';
 import React from 'react';
 import { motion } from 'framer-motion';
@@ -17,7 +18,7 @@ interface ResultsTabProps {
     results: Examiner[];
     onReload: () => void;
     searchTerm: string;
-    onViewCandidateDetails: (candidateData: any) => Promise<void>;
+    onViewCandidateDetails: (candidateData: { cne: string; nom: string; prenom: string }) => Promise<void>;
 }
 
 const ResultsTab: React.FC<ResultsTabProps> = ({ onReload, results, searchTerm, onViewCandidateDetails }) => {
@@ -127,7 +128,7 @@ const ResultsTab: React.FC<ResultsTabProps> = ({ onReload, results, searchTerm, 
                                 </Button>}
                             </TableCell>
                             <TableCell>{result.publier ? 'Publié' : 'Non publié'}</TableCell>
-                            <TableCell><Badge variant="secondary">{result.decision?.trim() || 'En attente'}</Badge></TableCell>
+                            <TableCell><DecisionBadge decision={result.decision} /></TableCell>
                         </TableRow>
                     ))}
                 </TableBody>

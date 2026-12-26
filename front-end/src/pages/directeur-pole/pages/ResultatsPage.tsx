@@ -1,3 +1,4 @@
+import DecisionBadge from '@/components/DecisionBadge';
 import React, { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -145,7 +146,7 @@ const ResultatsPage: React.FC = () => {
                                     </td>
 
                                     <td className="p-4">
-                                        {r.decision || '-'}
+                                        <DecisionBadge decision={r.decision} />
                                     </td>
 
                                     <td className="p-4">

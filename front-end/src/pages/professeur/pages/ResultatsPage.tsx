@@ -1,3 +1,4 @@
+import DecisionBadge, { decisionAdmission } from '@/components/DecisionBadge';
 import React, { useState, useEffect } from 'react';
 import { FileText, Search, User, BookOpen } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,23 +46,7 @@ const ResultatsPage: React.FC = () => {
     result.cne?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const getDecisionBadge = (decision: string) => {
-    if (!decision) return <Badge variant="secondary">En attente</Badge>;
-    
-    switch (decision.toLowerCase()) {
-      case 'admis':
-      case 'accepté':
-        return <Badge className="bg-green-500">Admis</Badge>;
-      case 'ajourné':
-      case 'en attente':
-        return <Badge className="bg-yellow-500">Ajourné</Badge>;
-      case 'refusé':
-      case 'rejeté':
-        return <Badge className="bg-red-500">Refusé</Badge>;
-      default:
-        return <Badge variant="secondary">{decision}</Badge>;
-    }
-  };
+
 
   const getPublicationBadge = (publier: boolean) => {
     return publier ? (
@@ -166,7 +151,7 @@ const ResultatsPage: React.FC = () => {
                         {result.noteEntretien != null ? `${result.noteEntretien}/20` : '-'}
                       </span>
                     </TableCell>
-                    <TableCell>{getDecisionBadge(result.decision)}</TableCell>
+                    <TableCell><DecisionBadge decision={result.decision} /></TableCell>
                     <TableCell>{getPublicationBadge(result.publier)}</TableCell>
                   </TableRow>
                 ))}
@@ -180,19 +165,19 @@ const ResultatsPage: React.FC = () => {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-6 border-t">
             <div className="text-center p-4 bg-muted/30 rounded-lg">
               <p className="text-2xl font-bold text-green-600">
-                {resultats.filter(r => r.decision?.toLowerCase() === 'admis').length}
+                {resultats.filter(r => decisionAdmission(r.decision).code === 'LP').length}
               </p>
               <p className="text-sm text-muted-foreground">Admis</p>
             </div>
             <div className="text-center p-4 bg-muted/30 rounded-lg">
               <p className="text-2xl font-bold text-yellow-600">
-                {resultats.filter(r => r.decision?.toLowerCase() === 'ajourné').length}
+                {resultats.filter(r => ['LA','EN_ATTENTE'].includes(decisionAdmission(r.decision).code)).length}
               </p>
               <p className="text-sm text-muted-foreground">Ajournés</p>
             </div>
             <div className="text-center p-4 bg-muted/30 rounded-lg">
               <p className="text-2xl font-bold text-red-600">
-                {resultats.filter(r => r.decision?.toLowerCase() === 'refusé').length}
+                {resultats.filter(r => ['REJECT','NOT_ADMIS','ABSENT'].includes(decisionAdmission(r.decision).code)).length}
               </p>
               <p className="text-sm text-muted-foreground">Refusés</p>
             </div>

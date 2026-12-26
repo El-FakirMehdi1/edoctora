@@ -112,7 +112,7 @@ const ParcoursPage: React.FC = () => {
             // <-- ICI c'était 'a' au lieu de 's'
             ...s,
             completed: diplomes.some(
-              (d: any) => d.type?.toUpperCase() === s.type,
+              d => d.type?.toUpperCase() === s.type,
             ),
           })),
         );

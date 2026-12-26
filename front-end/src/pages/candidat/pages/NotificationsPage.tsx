@@ -180,15 +180,8 @@ const NotificationsPage: React.FC = () => {
   // ================= DOSSIER LINKS =================
 
   const dossierLinks = [
-    { label: "Pièces à fournir", url: "#", icon: FileText },
-    {
-      label: "Déclaration sur l'honneur à légaliser",
-      url: "#",
-      icon: Download,
-    },
-    { label: "Reçu / وصل", url: "#", icon: Download },
-    { label: "Demande de bourse / طلب منحة", url: "#", icon: Download },
-    { label: "Charte de thèse / ميثاق الاطروحة", url: "#", icon: Download },
+    { label: "Informations personnelles et CV", url: "/candidat-dashboard/info-personnelles", icon: FileText },
+    { label: "Parcours et diplômes", url: "/candidat-dashboard/parcours", icon: FileText },
   ];
 
   // ================= LOADING =================
@@ -273,8 +266,8 @@ const NotificationsPage: React.FC = () => {
               {notifications.map((notification) => {
                 if (notification.type && notification.type !== 'CONVOCATION') {
                   const libelles: Record<string, string> = {
-                    RESULTAT_LP: 'Liste principale', RESULTAT_LA: "Liste d?attente",
-                    RESULTAT_ACCEPTE: 'Liste principale', RESULTAT_ATTENTE: "Liste d?attente",
+                    RESULTAT_LP: 'Liste principale', RESULTAT_LA: "Liste d'attente",
+                    RESULTAT_ACCEPTE: 'Liste principale', RESULTAT_ATTENTE: "Liste d'attente",
                     INSCRIPTION_VALIDEE: 'Inscription validée', DOSSIER_INCOMPLET: 'Dossier à compléter'
                   };
                   return <div key={notification.id} className="rounded-lg border p-4">
@@ -441,8 +434,8 @@ const NotificationsPage: React.FC = () => {
                                   Constitution du dossier
                                 </DialogTitle>
                                 <DialogDescription>
-                                  Téléchargez les documents nécessaires pour
-                                  votre inscription
+                                  Vérifiez vos pièces avant
+                                  votre inscription. Demandez la liste des pièces, la déclaration sur l'honneur, le reçu, la demande de bourse et la charte de thèse à la scolarité.
                                 </DialogDescription>
                               </DialogHeader>
 

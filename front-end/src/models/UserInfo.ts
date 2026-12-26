@@ -4,7 +4,7 @@ interface UserInfo {
   email: string;
   pathPhoto: string | undefined | null;
   groups: string[];
-  misc: Object | undefined;
+  misc: object | undefined;
 }
 
 export default UserInfo;

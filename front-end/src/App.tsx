@@ -159,21 +159,21 @@ const CanPostuler = ({
         const diplomes = res.results || [];
 
         const hasBac = diplomes.some(
-            (d: any) => d.type === 'BAC'
+            d => d.type === 'BAC'
         );
 
         if (type === 'UNIVERSITAIRE') {
 
           const hasBac2 = diplomes.some(
-              (d: any) => d.type === 'BAC+2'
+              d => d.type === 'BAC+2'
           );
 
           const hasLicence = diplomes.some(
-              (d: any) => d.type === 'LICENCE'
+              d => d.type === 'LICENCE'
           );
 
           const hasMaster = diplomes.some(
-              (d: any) => d.type === 'MASTER'
+              d => d.type === 'MASTER'
           );
 
           setIsAllowed(
@@ -183,7 +183,7 @@ const CanPostuler = ({
         } else if (type === 'INGENIEUR') {
 
           const hasIngenieur = diplomes.some(
-              (d: any) => d.type === 'INGENIEUR'
+              d => d.type === 'INGENIEUR'
           );
 
           setIsAllowed(

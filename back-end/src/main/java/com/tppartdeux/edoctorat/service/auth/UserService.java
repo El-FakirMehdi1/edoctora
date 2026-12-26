@@ -102,7 +102,7 @@ public class UserService {
             if (user == null) {
                 user = userRepository.findByEmail(identifier);
             }
-            if (user == null) return Optional.empty();
+            if (user == null || role == null || role.isBlank()) return Optional.empty();
 
             String demande = "ced".equalsIgnoreCase(role) ? "directeur_ced" : role;
             if (!Boolean.TRUE.equals(user.getIsActive()) || user.getUserGroups() == null

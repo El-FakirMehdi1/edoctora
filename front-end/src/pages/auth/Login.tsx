@@ -11,11 +11,7 @@ import { toast } from 'sonner';
 import { API_BASE_URL, GOOGLE_CLIENT_ID, UNIFIED_LOGIN_ENDPOINT, GOOGLE_OAUTH_ENDPOINT } from '@/config/auth';
 import { getUserRoleFromToken, isTokenExpired } from '@/utils/authUtils';
 
-declare global {
-  interface Window {
-    google: any;
-  }
-}
+
 
 import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
 

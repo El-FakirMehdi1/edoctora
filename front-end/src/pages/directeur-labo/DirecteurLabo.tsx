@@ -402,18 +402,7 @@ const DirecteurLaboInterface: React.FC = () => {
   );
 
 
-  const getDecisionBadge = (decision: string) => {
-    switch (decision.toLowerCase()) {
-      case 'admis':
-        return <Badge className="bg-green-500">Admis</Badge>;
-      case 'ajourné':
-        return <Badge className="bg-yellow-500">Ajourné</Badge>;
-      case 'refusé':
-        return <Badge className="bg-red-500">Refusé</Badge>;
-      default:
-        return <Badge variant="secondary">{decision}</Badge>;
-    }
-  };
+
 
   const getPublicationBadge = (publier: boolean) => {
     return publier ? (
