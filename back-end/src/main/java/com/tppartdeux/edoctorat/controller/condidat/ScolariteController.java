@@ -64,7 +64,7 @@ public class ScolariteController {
             var inscription = inscriptions.getFirst();
             boolean choix = postulerService.findByCandidat(candidat).stream().anyMatch(p ->
                     Boolean.TRUE.equals(p.getSelected()) && p.getSujet().getId().equals(inscription.getSujet().getId()));
-            if (!choix && !Boolean.TRUE.equals(inscription.getValider())) return ResponseEntity.status(409).build();
+            if (!choix) return ResponseEntity.status(409).build();
             if (body.containsKey("etatDossier")) {
                 if (body.get("etatDossier") == null) return ResponseEntity.badRequest().build();
                 candidat.setEtatDossier(Integer.valueOf(body.get("etatDossier").toString()));

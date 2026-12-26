@@ -17,6 +17,9 @@ class EDoctoratApplicationTests {
     @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.auth.GoogleOAuthService oauth;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.security.crypto.password.PasswordEncoder encodeur;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    com.tppartdeux.edoctorat.controller.condidat.ScolariteController scolarite;
+
     @Test
     void contexteUtiliseLaBaseIsolee() {
         em.unwrap(org.hibernate.Session.class).doWork(c -> assertTrue(c.getMetaData().getURL().startsWith("jdbc:h2:mem:")));
@@ -406,6 +409,20 @@ class EDoctoratApplicationTests {
             em.clear();
             assertEquals(1L, em.createQuery("select count(i) from Inscription i where i.valider = false", Long.class)
                     .getSingleResult());
+            var agent = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                    "agent", null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_SCOLARITE")));
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(agent);
+            Long dossierId = demande.getCandidat().getId();
+            for (int etat : new int[]{0, 1}) {
+                var corps = java.util.Map.<String, Object>of("etatDossier", etat, "commentaireScolarite", "controle " + etat);
+                assertEquals(200, scolarite.updateCandidatDossier(dossierId, corps).getStatusCode().value());
+                em.flush();
+                em.clear();
+                var relue = em.createQuery("select i from Inscription i", Inscription.class).getSingleResult();
+                assertEquals(etat == 1, relue.getValider());
+                assertEquals("controle " + etat, relue.getRemarque());
+                assertNotNull(relue.getDateDiposeDossier());
+            }
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
