@@ -1,3 +1,33 @@
+import Coordonnateur from './pages/coordonnateur/Coordonnateur';
+import { hasRole, isTokenExpired } from '@/utils/authUtils';
+
+function EspaceAutorise({ role, children }: { role: string; children: React.ReactNode }) {
+  const token = localStorage.getItem('accessToken') || localStorage.getItem('access_token') || localStorage.getItem('token');
+  if (!token || isTokenExpired(token)) return <Navigate to="/login" replace />;
+  if (!hasRole(token, role)) return <Navigate to="/" replace />;
+  return <><NavigationRoles />{children}</>;
+}
+
+function NavigationRoles() {
+  const token = localStorage.getItem('accessToken') || localStorage.getItem('access_token') || localStorage.getItem('token');
+  if (!token || isTokenExpired(token)) return null;
+  const espaces = {
+    "/ced-dashboard": "directeur_ced",
+    "/labo-dashboard": "directeur_labo",
+    "/pole-dashboard": "directeur_pole",
+    "/scolarite-dashboard": "scolarite",
+    "/professeur-dashboard": "professeur",
+    "/candidat-dashboard": "candidat",
+    "/coordonnateur-dashboard": "coordonnateur"
+};
+  const autorises = Object.entries(espaces).filter(([, role]) => hasRole(token, role));
+  if (autorises.length < 2) return null;
+  return <nav className="flex flex-wrap justify-center gap-3 border-b bg-background px-4 py-2 text-sm" aria-label="Changer de rôle">
+    {autorises.map(([url, role]) => <Link key={url} className="rounded px-3 py-1 capitalize hover:bg-muted" to={url}>
+      {role.replace(/_/g, ' ')}
+    </Link>)}
+  </nav>;
+}
 import {
   ToastProvider,
   ToastViewport
@@ -227,6 +257,7 @@ const App = () => (
         <BrowserRouter>
 
           <Routes>
+            <Route path="/coordonnateur-dashboard" element={<EspaceAutorise role="coordonnateur"><Coordonnateur /></EspaceAutorise>} />
 
             {/* PAGES PUBLIQUES */}
 
@@ -281,7 +312,7 @@ const App = () => (
 
             <Route
                 path="/ced-dashboard"
-                element={<DirecteurCedLayout />}
+                element={<EspaceAutorise role="directeur_ced"><DirecteurCedLayout /></EspaceAutorise>}
             >
 
               <Route
@@ -316,7 +347,7 @@ const App = () => (
 
             <Route
                 path="/labo-dashboard"
-                element={<DirecteurLaboInterface />}
+                element={<EspaceAutorise role="directeur_labo"><DirecteurLaboInterface /></EspaceAutorise>}
             />
 
 
@@ -324,7 +355,7 @@ const App = () => (
 
             <Route
                 path="/scolarite-dashboard"
-                element={<Scolarite />}
+                element={<EspaceAutorise role="scolarite"><Scolarite /></EspaceAutorise>}
             />
 
 
@@ -332,7 +363,7 @@ const App = () => (
 
             <Route
                 path="/professeur-dashboard"
-                element={<ProfesseurLayout />}
+                element={<EspaceAutorise role="professeur"><ProfesseurLayout /></EspaceAutorise>}
             >
 
               <Route
@@ -372,7 +403,7 @@ const App = () => (
 
             <Route
                 path="/candidat-dashboard"
-                element={<CandidatLayout />}
+                element={<EspaceAutorise role="candidat"><CandidatLayout /></EspaceAutorise>}
             >
 
               <Route
@@ -483,7 +514,7 @@ const App = () => (
 
             <Route
                 path="/pole-dashboard"
-                element={<DirecteurPoleLayout />}
+                element={<EspaceAutorise role="directeur_pole"><DirecteurPoleLayout /></EspaceAutorise>}
             >
 
               <Route

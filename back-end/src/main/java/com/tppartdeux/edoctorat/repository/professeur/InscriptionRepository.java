@@ -15,4 +15,18 @@ public interface InscriptionRepository extends JpaRepository<Inscription, Long> 
     List<Inscription> findBySujet(Sujet sujet);
     List<Inscription> findByValider(Boolean valider);
     Optional<Inscription> findByCandidatAndSujet(Candidat candidat, Sujet sujet);
+
+    @org.springframework.data.jpa.repository.Query("""
+        select i from Inscription i
+        join fetch i.sujet s
+        join fetch s.formationDoctorale f
+        join fetch i.candidat c
+        join fetch c.user
+        join fetch s.professeur p
+        join fetch p.user
+        where f.coordonnateur.user.username = :identifiant and i.valider = true
+        order by f.titre, c.id
+        """)
+    List<Inscription> inscritsCoordonnateur(
+            @org.springframework.data.repository.query.Param("identifiant") String identifiant);
 }

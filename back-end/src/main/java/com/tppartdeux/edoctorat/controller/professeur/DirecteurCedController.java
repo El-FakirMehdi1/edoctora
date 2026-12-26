@@ -102,6 +102,7 @@ public class DirecteurCedController {
 
     // 5. Télécharger le rapport d'inscription
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     @GetMapping("/download-registration-report")
     public ResponseEntity<byte[]> downloadRegistrationReport() {
 

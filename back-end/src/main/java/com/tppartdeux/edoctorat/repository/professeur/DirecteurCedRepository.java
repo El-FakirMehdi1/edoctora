@@ -18,6 +18,9 @@ public interface DirecteurCedRepository
 
     // Récupérer le CED du directeur connecté
 
+    @Query("select c.titre from Ced c where c.id = :id")
+    String nomCentre(@Param("id") Long id);
+
     @Query("""
         SELECT c.id
         FROM Ced c

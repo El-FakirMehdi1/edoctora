@@ -118,6 +118,7 @@ const Header = () => {
     
     if (userRole.includes('directeur_ced')) return '/ced-dashboard';
     if (userRole.includes('directeur_labo')) return '/labo-dashboard';
+    if (userRole === 'coordonnateur') return '/coordonnateur-dashboard';
     if (userRole.includes('scolarite')) return '/scolarite-dashboard';
     if (userRole.includes('directeur_pole')) return '/pole-dashboard';
     // Directeur roles also have professeur privileges, but we direct them to their specific dashboard first

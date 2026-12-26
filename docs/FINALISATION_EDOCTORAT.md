@@ -62,3 +62,9 @@ Contr?le apr?s publication et choix final : neuf tests Maven r?ussis, tsc --noEm
 ## Tests isol?s
 
 Dans back-end lancer mvn test. H2 est limit? au scope test. La configuration de test cr?e uniquement le sch?ma en m?moire et ?choue ? la premi?re erreur DDL. Onze tests passent. Le test d'int?gration persiste une commission, un sujet sans examen et les entit?s li?es, valide, vide le contexte JPA, relit le statut et le sujet puis refuse un autre directeur. Cette op?ration est transactionnelle et annul?e en fin de test. La relecture ne simule pas un red?marrage du serveur.
+
+## Coordination et directions
+
+GET /api/coordonnateur/inscrits/ et /coordonnateur-dashboard utilisent le groupe coordonnateur et la relation FormationDoctorale.coordonnateur. Attribuer le groupe et affecter le professeur ? chaque formation autoris?e. Aucun compte ou groupe cr?? automatiquement. La colonne facultative coordonnateur_professeur_id pointe vers professeur_professeur.id. Si l?application utilise validate, pr?parer cet ajout avant d?marrage. Le dossier est projet? sur une vue limit?e. Les trois directions de centre utilisent leur relation Ced.directeur. Les rapports restent au format CSV. Le centre est recherch? par username, les inscriptions valid?es sont regroup?es par formation. Le p?le couvre le p?rim?tre global existant.
+
+Les tests H2 obtiennent une inscription valid?e pour la personne affect?e, z?ro pour une autre et z?ro apr?s invalidation. Le profil professeur seul est refus?. Pour le PV du responsable sans participation le test reproduit le statut 403, puis 200 apr?s ajout du membre, puis 403 pour un sujet hors commission. Onze tests Maven r?ussis. TypeScript et Vite passent apr?s correction de replaceAll. Compte r?el et parcours graphique non exerc?s.

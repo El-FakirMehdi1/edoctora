@@ -302,13 +302,7 @@ public class DirecteurLaboController {
             if (directeur == null) return ResponseEntity.status(403).build();
             Commission commission = commissionService.valider(id, directeur.getId());
 
-            return ResponseEntity.ok(
-                    dtoMapper.toCommissionResponse(
-                            commission,
-                            Collections.emptyList(),
-                            Collections.emptyList()
-                    )
-            );
+            return ResponseEntity.ok(commissionResponse(commission));
 
         } catch (RuntimeException e) {
             if (e instanceof SecurityException) return ResponseEntity.status(403).build();

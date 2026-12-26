@@ -214,9 +214,11 @@ public class DirecteurPoleController {
                         .toList();
 
         StringBuilder rapport = new StringBuilder();
+        rapport.append("Date de generation;").append(java.time.LocalDate.now()).append("\n");
+        rapport.append("Inscriptions validees;").append(inscriptions.size()).append("\n\n");
 
         rapport.append(
-                "ID;Nom;Prenom;Sujet;Formation doctorale\n"
+                "ID;Nom;Prenom;Sujet;Formation doctorale;Centre;Laboratoire\n"
         );
 
         for (Inscription inscrit : inscriptions) {
@@ -248,9 +250,17 @@ public class DirecteurPoleController {
                                     .getFormationDoctorale()
                                     .getTitre()
                     ))
+                    .append(";").append(csv(inscrit.getSujet().getFormationDoctorale().getCed().getTitre()))
+                    .append(";").append(csv(inscrit.getSujet().getProfesseur().getLabo() == null ? "" :
+                            inscrit.getSujet().getProfesseur().getLabo().getNomLaboratoire()))
                     .append("\n");
         }
 
+        rapport.append("\nFormation;Inscriptions validees\n");
+        inscriptions.stream().collect(java.util.stream.Collectors.groupingBy(
+                i -> java.util.Objects.toString(i.getSujet().getFormationDoctorale().getTitre(), "-"),
+                java.util.TreeMap::new, java.util.stream.Collectors.counting()))
+                .forEach((formation, nombre) -> rapport.append(csv(formation)).append(";").append(nombre).append("\n"));
         byte[] contenu = rapport.toString()
                 .getBytes(StandardCharsets.UTF_8);
 

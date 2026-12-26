@@ -43,7 +43,9 @@ const Login = () => {
   const redirectToDashboard = (userRole: string) => {
     const role = userRole.toLowerCase();
     
-    if (role.includes('directeur_ced') || role === 'ced') {
+    if (role === 'coordonnateur') {
+      navigate('/coordonnateur-dashboard');
+    } else if (role.includes('directeur_ced') || role === 'ced') {
       navigate('/ced-dashboard');
     } else if (role.includes('directeur_labo') || role === 'labo') {
       navigate('/labo-dashboard');

@@ -148,6 +148,9 @@ public class DirecteurCedService {
                 consulterInscrits();
 
         StringBuilder rapport = new StringBuilder();
+        rapport.append("Centre doctoral;") .append(csv(directeurCedRepository.nomCentre(getCedIdConnecte()))).append("\n");
+        rapport.append("Date de generation;").append(java.time.LocalDate.now()).append("\n");
+        rapport.append("Inscriptions validees;").append(inscrits.size()).append("\n\n");
 
         rapport.append(
                 "Nom;Prenom;Sujet;Laboratoire;Formation doctorale\n"
@@ -163,6 +166,11 @@ public class DirecteurCedService {
                     .append("\n");
         }
 
+        rapport.append("\nFormation;Nombre\n");
+        inscrits.stream().collect(java.util.stream.Collectors.groupingBy(
+                i -> java.util.Objects.toString(i.formationDoctorale(), "-"), java.util.TreeMap::new,
+                java.util.stream.Collectors.counting()))
+                .forEach((formation, total) -> rapport.append(csv(formation)).append(";").append(total).append("\n"));
         return rapport.toString()
                 .getBytes(StandardCharsets.UTF_8);
     }

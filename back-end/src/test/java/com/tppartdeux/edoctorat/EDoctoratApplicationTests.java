@@ -19,9 +19,14 @@ class EDoctoratApplicationTests {
     @org.springframework.beans.factory.annotation.Autowired jakarta.persistence.EntityManager em;
     @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.professeur.CommissionService service;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    com.tppartdeux.edoctorat.controller.professeur.ProfesseurController professeurApi;
+    @org.springframework.beans.factory.annotation.Autowired
+    com.tppartdeux.edoctorat.controller.professeur.CoordonnateurController coordonnateurApi;
+
     @Test
     @org.springframework.transaction.annotation.Transactional
-    void validationEtSujetsApresRelecture() {
+    void validationEtSujetsApresRelecture() throws Exception {
         User user = new User();
         user.setUsername("directeur-test");
         user.setEmail("directeur@example.invalid");
@@ -52,6 +57,7 @@ class EDoctoratApplicationTests {
         formation.setTitre("Informatique");
         formation.setCed(centre);
         formation.setEtablissementId("TEST");
+        formation.setCoordonnateur(prof);
         em.persist(formation);
         Sujet sujet = new Sujet();
         sujet.setTitre("Sujet sans examen");
@@ -76,5 +82,59 @@ class EDoctoratApplicationTests {
         assertEquals(1, relue.getSujets().size());
         assertEquals(sujet.getId(), relue.getSujets().getFirst().getId());
         assertThrows(SecurityException.class, () -> service.valider(relue.getId(), -1L));
+
+        var auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                user.getUsername(), null, java.util.List.of(
+                    new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PROFESSEUR")));
+        var contexte = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+        contexte.setAuthentication(auth);
+        org.springframework.security.core.context.SecurityContextHolder.setContext(contexte);
+        try {
+            assertEquals(403, professeurApi.downloadSujetPV(commission.getId(), sujet.getId(), auth).getStatusCode().value());
+            em.persist(CommissionProfesseurs.builder().commission(relue)
+                    .professeur(em.getReference(Professeur.class, prof.getId())).build());
+            em.flush();
+            var pv = professeurApi.downloadSujetPV(commission.getId(), sujet.getId(), auth);
+            assertEquals(200, pv.getStatusCode().value());
+            assertNotNull(pv.getBody());
+            assertEquals(403, professeurApi.downloadSujetPV(commission.getId(), -1L, auth).getStatusCode().value());
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                    () -> coordonnateurApi.inscrits(auth));
+            var pays = new com.tppartdeux.edoctorat.model.candidat.Pays();
+            pays.setNom("Test");
+            em.persist(pays);
+            var candidat = new com.tppartdeux.edoctorat.model.candidat.Candidat();
+            candidat.setUser(em.getReference(User.class, user.getId()));
+            candidat.setPays(pays);
+            candidat.setCne("TEST");
+            candidat.setCin("TEST");
+            candidat.setVilleDeNaissance("TEST");
+            candidat.setVille("TEST");
+            candidat.setDateDeNaissance(java.time.LocalDate.of(2000,1,1));
+            candidat.setFonctionaire(false);
+            em.persist(candidat);
+            var inscription = Inscription.builder().valider(true).candidat(candidat)
+                    .sujet(em.getReference(Sujet.class, sujet.getId())).build();
+            em.persist(inscription);
+            em.flush();
+            em.clear();
+            var autorite = new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_COORDONNATEUR");
+            var titulaire = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                    user.getUsername(), null, java.util.List.of(autorite));
+            contexte.setAuthentication(titulaire);
+            var inscrits = coordonnateurApi.inscrits(titulaire);
+            assertEquals(1, inscrits.size());
+            assertEquals(inscription.getId(), inscrits.getFirst().id());
+            var autre = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                    "autre-test", null, java.util.List.of(autorite));
+            contexte.setAuthentication(autre);
+            assertTrue(coordonnateurApi.inscrits(autre).isEmpty());
+            em.find(Inscription.class, inscription.getId()).setValider(false);
+            em.flush();
+            contexte.setAuthentication(titulaire);
+            assertTrue(coordonnateurApi.inscrits(titulaire).isEmpty());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 }
