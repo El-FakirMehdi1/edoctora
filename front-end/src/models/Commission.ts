@@ -11,5 +11,6 @@ export interface Commission {
    lieu:string;
    labo:number; 
    participants:Professeur[];
+   sujetsResponsable?: number[];
    sujets: Sujet[];
 }

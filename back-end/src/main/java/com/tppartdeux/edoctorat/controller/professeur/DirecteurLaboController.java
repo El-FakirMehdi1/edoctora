@@ -382,6 +382,28 @@ public class DirecteurLaboController {
         return ResponseEntity.ok(ResultDTO.of(responses, professeurs.size(), null, null));
     }
 
+    @GetMapping(value = "/labo/pv/", produces = "application/pdf")
+    public ResponseEntity<byte[]> pvGlobal(java.security.Principal principal) throws java.io.IOException {
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null) return ResponseEntity.status(403).build();
+        List<com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.Section> sections = new java.util.ArrayList<>();
+        for (Laboratoire labo : laboratoireService.findByDirecteur(directeur)) {
+            for (Commission commission : commissionService.findByLabo(labo)) {
+                var membres = commissionProfesseurRepository.findByCommission(commission).stream()
+                        .map(CommissionProfesseurs::getProfesseur).toList();
+                var examens = examinerService.findByCommission(commission);
+                for (Sujet sujet : commissionService.sujets(commission, examens)) {
+                    if (!dirige(directeur, sujet.getProfesseur().getLabo())) continue;
+                    sections.add(new com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.Section(commission, sujet, membres,
+                            examens.stream().filter(e -> e.getSujet() != null && sujet.getId().equals(e.getSujet().getId())).toList()));
+                }
+            }
+        }
+        if (sections.isEmpty()) return ResponseEntity.noContent().build();
+        return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=PV-laboratoire.pdf")
+                .body(com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.generer(sections));
+    }
+
     private List<Examiner> examensLabo(Professeur directeur) {
         return laboratoireService.findByDirecteur(directeur).stream()
                 .flatMap(labo -> commissionService.findByLabo(labo).stream())

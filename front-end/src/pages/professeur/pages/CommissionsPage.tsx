@@ -1,3 +1,4 @@
+import DownloadPV from '@/components/DownloadPV';
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -469,6 +470,10 @@ const CommissionsPage: React.FC = () => {
 
                       <TableCell>
                         {commission.sujets?.length || 0} sujet(s)
+                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id)).map(s => (
+                          <DownloadPV key={s.id} label={'PV ? ' + s.titre}
+                            path={`/api/commissions/${commission.id}/sujets/${s.id}/pv/`} />
+                        ))}
                       </TableCell>
 
                       <TableCell>
@@ -537,6 +542,10 @@ const CommissionsPage: React.FC = () => {
 
                     <div>
                       {commission.sujets?.length || 0} sujet(s)
+                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id)).map(s => (
+                          <DownloadPV key={s.id} label={'PV ? ' + s.titre}
+                            path={`/api/commissions/${commission.id}/sujets/${s.id}/pv/`} />
+                        ))}
                     </div>
 
                     <Button

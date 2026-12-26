@@ -30,3 +30,7 @@ La table additive professeur_commission_sujet (commission_id, sujet_id) est requ
 ## R?sultats
 
 GET /api/labo_candidat/ parcourt les commissions dirig?es et contr?le le laboratoire du sujet. L?onglet charge ? son ouverture avec recherche et filtres. La validation administrative refuse les changements de d?cision et les r?sultats publi?s. Les candidatures jointes sont filtr?es avant projection. Build r?ussi apr?s correction JSX et trois tests de commission r?ussis. Tests inter-laboratoires HTTP en attente.
+
+## Proc?s-verbaux
+
+GET /api/commissions/{commissionId}/sujets/{sujetId}/pv/ utilise le principal Spring, v?rifie le profil, la participation, la relation et la responsabilit?. Anciennes causes possibles du 403 : profil absent, participant absent ou responsable diff?rent. L'interface pr?sentait aussi les sujets des coll?gues. Aucune trace HTTP authentifi?e ne permet d?attribuer le refus initial ? un cas pr?cis. Les ?valuations sont limit?es au couple demand?. GET /api/labo/pv/ produit toutes les sections du laboratoire dirig?, toutes dates confondues. Un laboratoire sans section re?oit HTTP 204. Suppression des statistiques fixes et du bouton Excel simul?. PDFBox Helvetica couvre les accents latins mais les caract?res non repr?sentables sont remplac?s. Test PDFBox de lecture sur 100 examens r?ussi avec pagination et d?cisions. V?rification graphique et tests de comptes en attente.

@@ -70,7 +70,7 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
                         };
                     }),
 
-                    sujets: []
+                    sujets: commission.sujets ?? []
                 }));
 
             setCommissions(convertedCommissions);

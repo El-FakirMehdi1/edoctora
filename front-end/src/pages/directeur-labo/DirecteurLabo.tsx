@@ -327,10 +327,6 @@ const DirecteurLaboInterface: React.FC = () => {
     }
   };
 
-  const handleDownloadPV = (format: 'pdf' | 'excel') => {
-    console.log(`Downloading PV in ${format} format`);
-  };
-
   const handleValidateCommission = async (commissionId: number) => {
     await DirecteurLaboService.validateCommission(commissionId, { valider: true });
   };
@@ -607,9 +603,7 @@ const DirecteurLaboInterface: React.FC = () => {
                 ))}
 
                 {activeTab === 'pv' && (
-                  <PvGlobalTab 
-                    onDownloadPV={handleDownloadPV}
-                  />
+                  <PvGlobalTab />
                 )}
               </div>
             )}

@@ -13,6 +13,7 @@ import com.tppartdeux.edoctorat.service.auth.UserService;
 import com.tppartdeux.edoctorat.service.candidat.NotificationService;
 import com.tppartdeux.edoctorat.service.candidat.PostulerService;
 import com.tppartdeux.edoctorat.service.professeur.*;
+import com.tppartdeux.edoctorat.service.professeur.ProcesVerbal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -614,9 +615,11 @@ public class ProfesseurController {
 
                         List<Sujet> sujets = commissionService.sujets(commission, examinerService.findByCommission(commission));
 
-                        return dtoMapper.toCommissionResponse(
-                                commission, participants, sujets
-                        );
+                        CommissionResponse response = dtoMapper.toCommissionResponse(commission, participants, sujets);
+                        response.setSujetsResponsable(sujets.stream()
+                                .filter(s -> s.getProfesseur() != null && s.getProfesseur().getId().equals(professeur.getId()))
+                                .map(Sujet::getId).toList());
+                        return response;
                     })
                     .collect(Collectors.toList());
 
@@ -633,232 +636,30 @@ public class ProfesseurController {
             value = "/commissions/{commissionId}/sujets/{sujetId}/pv/",
             produces = MediaType.APPLICATION_PDF_VALUE
     )
-    public ResponseEntity<byte[]> downloadSujetPV(
-            @PathVariable Long commissionId,
-            @PathVariable Long sujetId,
-            @RequestHeader("Authorization") String authHeader) {
-
-        try {
-            // 1. Vérifier l'utilisateur connecté
-            String token = authHeader.replace("Bearer ", "");
-            String username = jwtTokenService.getUsernameFromToken(token);
-
-            User user = userService.findByUsername(username).orElse(null);
-
-            if (user == null) {
-                return ResponseEntity.status(401).build();
-            }
-
-            // 2. Récupérer le professeur
-            Professeur professeur = professeurService.findByUser(user).orElse(null);
-
-            if (professeur == null) {
-                return ResponseEntity.status(403).build();
-            }
-
-            // 3. Vérifier la commission
-            Commission commission = commissionService.findById(commissionId)
-                    .orElse(null);
-
-            if (commission == null) {
-                return ResponseEntity.notFound().build();
-            }
-
-            // 4. Vérifier que le professeur participe à cette commission
-            boolean participe = commissionProfesseurRepository
-                    .findByProfesseur(professeur)
-                    .stream()
-                    .anyMatch(cp ->
-                            cp.getCommission() != null
-                                    && cp.getCommission().getId().equals(commissionId)
-                    );
-
-            if (!participe) {
-                return ResponseEntity.status(403).build();
-            }
-
-            // 5. Vérifier le sujet
-            Sujet sujet = sujetService.findById(sujetId).orElse(null);
-
-            if (sujet == null) {
-                return ResponseEntity.notFound().build();
-            }
-
-            // 6. Vérifier que le sujet appartient à ce professeur
-            if (sujet.getProfesseur() == null
-                    || !sujet.getProfesseur().getId().equals(professeur.getId())) {
-                return ResponseEntity.status(403).build();
-            }
-
-            // 7. Récupérer TOUS les candidats de ce sujet dans cette commission
-            List<Examiner> examiners =
-                    examinerService.findByCommissionAndSujet(commission, sujet);
-
-            if (examiners.isEmpty()) {
-                return ResponseEntity.notFound().build();
-            }
-
-            // 8. Générer le PDF
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-
-            try (PDDocument document = new PDDocument()) {
-
-                final int rowsPerPage = 25;
-
-                for (int start = 0; start < examiners.size(); start += rowsPerPage) {
-
-                    int end = Math.min(start + rowsPerPage, examiners.size());
-
-                    PDPage page = new PDPage(PDRectangle.A4);
-                    document.addPage(page);
-
-                    try (PDPageContentStream content =
-                                 new PDPageContentStream(document, page)) {
-
-                        float y = 780;
-
-                        y = writePVText(content,
-                                "PROCES VERBAL - COMMISSION", 16, true, 50, y);
-
-                        y -= 15;
-
-                        y = writePVText(content,
-                                "Sujet : " + safePdfText(sujet.getTitre()),
-                                11, true, 50, y);
-
-                        y = writePVText(content,
-                                "Commission : " + commission.getId(),
-                                10, false, 50, y);
-
-                        y = writePVText(content,
-                                "Date : " + commission.getDateCommission(),
-                                10, false, 50, y);
-
-                        y = writePVText(content,
-                                "Heure : " + commission.getHeure(),
-                                10, false, 50, y);
-
-                        y = writePVText(content,
-                                "Lieu : " + safePdfText(commission.getLieu()),
-                                10, false, 50, y);
-
-                        y = writePVText(content,
-                                "Nombre total de candidats : " + examiners.size(),
-                                10, false, 50, y);
-
-                        y -= 15;
-
-                        y = writePVText(content,
-                                "CNE                 DOSSIER       ENTRETIEN       DECISION",
-                                9, true, 50, y);
-
-                        y = writePVText(content,
-                                "---------------------------------------------------------------",
-                                9, false, 50, y);
-
-                        // Afficher tous les candidats, même ceux en attente
-                        for (int i = start; i < end; i++) {
-
-                            Examiner examiner = examiners.get(i);
-
-                            String cne = examiner.getCandidat() != null
-                                    ? examiner.getCandidat().getCne()
-                                    : "-";
-
-                            String noteDossier = examiner.getNoteDossier() != null
-                                    ? examiner.getNoteDossier() + "/20"
-                                    : "-";
-
-                            String noteEntretien = examiner.getNoteEntretien() != null
-                                    ? examiner.getNoteEntretien() + "/20"
-                                    : "-";
-
-                            String decision = examiner.getDecision();
-
-                            if (decision == null || decision.trim().isEmpty()) {
-                                decision = "EN ATTENTE";
-                            }
-
-                            String line = String.format(
-                                    "%-20s %-14s %-16s %s",
-                                    safePdfText(cne),
-                                    noteDossier,
-                                    noteEntretien,
-                                    safePdfText(decision)
-                            );
-
-                            y = writePVText(content, line, 9, false, 50, y);
-                        }
-
-                        y -= 20;
-
-                        writePVText(content,
-                                "Page " + ((start / rowsPerPage) + 1),
-                                9, false, 50, y);
-                    }
-                }
-
-                document.save(output);
-            }
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_PDF);
-
-            headers.setContentDispositionFormData(
-                    "attachment",
-                    "PV_Sujet_" + sujetId + "_Commission_" + commissionId + ".pdf"
-            );
-
-            return ResponseEntity.ok()
-                    .headers(headers)
-                    .body(output.toByteArray());
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(500).build();
+    public ResponseEntity<byte[]> downloadSujetPV(@PathVariable Long commissionId,
+            @PathVariable Long sujetId, java.security.Principal principal) throws java.io.IOException {
+        if (principal == null) return ResponseEntity.status(401).build();
+        Professeur professeur = userService.findByUsername(principal.getName())
+                .flatMap(professeurService::findByUser).orElse(null);
+        if (professeur == null) return ResponseEntity.status(403).build();
+        Commission commission = commissionService.findById(commissionId).orElse(null);
+        if (commission == null) return ResponseEntity.notFound().build();
+        List<Professeur> membres = commissionProfesseurRepository.findByCommission(commission).stream()
+                .map(CommissionProfesseurs::getProfesseur).toList();
+        if (membres.stream().noneMatch(p -> professeur.getId().equals(p.getId()))) {
+            return ResponseEntity.status(403).build();
         }
-    }
-
-
-    // Helper pour écrire une ligne dans le PDF
-    private float writePVText(
-            PDPageContentStream content,
-            String text,
-            int fontSize,
-            boolean bold,
-            float x,
-            float y
-    ) throws IOException {
-
-        content.beginText();
-
-        content.setFont(
-                bold ? PDType1Font.HELVETICA_BOLD : PDType1Font.HELVETICA,
-                fontSize
-        );
-
-        content.newLineAtOffset(x, y);
-        content.showText(safePdfText(text));
-        content.endText();
-
-        return y - 18;
-    }
-
-
-    // Conversion des caractères non supportés par Helvetica
-    private String safePdfText(String value) {
-
-        if (value == null) {
-            return "-";
+        Sujet sujet = commissionService.sujets(commission, examinerService.findByCommission(commission)).stream()
+                .filter(s -> sujetId.equals(s.getId())).findFirst().orElse(null);
+        if (sujet == null || sujet.getProfesseur() == null || !professeur.getId().equals(sujet.getProfesseur().getId())) {
+            return ResponseEntity.status(403).build();
         }
-
-        return value
-                .replaceAll("[^\\x20-\\x7E]", "?")
-                .replace("\n", " ")
-                .replace("\r", " ");
+        List<Examiner> examens = examinerService.findByCommissionAndSujet(commission, sujet);
+        var section = new ProcesVerbal.Section(commission, sujet, membres, examens);
+        return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=PV-" + commissionId + "-" + sujetId + ".pdf")
+                .body(ProcesVerbal.generer(List.of(section)));
     }
 
-    // GET /api/examiner/ - Get examiner results for current professeur
     @GetMapping("/examiner/")
     public ResponseEntity<ResultDTO<ExaminerResponse>> getExaminerResults(
             @RequestParam(required = false) Integer limit,
