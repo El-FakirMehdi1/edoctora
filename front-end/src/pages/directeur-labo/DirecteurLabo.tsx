@@ -1,3 +1,5 @@
+import ImportSujets from './ImportSujets';
+import InscritsTab from './InscritsTab';
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { 
@@ -57,7 +59,7 @@ import { DirecteurLaboService } from '@/api/directeurLaboService';
 import { useToast } from '@/hooks/use-toast';
 
 const DirecteurLaboInterface: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'candidats' | 'sujets' | 'commissions' | 'resultats' | 'pv'>('candidats');
+  const [activeTab, setActiveTab] = useState<'candidats' | 'sujets' | 'commissions' | 'resultats' | 'inscrits' | 'pv'>('candidats');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -525,6 +527,9 @@ const DirecteurLaboInterface: React.FC = () => {
                 <FileText className="w-4 h-4" />
                 Résultats
               </Button>
+              <Button variant={activeTab === 'inscrits' ? 'default' : 'outline'} onClick={() => setActiveTab('inscrits')}>
+                Inscrits
+              </Button>
               <Button
                 variant={activeTab === 'pv' ? 'default' : 'outline'}
                 onClick={() => setActiveTab('pv')}
@@ -576,10 +581,13 @@ const DirecteurLaboInterface: React.FC = () => {
                 )}
 
                 {activeTab === 'sujets' && (
-                  <SubjectsTab 
+                  <>
+                  <ImportSujets refresh={fetchSujets} />
+                  <SubjectsTab key={sujets.length} 
                     searchTerm={searchTerm}
                     onAddSubject={() => setIsSujetDialogOpen(true)}
                   />
+                  </>
                 )}
 
                 {activeTab === 'commissions' && (
@@ -602,6 +610,7 @@ const DirecteurLaboInterface: React.FC = () => {
                   />
                 ))}
 
+                {activeTab === 'inscrits' && <InscritsTab searchTerm={searchTerm} />}
                 {activeTab === 'pv' && (
                   <PvGlobalTab />
                 )}

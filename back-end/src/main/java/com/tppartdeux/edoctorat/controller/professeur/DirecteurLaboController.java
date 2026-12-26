@@ -37,6 +37,35 @@ import java.util.stream.Collectors;
 public class DirecteurLaboController {
 
     private final SujetService sujetService;
+    private final com.tppartdeux.edoctorat.service.professeur.ImportSujets importSujets;
+    private final com.tppartdeux.edoctorat.service.professeur.InscriptionService inscriptionService;
+
+    @PostMapping(value = "/directeur-labo/sujets/import/", consumes = "multipart/form-data")
+    public ResponseEntity<?> importerSujets(java.security.Principal principal,
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean confirmer) throws java.io.IOException {
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null || laboratoireService.findByDirecteur(directeur).isEmpty()) {
+            return ResponseEntity.status(403).build();
+        }
+        if (file.getSize() > 1048576) return ResponseEntity.status(413).build();
+        try {
+            return ResponseEntity.ok(importSujets.importer(directeur, file.getBytes(), confirmer));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/directeur-labo/inscrits/")
+    public ResponseEntity<?> inscritsLabo(java.security.Principal principal) {
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null || laboratoireService.findByDirecteur(directeur).isEmpty()) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.ok(inscriptionService.findAll().stream()
+                .filter(i -> i.getSujet() != null && dirige(directeur, i.getSujet().getProfesseur().getLabo()))
+                .map(dtoMapper::toInscriptionResponse).toList());
+    }
     private final CommissionService commissionService;
     private final ProfesseurService professeurService;
     private final LaboratoireService laboratoireService;
@@ -126,9 +155,12 @@ public class DirecteurLaboController {
 
     // POST /api/sujetslabo/ - Create sujet for labo
     @PostMapping("/sujetslabo/")
-    public ResponseEntity<SujetResponse> createSujetLabo(
+    public ResponseEntity<SujetResponse> createSujetLabo(java.security.Principal principal,
             @RequestBody Sujet sujet) {
         try {
+            if (!autoriserSujet(currentProfessor(principal), sujet)) return ResponseEntity.status(403).build();
+            sujet.setId(null);
+            sujet.setPublier(false);
             Sujet created = sujetService.create(sujet);
             return new ResponseEntity<>(dtoMapper.toSujetResponse(created), HttpStatus.CREATED);
         } catch (Exception e) {
@@ -136,14 +168,30 @@ public class DirecteurLaboController {
         }
     }
     
+    private boolean autoriserSujet(Professeur directeur, Sujet sujet) {
+        if (sujet.getProfesseur() == null || sujet.getFormationDoctorale() == null
+                || sujet.getTitre() == null || sujet.getTitre().isBlank() || sujet.getTitre().length() > 255) return false;
+        Professeur prof = professeurService.findById(sujet.getProfesseur().getId()).orElseThrow();
+        if (!dirige(directeur, prof.getLabo())) return false;
+        sujet.setProfesseur(prof);
+        sujet.setFormationDoctorale(formationDoctoraleService.findById(sujet.getFormationDoctorale().getId()).orElseThrow());
+        if (sujet.getCoDirecteur() != null) {
+            Professeur co = professeurService.findById(sujet.getCoDirecteur().getId()).orElseThrow();
+            if (co.getId().equals(prof.getId()) || co.getLabo() == null || !prof.getLabo().getId().equals(co.getLabo().getId())) return false;
+            sujet.setCoDirecteur(co);
+        }
+        return true;
+    }
+
     // GET /api/sujetslabo/{id}/ - Get sujet for labo
     @GetMapping("/sujetslabo/{id}/")
-    public ResponseEntity<SujetResponse> getSujetLabo(@PathVariable Long id) {
+    public ResponseEntity<SujetResponse> getSujetLabo(@PathVariable Long id, java.security.Principal principal) {
         try {
             Sujet sujet = sujetService.findById(id).orElse(null);
             if (sujet == null) {
                 return ResponseEntity.notFound().build();
             }
+            if (!dirige(currentProfessor(principal), sujet.getProfesseur().getLabo())) return ResponseEntity.status(403).build();
             return ResponseEntity.ok(dtoMapper.toSujetResponse(sujet));
         } catch (Exception e) {
             return ResponseEntity.status(401).build();
@@ -151,10 +199,19 @@ public class DirecteurLaboController {
     }
     // PUT /api/sujetslabo/{id}/ - Update sujet for labo
     @PutMapping("/sujetslabo/{id}/")
-    public ResponseEntity<SujetResponse> updateSujetLabo(
+    public ResponseEntity<SujetResponse> updateSujetLabo(java.security.Principal principal,
             @PathVariable Long id,
             @RequestBody Sujet sujetData) {
         try {
+            Professeur directeur = currentProfessor(principal);
+            Sujet avant = sujetService.findById(id).orElseThrow();
+            if (!dirige(directeur, avant.getProfesseur().getLabo()) || !autoriserSujet(directeur, sujetData)) {
+                return ResponseEntity.status(403).build();
+            }
+            if (Boolean.TRUE.equals(avant.getPublier()) || !postulerService.findBySujet(avant).isEmpty()) {
+                return ResponseEntity.status(409).build();
+            }
+            sujetData.setPublier(false);
             Sujet updated = sujetService.update(id, sujetData);
             return ResponseEntity.ok(dtoMapper.toSujetResponse(updated));
         } catch (Exception e) {
@@ -164,8 +221,13 @@ public class DirecteurLaboController {
 
     // DELETE /api/sujetslabo/{id}/ - Delete sujet for labo
     @DeleteMapping("/sujetslabo/{id}/")
-    public ResponseEntity<Void> deleteSujetLabo(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteSujetLabo(@PathVariable Long id, java.security.Principal principal) {
         try {
+            Sujet avant = sujetService.findById(id).orElseThrow();
+            if (!dirige(currentProfessor(principal), avant.getProfesseur().getLabo())) return ResponseEntity.status(403).build();
+            if (Boolean.TRUE.equals(avant.getPublier()) || !postulerService.findBySujet(avant).isEmpty()) {
+                return ResponseEntity.status(409).build();
+            }
             sujetService.delete(id);
             return ResponseEntity.noContent().build();
         } catch (Exception e) {
