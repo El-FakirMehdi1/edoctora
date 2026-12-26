@@ -68,3 +68,19 @@ Dans back-end lancer mvn test. H2 est limit? au scope test. La configuration de 
 GET /api/coordonnateur/inscrits/ et /coordonnateur-dashboard utilisent le groupe coordonnateur et la relation FormationDoctorale.coordonnateur. Attribuer le groupe et affecter le professeur ? chaque formation autoris?e. Aucun compte ou groupe cr?? automatiquement. La colonne facultative coordonnateur_professeur_id pointe vers professeur_professeur.id. Si l?application utilise validate, pr?parer cet ajout avant d?marrage. Le dossier est projet? sur une vue limit?e. Les trois directions de centre utilisent leur relation Ced.directeur. Les rapports restent au format CSV. Le centre est recherch? par username, les inscriptions valid?es sont regroup?es par formation. Le p?le couvre le p?rim?tre global existant.
 
 Les tests H2 obtiennent une inscription valid?e pour la personne affect?e, z?ro pour une autre et z?ro apr?s invalidation. Le profil professeur seul est refus?. Pour le PV du responsable sans participation le test reproduit le statut 403, puis 200 apr?s ajout du membre, puis 403 pour un sujet hors commission. Onze tests Maven r?ussis. TypeScript et Vite passent apr?s correction de replaceAll. Compte r?el et parcours graphique non exerc?s.
+
+## Commissions, acc?s aux pi?ces et authentification
+
+PUT et DELETE /api/commission/{id}/ utilisent un verrou et v?rifient le laboratoire, le statut et les examens. PUT accepte une nouvelle composition compl?te si participantIds et sujetIds sont fournis ensemble. Le formulaire courant modifie date, lieu et heure. Les sujets sont d?pliables dans la liste.
+
+Le dossier candidat et le parcours sont accessibles par CNE aux enseignants concern?s par les candidatures ou les commissions, aux responsables du laboratoire comp?tent et ? la scolarit? pour les dossiers d'inscription. GET /api/dossiers/{cne}/documents renvoie les r?f?rences autoris?es. GET /api/dossiers/{cne}/documents/{type} et GET /api/dossiers/{cne}/documents/{id}/{type} rev?rifient les liens et renvoient les pi?ces en téléchargement priv?. Les utilisateurs sans dossier autoris? re?oivent 404. Les fichiers des candidats sont hors du r?pertoire static. Les v?rifications de contenu contr?lent l'enveloppe PDF et les dimensions des photos.
+
+Les nouveaux comptes candidats utilisent la validation par courriel. Tester le relais avant ouverture. Le test Spring remplace le service d'envoi par un double et v?rifie l'activation et l?absence de privil?ge professeur. L'acc?s au PV et les invitations sont exerc?s sur donn?es H2. Le test d?int?gration envoie deux fois la m?me sélection, refuse un lot avec une candidature inconnue et v?rifie le nombre d?examens, de convocations et les notes non saisies. L?import CSV est test? sur un doublon, en pr?visualisation puis en confirmation. Les tests H2 couvrent la limite de trois, le refus du quatri?me, le sujet non publi?, la confirmation, le choix apr?s publication et son idempotence.
+
+## Parcours v?rifi?s sur donn?es isol?es
+
+Validation et modification des commissions utilisent des transactions et des verrous. Les sujets du professeur utilisent /api/professeur/sujets et DTO de cr?ation et modification. Les comptes candidats sont inactifs jusqu?? v?rification, sans auto-attribution des r?les. Le fichier propri?t?s de travail configure MySQL sur le port HTTP 8000. Le d?marrage avec une URL PostgreSQL forc?e est incompatible avec ce pilote. Le serveur de d?veloppement frontend est configur? par le script local.
+
+## V?rification compl?mentaire des dossiers
+
+La suite Maven de 13 tests inclut les tests JPA H2, la v?rification des pi?ces avant et apr?s candidature, la lecture du PV, les limites de candidature, le courriel simul? et la persistance des associations. TypeScript sans ?mission r?ussi. La modification package.json pr?existante porte le port Vite ? 3000. Les rapports H2 sont dans target/surefire-reports.

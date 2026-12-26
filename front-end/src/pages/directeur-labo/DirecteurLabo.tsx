@@ -1,3 +1,4 @@
+import DocumentsCandidat from '@/components/DocumentsCandidat';
 import ImportSujets from './ImportSujets';
 import InscritsTab from './InscritsTab';
 import React, { useState, useEffect } from 'react';
@@ -110,7 +111,6 @@ const DirecteurLaboInterface: React.FC = () => {
                   localStorage.getItem('token');
     
     if (!token) {
-      console.error('No authentication token found. User needs to login.');
       toast({
         title: "Authentification requise",
         description: "Veuillez vous connecter pour accéder à cette page.",
@@ -235,7 +235,7 @@ const DirecteurLaboInterface: React.FC = () => {
   const fetchFormations = async () => {
     try {
       const response = await DirecteurLaboService.getFormations();
-      console.log('Fetched formations:', response);
+
       // The getFormations method returns an array directly
       setFormations(response || []);
     } catch (error) {
@@ -246,7 +246,7 @@ const DirecteurLaboInterface: React.FC = () => {
   const fetchProfesseurs = async () => {
     try {
       const response = await DirecteurLaboService.getProfesseurs();
-      console.log('Fetched professeurs:', response);
+
       setProfesseurs(response || []);
     } catch (error) {
       console.error('Error fetching professeurs:', error);
@@ -337,6 +337,10 @@ const DirecteurLaboInterface: React.FC = () => {
   const handleLogout = () => {
     // Clear authentication tokens from localStorage
     localStorage.removeItem('token');
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refreshToken');
+    localStorage.removeItem('refresh_token');
     localStorage.removeItem('user');
     
     // Redirect to login page
@@ -356,35 +360,8 @@ const DirecteurLaboInterface: React.FC = () => {
       try {
         completeCandidate = await DirecteurLaboService.getCandidateByCNE(candidateData.cne);
       } catch (error) {
-        console.error('Error fetching complete candidate data:', error);
-        // Use fallback candidate data if API call fails
-        completeCandidate = {
-          id: candidateData.id,
-          cne: candidateData.cne,
-          nom: candidateData.nom,
-          prenom: candidateData.prenom,
-          // Add other fields with default values since we don't have the full candidat data
-          pays: '',
-          email: '',
-          cin: '',
-          nomCandidatAr: undefined,
-          prenomCandidatAr: undefined,
-          adresse: '',
-          adresseAr: undefined,
-          sexe: '',
-          villeDeNaissance: '',
-          villeDeNaissanceAr: undefined,
-          ville: '',
-          dateDeNaissance: '',
-          typeDeHandiCape: '',
-          academie: undefined,
-          telCandidat: '',
-          pathCv: undefined,
-          pathPhoto: undefined,
-          etatDossier: undefined,
-          situation_familiale: undefined,
-          fonctionnaire: undefined
-        };
+        toast({ title: 'Impossible de charger le dossier', variant: 'destructive' });
+        return;
       }
     }
     
@@ -406,8 +383,8 @@ const DirecteurLaboInterface: React.FC = () => {
       const diplomes = await DirecteurLaboService.getCandidateDiplomes(candidateData.cne);
       setCandidateDiplomes(diplomes);
     } catch (error) {
-      console.error('Error fetching candidate diplomes:', error);
-      setCandidateDiplomes([]); // Set empty array if there's an error
+      setCandidateDiplomes([]);
+      toast({ title: "Parcours indisponible", variant: "destructive" });
     }
     
     setIsCandidateDetailDialogOpen(true);
@@ -811,6 +788,7 @@ const DirecteurLaboInterface: React.FC = () => {
                       <div className="bg-white/80 backdrop-blur-sm p-4 rounded-lg shadow-sm">
                         <Label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1 block">CNE</Label>
                         <div className="text-lg font-bold text-indigo-600">{selectedCandidate.cne}</div>
+                  {selectedCandidate.cne && <DocumentsCandidat key={selectedCandidate.cne} cne={selectedCandidate.cne} />}
                       </div>
                       <div className="bg-white/80 backdrop-blur-sm p-4 rounded-lg shadow-sm">
                         <Label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1 block">CIN</Label>

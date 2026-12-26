@@ -57,15 +57,15 @@ public class UserService {
     }
 
     public Optional<TokenResponse> unifiedLogin(String email, String password) {
+        if (email == null || password == null) return Optional.empty();
         User user = userRepository.findByEmail(email);
-        if (user == null) return Optional.empty();
+        if (user == null || user.getPassword() == null || password == null) return Optional.empty();
 
         if (!passwordEncoder.matches(password, user.getPassword())) {
             return Optional.empty();
         }
 
-        // ⚠️ On peut laisser cette vérification, mais on va activer les comptes à la création
-        if (!user.getIsActive()) {
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new RuntimeException("EMAIL_NOT_VERIFIED");
         }
 
@@ -74,13 +74,13 @@ public class UserService {
         }
 
         String accessToken = jwtTokenService.generateAccessToken(
-                user.getEmail(),
+                user.getUsername(),
                 user.getUserGroups().stream()
                         .filter(userGroup -> userGroup.getGroup() != null)
                         .map(userGroup -> userGroup.getGroup().getName())
                         .toList()
         );
-        String refreshToken = jwtTokenService.generateRefreshToken(user.getEmail());
+        String refreshToken = jwtTokenService.generateRefreshToken(user.getUsername());
 
         java.util.List<String> userGroups = user.getUserGroups().stream()
                 .filter(userGroup -> userGroup.getGroup() != null)
@@ -193,7 +193,7 @@ public class UserService {
                             .build());
             }
         } catch (Exception e) {
-            e.printStackTrace();
+
             return Optional.empty();
         }
     }
@@ -208,7 +208,7 @@ public class UserService {
 
             if (!Boolean.TRUE.equals(user.getIsActive())) return Optional.empty();
             String newAccessToken = jwtTokenService.generateAccessToken(
-                    user.getEmail(),
+                    user.getUsername(),
                     user.getUserGroups().stream()
                             .map(userGroup -> userGroup.getGroup().getName())
                             .toList()
@@ -224,9 +224,14 @@ public class UserService {
                 .nom("Test").prenom("User").email("test@example.com").build());
     }
 
-    // ⚠️ CORRECTION ICI : On active le compte directement
+    @org.springframework.transaction.annotation.Transactional
     public void registerCandidat(Map<String, Object> payload) {
+        if (!(payload.get("password") instanceof String valeur) || valeur.isBlank() || valeur.length() < 8
+                || valeur.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Mot de passe requis : au moins 8 caracteres et 72 octets maximum");
+        }
         String email = (String) payload.get("email");
+        if (email != null) email = email.strip().toLowerCase(java.util.Locale.ROOT);
         String password = (String) payload.get("password");
         String nom = (String) payload.get("nom");
         String prenom = (String) payload.get("prenom");
@@ -238,14 +243,13 @@ public class UserService {
 
         if (userRepository.existsByEmail(email)) throw new RuntimeException("Email already registered");
 
-        // ⚠️ MODIFICATION : isActive(true) au lieu de false
         User user = User.builder()
                 .username(email)
                 .email(email)
                 .password(passwordEncoder.encode(password))
                 .firstName(prenom)
                 .lastName(nom)
-                .isActive(true)  // <-- ACTIF DIRECTEMENT
+                .isActive(false)
                 .isStaff(false)
                 .isSuperuser(false)
                 .dateJoined(LocalDateTime.now())
@@ -264,23 +268,27 @@ public class UserService {
                 .build();
         userGroupRepository.save(userGroup);
 
-        // On essaie d'envoyer l'email, mais on ne bloque pas si ça échoue
         try {
             String verificationToken = jwtTokenService.generateEmailVerificationToken(email);
             String fullName = prenom + " " + nom;
             emailSenderService.sendEmailVerification(email, fullName, verificationToken);
         } catch (Exception e) {
-
+            throw new IllegalStateException("Envoi du courriel de verification impossible", e);
         }
+    }
+
+    public boolean verifie(String email) {
+        User compte = userRepository.findByEmail(email);
+        return compte != null && Boolean.TRUE.equals(compte.getIsActive());
     }
 
     public void verifyEmail(String token) {
         try {
-            
+
             String email = jwtTokenService.getEmailFromVerificationToken(token);
             User user = userRepository.findByEmail(email);
             if (user == null) throw new RuntimeException("User not found");
-            if (user.getIsActive()) throw new RuntimeException("Email already verified");
+            if (Boolean.TRUE.equals(user.getIsActive())) return;
 
             user.setIsActive(true);
             userRepository.save(user);
@@ -323,7 +331,7 @@ public class UserService {
 
     public void performPasswordReset(String newPassword, String token) {
         try {
-            
+
             String email = jwtTokenService.getEmailFromPasswordResetToken(token);
             User user = userRepository.findByEmail(email);
             if (user == null) throw new RuntimeException("User not found");
@@ -343,7 +351,7 @@ public class UserService {
             User user = userRepository.findByUsername(username);
             return Optional.ofNullable(user != null ? user : userRepository.findByEmail(username));
         } catch (Exception e) {
-            e.printStackTrace();
+
         }
         return Optional.empty();
     }
@@ -353,7 +361,7 @@ public class UserService {
             User user = userRepository.findByEmail(email);
             return Optional.ofNullable(user);
         } catch (Exception e) {
-            e.printStackTrace();
+
         }
         return Optional.empty();
     }

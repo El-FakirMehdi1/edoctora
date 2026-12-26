@@ -100,7 +100,7 @@ public class CandidatController {
 
             return ResponseEntity.ok(dtoMapper.toCandidatResponse(candidat));
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(401).build();
         }
     }
@@ -488,7 +488,7 @@ public class CandidatController {
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(401).build();
         }
     }

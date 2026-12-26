@@ -60,13 +60,14 @@ public class SecurityConfig {
                 .headers(headers -> headers
                         .frameOptions(frameOptions -> frameOptions.sameOrigin()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/error", "/api/login", "/api/register/**", "/api/verify-token/**",
+                        .requestMatchers("/error", "/api/login", "/api/token/refresh/", "/api/perform-password-reset/", "/api/register/**", "/api/verify-token/**",
                                 "/api/verify-email/**", "/api/resend-verification/**", "/api/request-password-reset/**",
-                                "/api/perform-password-reset/**", "/api/verify-is-prof/**", "/api/actuator/health", "/api/token/refresh/", "/api/check-verification-status/*")
+                                "/api/perform-password-reset/**", "/api/verify-is-prof/**", "/api/actuator/health", "/api/check-verification-status/*")
                         .permitAll()
                         .requestMatchers("/api/candidat-parcours/**").hasRole("CANDIDAT")
-                        .requestMatchers("/api/create*", "/api/exempleUsers", "/api/debug-user/**",
-                                "/api/test-registration", "/uploads/**", "/api/uploads/**").denyAll()
+                        .requestMatchers("/api/exempleUsers", "/api/createDirecteurCed", "/api/createProfesseur",
+                                "/api/createCandidat", "/api/test-registration", "/api/debug-user/**",
+                                "/uploads/**", "/api/uploads/**").denyAll()
                         .requestMatchers("/api/candidat/**").hasRole("CANDIDAT")
                         .requestMatchers("/api/scolarite/**").hasRole("SCOLARITE")
                         .requestMatchers("/api/get-ced-*/", "/api/download-registration-report").hasRole("DIRECTEUR_CED")
@@ -88,11 +89,12 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList("http://localhost:3000", "http://localhost:5173",
+        configuration.setAllowedOrigins(Arrays.asList("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173",
                 "http://127.0.0.1:5173", "http://localhost:4200", "http://127.0.0.1:4200",
                 "http://localhost:8080"));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
+        configuration.setExposedHeaders(java.util.List.of("Content-Disposition"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -20,12 +20,12 @@ public class CustomUserDetailsService implements UserDetailsService {
             throws UsernameNotFoundException {
 
         User user = userRepo.findByUsername(identifier);
-        
+
         // If not found by username, try to find by email
         if (user == null) {
             user = userRepo.findByEmail(identifier);
         }
-        
+
         if (user == null) {
             throw new UsernameNotFoundException("User not found with username/email: " + identifier);
         }
@@ -35,6 +35,7 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .disabled(!Boolean.TRUE.equals(user.getIsActive()))
                 .password(user.getPassword() == null ? "" : user.getPassword())
                 .authorities(user.getUserGroups().stream()
+                        .filter(ug -> ug.getGroup() != null && ug.getGroup().getName() != null)
                         .map(userGroup -> "ROLE_" + userGroup.getGroup().getName().toUpperCase())
                         .toArray(String[]::new))
                 .build();

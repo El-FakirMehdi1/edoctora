@@ -89,7 +89,41 @@ const SujetsPage: React.FC = () => {
   };
 
   
-const handleCreateSujet = async () => {
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const ouvrir = (sujet?: SujetResponse) => {
+    setEditingId(sujet?.id ?? null);
+    setSujetFormData({
+      titre: sujet?.titre ?? '',
+      description: sujet?.description ?? '',
+      formationDoctorale: sujet?.formationDoctorale?.id?.toString() ?? '',
+      coDirecteur: sujet?.coDirecteur?.id?.toString() ?? '',
+    });
+    setIsSujetDialogOpen(true);
+  };
+
+  async function supprimer(id: number) {
+    if (!window.confirm('Supprimer ce sujet non publi? ?')) return;
+    setSaving(true);
+    try {
+      await ProfesseurService.deleteSujet(id);
+      await fetchSujets();
+    } catch {
+      toast({ title: 'Suppression refus?e ou sujet indisponible', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const actions = (sujet: SujetResponse) => !sujet.publier && <div className="flex flex-wrap gap-2">
+    <Button size="sm" variant="outline" disabled={saving} onClick={() => ouvrir(sujet)}>Modifier</Button>
+    <Button size="sm" variant="destructive" disabled={saving} onClick={() => supprimer(sujet.id)}>Supprimer</Button>
+  </div>;
+
+  const handleCreateSujet = async () => {
+    if (saving) return;
+    setSaving(true);
   try {
     const newSujet = {
       titre: sujetFormData.titre,
@@ -102,11 +136,12 @@ const handleCreateSujet = async () => {
         : undefined,
     };
 
-    await ProfesseurService.createSujet(newSujet);
+    if (editingId === null) await ProfesseurService.createSujet(newSujet);
+    else await ProfesseurService.updateSujet(editingId, newSujet);
 
     toast({
       title: "Succès",
-      description: "Le sujet a été créé avec succès",
+      description: editingId === null ? "Sujet enregistr?." : "Modifications enregistr?es.",
     });
 
     setSujetFormData({
@@ -127,7 +162,7 @@ const handleCreateSujet = async () => {
       description: "Erreur lors de la création du sujet",
       variant: "destructive",
     });
-  }
+  } finally { setSaving(false); }
 };
 
 
@@ -178,7 +213,7 @@ const handleCreateSujet = async () => {
             <BookOpen className="w-5 h-5" />
             Mes Sujets de Recherche
           </CardTitle>
-          <Button onClick={() => setIsSujetDialogOpen(true)} className="flex items-center gap-2">
+          <Button onClick={() => ouvrir()} className="flex items-center gap-2">
             <Plus className="w-4 h-4" />
             Ajouter un sujet
           </Button>
@@ -212,6 +247,7 @@ const handleCreateSujet = async () => {
                   <TableHead>Date de Dépôt</TableHead>
                   <TableHead>Co-Directeur</TableHead>
                   <TableHead>Statut</TableHead>
+                  <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -235,6 +271,7 @@ const handleCreateSujet = async () => {
                         : 'Aucun'}
                     </TableCell>
                     <TableCell>{getStatusBadge(sujet.publier)}</TableCell>
+                    <TableCell>{actions(sujet)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -256,6 +293,7 @@ const handleCreateSujet = async () => {
                   </div>
                   {getStatusBadge(sujet.publier)}
                 </div>
+                {actions(sujet)}
                 <div className="space-y-2 text-sm">
                   <div className="flex items-center gap-2">
                     <BookOpen className="w-4 h-4 text-muted-foreground" />
@@ -280,7 +318,7 @@ const handleCreateSujet = async () => {
       <Dialog open={isSujetDialogOpen} onOpenChange={setIsSujetDialogOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Ajouter un nouveau sujet</DialogTitle>
+            <DialogTitle>{editingId === null ? 'Proposer un sujet' : 'Modifier le sujet'}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid grid-cols-4 items-center gap-4">
@@ -343,7 +381,7 @@ const handleCreateSujet = async () => {
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setIsSujetDialogOpen(false)}>Annuler</Button>
-            <Button onClick={handleCreateSujet} disabled={!sujetFormData.titre}>Enregistrer</Button>
+            <Button onClick={handleCreateSujet} disabled={saving || !sujetFormData.titre.trim() || !sujetFormData.formationDoctorale}>Enregistrer</Button>
           </div>
         </DialogContent>
       </Dialog>

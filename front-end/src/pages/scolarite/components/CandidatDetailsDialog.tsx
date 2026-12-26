@@ -1,3 +1,4 @@
+import DocumentsCandidat from '@/components/DocumentsCandidat';
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, User, FileText, GraduationCap, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -86,6 +87,7 @@ export const CandidatDetailsDialog: React.FC<CandidatDetailsDialogProps> = ({
               <div>
                 <Label className="text-sm font-medium text-gray-500">CNE</Label>
                 <div className="text-base font-semibold">{candidat.cne}</div>
+                  {candidat.cne && <DocumentsCandidat key={candidat.cne} cne={candidat.cne} />}
               </div>
               <div>
                 <Label className="text-sm font-medium text-gray-500">CIN</Label>

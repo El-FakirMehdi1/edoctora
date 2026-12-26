@@ -114,7 +114,7 @@ public class AuthenticationController {
             }
         } catch (Exception e) {
 
-            e.printStackTrace();
+
             return ResponseEntity.status(401)
                 .body(Map.of(
                     "error", "AUTHENTICATION_ERROR",
@@ -171,7 +171,7 @@ public class AuthenticationController {
             userService.verifyEmail(token);
             return ResponseEntity.ok(Map.of("message", "Email verified successfully"));
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "Requete invalide"));
         }
     }
 
@@ -187,7 +187,7 @@ public class AuthenticationController {
             userService.resendVerificationEmail(email);
             return ResponseEntity.ok(Map.of("message", "Verification email sent"));
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "Requete invalide"));
         }
     }
 
@@ -195,14 +195,14 @@ public class AuthenticationController {
     @GetMapping("/check-verification-status/{email}")
     public ResponseEntity<?> checkVerificationStatus(@PathVariable String email) {
         try {
-            Optional<UserInfoResponse> userInfo = userService.getUserInfoFromToken("", "candidat");
+
             
             return ResponseEntity.ok(Map.of(
                 "email", email,
-                "isVerified", true
+                "isVerified", userService.verifie(email)
             ));
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "Requete invalide"));
         }
     }
 
@@ -219,9 +219,10 @@ public class AuthenticationController {
             userService.registerCandidat(payload);
             return ResponseEntity.ok(Map.of("message", "Registration successful"));
         } catch (RuntimeException e) {
-
-            e.printStackTrace();
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            if (e instanceof IllegalStateException) {
+                return ResponseEntity.status(503).body(Map.of("error", "Envoi impossible. Inscription non enregistree."));
+            }
+            return ResponseEntity.badRequest().body(Map.of("error", "Informations invalides ou adresse deja utilisee."));
         }
     }
 
@@ -268,7 +269,7 @@ public class AuthenticationController {
             userService.performPasswordReset(request.getPassword(), request.getToken());
             return ResponseEntity.ok().build();
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "Requete invalide"));
         }
     }
     
@@ -300,7 +301,7 @@ public class AuthenticationController {
                 return ResponseEntity.status(404).body(Map.of("error", "User not found"));
             }
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("error", "Requete invalide"));
         }
     }
 }

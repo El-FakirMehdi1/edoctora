@@ -25,7 +25,7 @@ public class Commission {
 
     @Column(nullable = false)
     private LocalTime heure;
-    
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     @Builder.Default
@@ -38,6 +38,7 @@ public class Commission {
     @com.fasterxml.jackson.annotation.JsonIgnore
     @ManyToMany
     @JoinTable(name = "professeur_commission_sujet",
+            uniqueConstraints = @UniqueConstraint(columnNames = {"commission_id", "sujet_id"}),
             joinColumns = @JoinColumn(name = "commission_id"),
             inverseJoinColumns = @JoinColumn(name = "sujet_id"))
     @Builder.Default

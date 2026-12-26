@@ -17,12 +17,41 @@ class EDoctoratApplicationTests {
 
 
     @org.springframework.beans.factory.annotation.Autowired jakarta.persistence.EntityManager em;
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.controller.professeur.DossierController dossiersApi;
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.auth.UserService comptes;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.tppartdeux.edoctorat.service.auth.SendGridEmailService courrier;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void activationRequiseEtPasDePrivilegeParInscription() {
+        String adresse = "candidature@example.invalid";
+        String mot = java.util.UUID.randomUUID().toString();
+        comptes.registerCandidat(java.util.Map.of("nom", "Test", "prenom", "Essai",
+                "email", adresse, "password", mot, "role", "professeur"));
+        em.flush();
+        em.clear();
+        assertFalse(comptes.verifie(adresse));
+        var code = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(courrier).sendEmailVerification(org.mockito.ArgumentMatchers.eq(adresse),
+                org.mockito.ArgumentMatchers.anyString(), code.capture());
+        comptes.verifyEmail(code.getValue());
+        assertTrue(comptes.verifie(adresse));
+        var connexion = comptes.unifiedLogin(adresse, mot).orElseThrow();
+        assertEquals(java.util.List.of("candidat"), connexion.getGroups());
+        assertTrue(comptes.getUserInfoFromToken(connexion.getAccess(), "professeur").isEmpty());
+    }
     @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.professeur.CommissionService service;
 
     @org.springframework.beans.factory.annotation.Autowired
     com.tppartdeux.edoctorat.controller.professeur.ProfesseurController professeurApi;
     @org.springframework.beans.factory.annotation.Autowired
     com.tppartdeux.edoctorat.controller.professeur.CoordonnateurController coordonnateurApi;
+
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.security.JwtTokenService jwt;
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.professeur.ImportSujets importSujets;
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.professeur.ExaminerService examens;
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.candidat.NotificationService notifications;
 
     @Test
     @org.springframework.transaction.annotation.Transactional
@@ -67,7 +96,7 @@ class EDoctoratApplicationTests {
         em.persist(sujet);
         Commission commission = new Commission();
         commission.setLabo(labo);
-        commission.setDateCommission(java.time.LocalDate.now());
+        commission.setDateCommission(java.time.LocalDate.now().plusDays(2));
         commission.setHeure(java.time.LocalTime.NOON);
         commission.setLieu("A");
         commission.getSujets().add(sujet);
@@ -113,6 +142,38 @@ class EDoctoratApplicationTests {
             candidat.setDateDeNaissance(java.time.LocalDate.of(2000,1,1));
             candidat.setFonctionaire(false);
             em.persist(candidat);
+            em.flush();
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> dossiersApi.pieces(candidat.getCne(), auth));
+            var candidature = com.tppartdeux.edoctorat.model.candidat.Postuler.builder().candidat(candidat)
+                    .sujet(em.getReference(Sujet.class, sujet.getId())).confirmed(true).selected(false).build();
+            em.persist(candidature);
+            em.flush();
+            var requete = new com.tppartdeux.edoctorat.dto.professeur.SendConvocationRequest();
+            requete.setPostulerIds(java.util.List.of(candidature.getId(), -1L));
+            String bearer = "Bearer " + jwt.generateAccessToken(user.getUsername(), java.util.List.of("professeur"));
+            assertEquals(403, professeurApi.sendConvocations(commission.getId(), sujet.getId(), requete, bearer)
+                    .getStatusCode().value());
+            assertTrue(notifications.findByCandidat(candidat).isEmpty());
+            requete.setPostulerIds(java.util.List.of(candidature.getId(), candidature.getId()));
+            for (int essai = 0; essai < 2; essai++) {
+                assertEquals(200, professeurApi.sendConvocations(commission.getId(), sujet.getId(), requete, bearer)
+                        .getStatusCode().value());
+            }
+            em.flush();
+            assertEquals(1, notifications.findByCandidat(candidat).size());
+            assertEquals(1, examens.findByCandidat(candidat).size());
+            assertNull(examens.findByCandidat(candidat).getFirst().getNoteDossier());
+
+            String entete = "titre,description,email_professeur,email_codirecteur,formation_doctorale\n";
+            String ligne = "Sujet de test CSV,Description," + user.getEmail() + ",," + formation.getId();
+            var invalide = (entete + ligne + "\n" + ligne).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            assertEquals(1, importSujets.importer(prof, invalide, true).rejetes());
+            byte[] contenu = (entete + ligne).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            assertEquals(0, importSujets.importer(prof, contenu, false).importes());
+            assertEquals(1, importSujets.importer(prof, contenu, true).importes());
+            assertEquals(1, importSujets.importer(prof, contenu, true).rejetes());
+            assertTrue(dossiersApi.pieces(candidat.getCne(), auth).isEmpty());
             var inscription = Inscription.builder().valider(true).candidat(candidat)
                     .sujet(em.getReference(Sujet.class, sujet.getId())).build();
             em.persist(inscription);
@@ -129,10 +190,148 @@ class EDoctoratApplicationTests {
                     "autre-test", null, java.util.List.of(autorite));
             contexte.setAuthentication(autre);
             assertTrue(coordonnateurApi.inscrits(autre).isEmpty());
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                    () -> dossiersApi.pieces(candidat.getCne(), autre));
             em.find(Inscription.class, inscription.getId()).setValider(false);
             em.flush();
             contexte.setAuthentication(titulaire);
             assertTrue(coordonnateurApi.inscrits(titulaire).isEmpty());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.controller.condidat.CandidatController espace;
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.web.context.WebApplicationContext web;
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.security.web.FilterChainProxy filtre;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void restreintLesCandidaturesEtLeChoixDefinitif() throws Exception {
+        User user = new User();
+        user.setUsername("directeur-test");
+        user.setEmail("directeur@example.invalid");
+        user.setPassword("fixture");
+        user.setDateJoined(java.time.LocalDateTime.now());
+        user.setIsSuperuser(true);
+        user.setIsStaff(true);
+        user.setIsActive(true);
+        em.persist(user);
+        Professeur prof = new Professeur();
+        prof.setUser(user);
+        prof.setEtablissementId("TEST");
+        prof.setNombreEncadrer(0);
+        prof.setNombreProposer(0);
+        em.persist(prof);
+        Ced centre = new Ced();
+        centre.setTitre("Sciences");
+        centre.setDirecteur(prof);
+        em.persist(centre);
+        Laboratoire labo = new Laboratoire();
+        labo.setNomLaboratoire("Laboratoire test");
+        labo.setDirecteur(prof);
+        labo.setCed(centre);
+        labo.setEtablissementId("TEST");
+        em.persist(labo);
+        prof.setLabo(labo);
+        FormationDoctorale formation = new FormationDoctorale();
+        formation.setTitre("Informatique");
+        formation.setCed(centre);
+        formation.setEtablissementId("TEST");
+                em.persist(formation);
+        Sujet sujet = new Sujet();
+        sujet.setTitre("Sujet sans examen");
+        sujet.setPublier(false);
+        sujet.setProfesseur(prof);
+        sujet.setFormationDoctorale(formation);
+        em.persist(sujet);
+
+        var pays = new com.tppartdeux.edoctorat.model.candidat.Pays();
+        pays.setNom("Test");
+        em.persist(pays);
+        var candidat = new com.tppartdeux.edoctorat.model.candidat.Candidat();
+        candidat.setUser(em.getReference(User.class, user.getId()));
+        candidat.setPays(pays);
+        candidat.setCne("TEST");
+        candidat.setCin("TEST");
+        candidat.setVilleDeNaissance("TEST");
+        candidat.setVille("TEST");
+        candidat.setDateDeNaissance(java.time.LocalDate.of(2000,1,1));
+        candidat.setFonctionaire(false);
+        em.persist(candidat);
+        em.flush();
+        var groupe = com.tppartdeux.edoctorat.model.auth.Group.builder().name("candidat").build();
+        em.persist(groupe);
+        em.persist(com.tppartdeux.edoctorat.model.auth.UserGroups.builder().user(user).group(groupe).build());
+        em.flush();
+        em.clear();
+        String acces = jwt.generateAccessToken(user.getUsername(), java.util.List.of("candidat"));
+        String bearer = "Bearer " + acces;
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(web).addFilters(filtre).build();
+        var requete = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/commission/")
+                .header("Authorization", bearer);
+        assertEquals(403, mvc.perform(requete).andReturn().getResponse().getStatus());
+        assertEquals(403, mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/debug-user/essai").header("Authorization", bearer)).andReturn().getResponse().getStatus());
+        assertEquals(403, mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/coordonnateur/inscrits/").header("Authorization", bearer)).andReturn().getResponse().getStatus());
+        var candidatAuth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                user.getUsername(), null, java.util.List.of(
+                    new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDAT")));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(candidatAuth);
+        try {
+            assertEquals(403, espace.postuler(bearer, java.util.Map.of("sujet", sujet.getId())).getStatusCode().value());
+            var date = java.time.LocalDate.now();
+            em.persist(DirecteurPoleCalendrier.builder().action("Postuler").pour("Candidat")
+                    .dateDebut(date.minusDays(1)).dateFin(date.plusDays(1)).build());
+            em.flush();
+            assertEquals(403, espace.postuler(bearer, java.util.Map.of("sujet", sujet.getId())).getStatusCode().value());
+            var sujets = new java.util.ArrayList<Sujet>();
+            for (int i = 0; i < 4; i++) {
+                Sujet publie = new Sujet();
+                publie.setTitre("These de test " + i);
+                publie.setPublier(true);
+                publie.setProfesseur(em.getReference(Professeur.class, prof.getId()));
+                publie.setFormationDoctorale(em.getReference(FormationDoctorale.class, formation.getId()));
+                em.persist(publie);
+                sujets.add(publie);
+                var demande = java.util.Map.<String,Object>of("sujet", publie.getId());
+                assertEquals(i == 3 ? 409 : 201, espace.postuler(bearer, demande).getStatusCode().value());
+                assertEquals(409, espace.postuler(bearer, demande).getStatusCode().value());
+            }
+            var dossiers = em.createQuery("select p from Postuler p order by p.id", com.tppartdeux.edoctorat.model.candidat.Postuler.class)
+                    .getResultList();
+            assertEquals(3, dossiers.size());
+            var demande = dossiers.getFirst();
+            var ids = java.util.Map.<String,Object>of("postulationIds", java.util.List.of(demande.getId(), -1L));
+            assertEquals(403, espace.confirmPostulations(bearer, ids).getStatusCode().value());
+            assertFalse(demande.getConfirmed());
+            var choix = java.util.Map.<String,Object>of("postulationId", demande.getId());
+            assertEquals(200, espace.confirmPostulations(bearer, java.util.Map.of("postulationIds", java.util.List.of(demande.getId())))
+                    .getStatusCode().value());
+            assertEquals(403, espace.chooseFinalSujet(bearer, choix).getStatusCode().value());
+            Commission commission = new Commission();
+            commission.setLabo(em.getReference(Laboratoire.class, labo.getId()));
+            commission.setDateCommission(java.time.LocalDate.now().plusDays(2));
+            commission.setHeure(java.time.LocalTime.NOON);
+            commission.setLieu("A");
+            commission.getSujets().add(demande.getSujet());
+
+            commission.setStatut(StatutCommission.VALIDEE);
+            em.persist(commission);
+            Examiner resultat = Examiner.builder().commission(commission).candidat(demande.getCandidat())
+                    .sujet(demande.getSujet()).valider(true).publier(false).decision("LP").noteDossier(14f).noteEntretien(15).build();
+            em.persist(resultat);
+            em.flush();
+            assertEquals(403, espace.chooseFinalSujet(bearer, choix).getStatusCode().value());
+            resultat.setPublier(true);
+            for (int repetition = 0; repetition < 2; repetition++) {
+                assertEquals(200, espace.chooseFinalSujet(bearer, choix).getStatusCode().value());
+            }
+            em.flush();
+            em.clear();
+            assertEquals(1L, em.createQuery("select count(i) from Inscription i where i.valider = false", Long.class)
+                    .getSingleResult());
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }

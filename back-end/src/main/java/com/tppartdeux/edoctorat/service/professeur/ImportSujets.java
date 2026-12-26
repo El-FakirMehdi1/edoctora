@@ -91,7 +91,10 @@ public class ImportSujets {
                 Professeur prof = identifier(membres, ligne.get(2));
                 Professeur co = ligne.get(3).isEmpty() ? null : identifier(membres, ligne.get(3));
                 if (co != null && co.getId().equals(prof.getId())) throw new IllegalArgumentException("Codirecteur identique");
-                var matches = catalogue.stream().filter(formation -> ligne.get(4).equalsIgnoreCase(formation.getTitre())
+                var matches = catalogue.stream().filter(formation -> formation.getCed() != null
+                        && prof.getLabo().getCed() != null
+                        && formation.getCed().getId().equals(prof.getLabo().getCed().getId()))
+                        .filter(formation -> ligne.get(4).equalsIgnoreCase(formation.getTitre())
                         || ligne.get(4).equals(formation.getId().toString())).toList();
                 if (matches.size() != 1) throw new IllegalArgumentException("Formation inconnue ou ambigue");
                 if (!titres.add(prof.getId() + ":" + titre.toLowerCase(Locale.ROOT))) {

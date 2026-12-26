@@ -71,7 +71,7 @@ public class CommissionService {
         commission.setDateCommission(commissionDetails.getDateCommission());
         commission.setLieu(commissionDetails.getLieu());
         commission.setHeure(commissionDetails.getHeure());
-        commission.setLabo(commissionDetails.getLabo());
+
         
         return commissionRepository.save(commission);
     }
@@ -81,7 +81,10 @@ public class CommissionService {
         if (!commissionRepository.existsById(id)) {
             throw new RuntimeException("Commission not found with id: " + id);
         }
-        commissionRepository.deleteById(id);
+        Commission commission = commissionRepository.findById(id).orElseThrow();
+        commissionProfesseurRepository.deleteAll(commissionProfesseurRepository.findByCommission(commission));
+        commissionProfesseurRepository.flush();
+        commissionRepository.delete(commission);
     }
 
     public void deleteAll() {
@@ -107,14 +110,12 @@ public class CommissionService {
 
     public Commission valider(Long id, Long directeurId) {
 
-        Commission commission = commissionRepository.findById(id)
-                .orElseThrow(() ->
-                        new RuntimeException("Commission not found"));
+        Commission commission = commissionRepository.verrouiller(id).orElseThrow();
 
         Laboratoire labo = commission.getLabo();
         if (directeurId == null || labo == null || labo.getDirecteur() == null
                 || !directeurId.equals(labo.getDirecteur().getId())) {
-            throw new SecurityException("Acc?s refus?");
+            throw new SecurityException("Acces refuse");
         }
         if (commission.getStatut() == StatutCommission.VALIDEE) return commission;
         if (commission.getStatut() != StatutCommission.EN_ATTENTE) {

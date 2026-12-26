@@ -146,7 +146,7 @@ public class ProfesseurController {
 
             // 9. Créer une notification pour chaque candidat sélectionné
             if (commission.getStatut() != StatutCommission.VALIDEE
-                    || commission.getDateCommission().isBefore(java.time.LocalDate.now())) {
+                    || java.time.LocalDateTime.of(commission.getDateCommission(), commission.getHeure()).isBefore(java.time.LocalDateTime.now())) {
                 return ResponseEntity.status(409).build();
             }
             List<Notification> notifications = new ArrayList<>();
@@ -156,7 +156,7 @@ public class ProfesseurController {
                 if (id == null) return ResponseEntity.badRequest().build();
                 Postuler postuler = postulerService.findById(id).orElse(null);
                 if (postuler == null || postuler.getSujet() == null || !sujetId.equals(postuler.getSujet().getId())
-                        || postuler.getCandidat() == null) return ResponseEntity.status(403).build();
+                        || !Boolean.TRUE.equals(postuler.getConfirmed()) || postuler.getCandidat() == null) return ResponseEntity.status(403).build();
                 var candidat = postuler.getCandidat();
                 if (!candidats.add(candidat.getId())) continue;
                 boolean dejaConvoque = notificationService.findByCandidat(candidat).stream()
@@ -393,7 +393,8 @@ public class ProfesseurController {
             }
 
             // 8. Récupérer les candidats qui ont postulé à ce sujet
-            List<Postuler> postulers = postulerService.findBySujet(sujet);
+            List<Postuler> postulers = postulerService.findBySujet(sujet).stream()
+                    .filter(p -> Boolean.TRUE.equals(p.getConfirmed())).toList();
 
             List<PostulerCandidateResponse> responses = postulers.stream()
                     .map(dtoMapper::toPostulerCandidateResponse)
@@ -402,7 +403,7 @@ public class ProfesseurController {
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }
@@ -475,7 +476,7 @@ public class ProfesseurController {
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }
@@ -545,7 +546,7 @@ public class ProfesseurController {
             }
 
             List<String> decisions = List.of(
-                    "REJECT", "NOT_ADMIS", "LP", "LA", "ABSENT", "REJECT", "NOT_ADMIS"
+                    "REJECT", "NOT_ADMIS", "LP", "LA", "ABSENT"
             );
 
             if (!decisions.contains(request.getDecision())) {
@@ -589,7 +590,7 @@ public class ProfesseurController {
             );
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }
@@ -642,7 +643,7 @@ public class ProfesseurController {
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }
@@ -734,7 +735,7 @@ public class ProfesseurController {
             );
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }

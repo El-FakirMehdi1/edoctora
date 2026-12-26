@@ -168,7 +168,7 @@ public class DirecteurLaboController {
             return ResponseEntity.status(400).build();
         }
     }
-    
+
     private boolean autoriserSujet(Professeur directeur, Sujet sujet) {
         if (sujet.getProfesseur() == null || sujet.getFormationDoctorale() == null
                 || sujet.getTitre() == null || sujet.getTitre().isBlank() || sujet.getTitre().length() > 255) return false;
@@ -176,6 +176,8 @@ public class DirecteurLaboController {
         if (!dirige(directeur, prof.getLabo())) return false;
         sujet.setProfesseur(prof);
         sujet.setFormationDoctorale(formationDoctoraleService.findById(sujet.getFormationDoctorale().getId()).orElseThrow());
+        if (sujet.getFormationDoctorale().getCed() == null || prof.getLabo().getCed() == null
+                || !sujet.getFormationDoctorale().getCed().getId().equals(prof.getLabo().getCed().getId())) return false;
         if (sujet.getCoDirecteur() != null) {
             Professeur co = professeurService.findById(sujet.getCoDirecteur().getId()).orElseThrow();
             if (co.getId().equals(prof.getId()) || co.getLabo() == null || !prof.getLabo().getId().equals(co.getLabo().getId())) return false;
@@ -326,6 +328,32 @@ public class DirecteurLaboController {
                 && directeur.getId().equals(labo.getDirecteur().getId());
     }
 
+    private record Composition(List<Professeur> participants, List<Sujet> sujets) {}
+
+    private Composition composition(Map<String, Object> body, Laboratoire labo) {
+        List<Sujet> sujets = new java.util.ArrayList<>();
+        List<Long> membres = new java.util.ArrayList<>(ids(body, "participantIds"));
+        for (Long id : ids(body, "sujetIds")) {
+            Sujet sujet = sujetService.findById(id).orElseThrow();
+            Professeur responsable = sujet.getProfesseur();
+            if (responsable.getLabo() == null || !labo.getId().equals(responsable.getLabo().getId())) {
+                throw new SecurityException();
+            }
+            sujets.add(sujet);
+            if (!membres.contains(responsable.getId())) membres.add(responsable.getId());
+        }
+        List<Professeur> participants = new java.util.ArrayList<>();
+        for (Long id : membres) {
+            Professeur membre = professeurService.findById(id).orElseThrow();
+            if (membre.getLabo() == null || !labo.getId().equals(membre.getLabo().getId())) {
+                throw new SecurityException();
+            }
+            participants.add(membre);
+        }
+        if (sujets.isEmpty() || participants.isEmpty()) throw new IllegalArgumentException("Composition vide");
+        return new Composition(participants, sujets);
+    }
+
     @PostMapping({"/commission/", "/commission-with-details/"})
     @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> createCommission(@RequestBody Map<String, Object> body,
@@ -340,24 +368,9 @@ public class DirecteurLaboController {
             commission.setLieu(body.get("lieu").toString().trim());
             if (commission.getLieu().isBlank()) return ResponseEntity.badRequest().build();
 
-            List<Long> membres = new java.util.ArrayList<>(ids(body, "participantIds"));
-            for (Long id : ids(body, "sujetIds")) {
-                Sujet sujet = sujetService.findById(id).orElseThrow();
-                Professeur responsable = sujet.getProfesseur();
-                if (responsable.getLabo() == null || !labo.getId().equals(responsable.getLabo().getId())) {
-                    return ResponseEntity.status(403).build();
-                }
-                commission.getSujets().add(sujet);
-                if (!membres.contains(responsable.getId())) membres.add(responsable.getId());
-            }
-            List<Professeur> participants = new java.util.ArrayList<>();
-            for (Long id : membres) {
-                Professeur membre = professeurService.findById(id).orElseThrow();
-                if (membre.getLabo() == null || !labo.getId().equals(membre.getLabo().getId())) {
-                    return ResponseEntity.status(403).build();
-                }
-                participants.add(membre);
-            }
+            Composition selection = composition(body, labo);
+            commission.getSujets().addAll(selection.sujets());
+            List<Professeur> participants = selection.participants();
             Commission created = commissionService.create(commission);
             for (Professeur membre : participants) {
                 commissionProfesseurRepository.save(CommissionProfesseurs.builder()
@@ -365,19 +378,22 @@ public class DirecteurLaboController {
             }
             return ResponseEntity.status(201).body(dtoMapper.toCommissionResponse(
                     created, participants, created.getSujets()));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(403).build();
         } catch (java.time.DateTimeException | IllegalArgumentException | java.util.NoSuchElementException | NullPointerException e) {
             org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-            return ResponseEntity.badRequest().body(Map.of("message", "Donn?es de commission invalides"));
+            return ResponseEntity.badRequest().body(Map.of("message", "Données de commission invalides"));
         }
     }
 
     // PUT /api/commission/{id}/ - Update commission
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/commission/{id}/")
     public ResponseEntity<CommissionResponse> updateCommission(java.security.Principal principal,
             @PathVariable Long id,
             @RequestBody Map<String, Object> body) {
         try {
-            Commission existing = commissionService.findById(id).orElse(null);
+            Commission existing = commissionService.verrouiller(id).orElse(null);
             if (existing == null) {
                 return ResponseEntity.notFound().build();
             }
@@ -394,27 +410,54 @@ public class DirecteurLaboController {
                 existing.setLieu((String) body.get("lieu"));
             }
 
+            if (existing.getLieu() == null || existing.getLieu().isBlank()) throw new IllegalArgumentException();
+            if (body.containsKey("participantIds") || body.containsKey("sujetIds")) {
+                if (!body.containsKey("participantIds") || !body.containsKey("sujetIds")) throw new IllegalArgumentException();
+                if (!examinerService.findByCommission(existing).isEmpty()) {
+                    org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+                    return ResponseEntity.status(409).build();
+                }
+                Composition selection = composition(body, existing.getLabo());
+                existing.getSujets().clear();
+                existing.getSujets().addAll(selection.sujets());
+                var anciens = commissionProfesseurRepository.findByCommission(existing);
+                commissionProfesseurRepository.deleteAll(anciens);
+                commissionProfesseurRepository.flush();
+                for (Professeur p : selection.participants()) {
+                    commissionProfesseurRepository.save(CommissionProfesseurs.builder()
+                            .commission(existing).professeur(p).build());
+                }
+            }
             Commission updated = commissionService.update(id, existing);
             return ResponseEntity
                     .ok(commissionResponse(updated));
-        } catch (Exception e) {
-            return ResponseEntity.notFound().build();
+        } catch (RuntimeException e) {
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            if (e instanceof SecurityException) return ResponseEntity.status(403).build();
+            if (e instanceof java.util.NoSuchElementException) return ResponseEntity.notFound().build();
+            if (e instanceof java.time.DateTimeException || e instanceof IllegalArgumentException) return ResponseEntity.badRequest().build();
+            throw e;
         }
     }
 
     // DELETE /api/commission/{id}/ - Delete commission
+    @org.springframework.transaction.annotation.Transactional
     @DeleteMapping("/commission/{id}/")
     public ResponseEntity<Void> deleteCommission(@PathVariable Long id, java.security.Principal principal) {
         try {
-            Commission target = commissionService.findById(id).orElseThrow();
+            Commission target = commissionService.verrouiller(id).orElseThrow();
             if (!dirige(currentProfessor(principal), target.getLabo())) return ResponseEntity.status(403).build();
             if (target.getStatut() != StatutCommission.EN_ATTENTE || !examinerService.findByCommission(target).isEmpty()) {
                 return ResponseEntity.status(409).build();
             }
             commissionService.delete(id);
             return ResponseEntity.noContent().build();
-        } catch (Exception e) {
-            return ResponseEntity.notFound().build();
+        } catch (RuntimeException e) {
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            if (e instanceof SecurityException) return ResponseEntity.status(403).build();
+            if (e instanceof java.util.NoSuchElementException) return ResponseEntity.notFound().build();
+            if (e instanceof java.time.DateTimeException || e instanceof IllegalArgumentException) return ResponseEntity.badRequest().build();
+            throw e;
         }
     }
 
@@ -570,14 +613,14 @@ public class DirecteurLaboController {
             @RequestParam(required = false) Integer offset) {
         try {
             List<FormationDoctorale> formations = formationDoctoraleService.findAll();
-    
+
             int start = offset != null ? offset : 0;
             int end = limit != null ? Math.min(start + limit, formations.size()) : formations.size();
-    
+
             List<FormationDoctoraleResponse> responses = formations.subList(start, end).stream()
                     .map(dtoMapper::toFormationDoctoraleResponse)
                     .collect(Collectors.toList());
-    
+
             return ResponseEntity.ok(ResultDTO.of(responses, formations.size(), null, null));
         } catch (Exception e) {
             return ResponseEntity.status(500).build();

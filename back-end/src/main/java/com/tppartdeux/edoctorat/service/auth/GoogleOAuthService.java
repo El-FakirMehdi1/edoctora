@@ -25,33 +25,33 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 public class GoogleOAuthService {
-    
+
     private final UserRepository userRepository;
     private final JwtTokenService jwtTokenService;
-    
+
     @Value("${google.client-id}")
     private String clientId;
-    
+
     public Optional<AuthProfResponse> authenticateWithGoogle(String idTokenString) {
         try {
-            
+
             // Verify the ID token
             GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), JacksonFactory.getDefaultInstance())
                     .setAudience(List.of(clientId))
                     .build();
-            
+
             GoogleIdToken idToken = verifier.verify(idTokenString);
             if (idToken == null) {
                 return Optional.empty();
             }
-            
+
             GoogleIdToken.Payload payload = idToken.getPayload();
             String email = payload.getEmail();
             if (email == null || email.isBlank()) return Optional.empty();
             String firstName = (String) payload.get("given_name");
             String lastName = (String) payload.get("family_name");
-            
-            
+
+
             // Find user by email
             User user = userRepository.findByEmail(email);
             if (user == null || !Boolean.TRUE.equals(user.getIsActive()) || user.getUserGroups() == null
@@ -67,13 +67,15 @@ public class GoogleOAuthService {
                 .filter(userGroup -> userGroup.getGroup() != null)
                 .map(userGroup -> userGroup.getGroup().getName())
                 .toList();
-            
-            String accessToken = jwtTokenService.generateAccessToken(email, roles);
-            String refreshToken = jwtTokenService.generateRefreshToken(email);
-            
+
+            String accessToken = jwtTokenService.generateAccessToken(user.getUsername(), roles);
+            String refreshToken = jwtTokenService.generateRefreshToken(user.getUsername());
+
             // Determine primary role
-            String primaryRole = roles.isEmpty() ? "professeur" : roles.get(0);
-            
+            String primaryRole = roles.stream()
+                    .filter(r -> autorises.contains(r.toLowerCase(java.util.Locale.ROOT)))
+                    .findFirst().orElseThrow();
+
             // Build response
             TokenResponse tokenResponse = TokenResponse.builder()
                     .access(accessToken)
@@ -82,7 +84,7 @@ public class GoogleOAuthService {
                     .groups(roles)
                     .email(email)
                     .build();
-            
+
             AuthProfResponse response = AuthProfResponse.builder()
                     .email(email)
                     .prenom(firstName)
@@ -92,9 +94,9 @@ public class GoogleOAuthService {
                     .role(tokenResponse.getRole())
                     .groups(tokenResponse.getGroups())
                     .build();
-            
+
             return Optional.of(response);
-            
+
         } catch (IOException | GeneralSecurityException e) {
             return Optional.empty();
         }

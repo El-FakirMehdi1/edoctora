@@ -19,8 +19,6 @@ instance.interceptors.request.use(
     
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
-    } else {
-      console.warn('No authentication token found in localStorage');
     }
     return config;
   },
@@ -47,7 +45,7 @@ instance.interceptors.response.use(
         try {
           // For your app, implement a proper token refresh if needed
           // For now, just redirect to login
-          console.log('Authentication expired. Redirecting to login');
+
           localStorage.removeItem('accessToken');
           localStorage.removeItem('access_token');
           localStorage.removeItem('token');
@@ -67,15 +65,15 @@ instance.interceptors.response.use(
       // Add specific error handling for different status codes
       switch (status) {
         case 403: {
-          console.error('Access denied. You do not have permission to access this resource.');
-          console.error('Please check if you are logged in and have a valid authentication token.');
+
+
           error.friendlyMessage = "Accès refusé. Veuillez vous connecter pour accéder à cette ressource.";
           // Check if token exists
           const token = localStorage.getItem('accessToken') || 
                         localStorage.getItem('access_token') || 
                         localStorage.getItem('token');
           if (!token) {
-            console.error('No authentication token found. Redirecting to login...');
+
             setTimeout(() => {
               window.location.href = '/login';
             }, 2000);
@@ -93,11 +91,11 @@ instance.interceptors.response.use(
       }
     } else if (error.request) {
       // The request was made but no response was received
-      console.error('No response received from server');
+
       error.friendlyMessage = "Pas de réponse du serveur. Veuillez vérifier votre connexion internet.";
     } else {
       // Something happened in setting up the request
-      console.error('Error setting up request', error.message);
+
       error.friendlyMessage = "Erreur lors de la préparation de la requête.";
     }
     

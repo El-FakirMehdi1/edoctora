@@ -65,8 +65,7 @@ const Login = () => {
   const handleGoogleSuccess = async (credentialResponse: any) => {
     setIsGoogleLoading(true);
     try {
-      console.log('Google Sign-In response received');
-      
+
       const res = await fetch(`${API_BASE_URL}${GOOGLE_OAUTH_ENDPOINT}`, {
         method: 'POST',
         headers: {
@@ -78,8 +77,7 @@ const Login = () => {
 
       if (res.ok) {
         const data = await res.json();
-        console.log('OAuth response:', data);
-        
+
         // Stocker les tokens
         if (data.access) {
           localStorage.setItem('accessToken', data.access);
@@ -101,7 +99,7 @@ const Login = () => {
         } else if (data.roles && data.roles.length > 0) {
           userRole = data.roles[0];
         } else {
-          userRole = 'professeur'; // Default for OAuth users
+          throw new Error("Aucun groupe autorise pour ce compte");
         }
         
         // Rediriger selon le rôle
@@ -130,7 +128,7 @@ const Login = () => {
   };
 
   const handleGoogleError = () => {
-    console.log('Google Login Failed');
+
     toast.error('Échec de la connexion Google');
     setIsGoogleLoading(false);
   };

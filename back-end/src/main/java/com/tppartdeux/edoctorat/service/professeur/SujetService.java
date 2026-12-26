@@ -50,6 +50,40 @@ public class SujetService {
     public Sujet create(Sujet sujet) {
         return sujetRepository.save(sujet);
     }
+    private void verifierEncadrement(Professeur professeur, FormationDoctorale formation, Professeur co) {
+        if (professeur == null || professeur.getLabo() == null || professeur.getLabo().getCed() == null
+                || formation == null || formation.getCed() == null
+                || !professeur.getLabo().getCed().getId().equals(formation.getCed().getId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Formation hors perimetre");
+        }
+        if (co != null && (co.getId().equals(professeur.getId()) || co.getLabo() == null
+                || !professeur.getLabo().getId().equals(co.getLabo().getId()))) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Codirecteur hors laboratoire");
+        }
+    }
+
+    public Sujet modifierBrouillon(Sujet sujet, CreateSujetRequest demande) {
+        if (demande.getTitre() == null || demande.getTitre().isBlank() || demande.getTitre().length() > 255
+                || demande.getFormationDoctoraleId() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Titre ou formation invalide");
+        }
+        var formation = formationRepository.findById(demande.getFormationDoctoraleId()).orElseThrow(() ->
+                new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
+        Professeur co = demande.getCoDirecteurId() == null ? null
+                : professeurRepository.findById(demande.getCoDirecteurId()).orElseThrow(() ->
+                    new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
+        verifierEncadrement(sujet.getProfesseur(), formation, co);
+        sujet.setTitre(demande.getTitre().strip());
+        sujet.setDescription(demande.getDescription());
+        sujet.setFormationDoctorale(formation);
+        sujet.setCoDirecteur(co);
+        sujet.setPublier(false);
+        return sujetRepository.save(sujet);
+    }
+
     public Sujet createSujetForProfesseur(CreateSujetRequest request) {
 
         // 1. Récupérer le username de l'utilisateur connecté
@@ -70,38 +104,9 @@ public class SujetService {
                 .orElseThrow(() ->
                         new RuntimeException("Profil professeur introuvable"));
 
-        // 4. Récupérer la Formation Doctorale avec son ID
-        if (request.getFormationDoctoraleId() == null) {
-            throw new RuntimeException("Formation doctorale obligatoire");
-        }
-
-        FormationDoctorale formation = formationRepository
-                .findById(request.getFormationDoctoraleId())
-                .orElseThrow(() ->
-                        new RuntimeException("Formation doctorale introuvable"));
-
-        // 5. Récupérer le Co-directeur (optionnel)
-        Professeur coDirecteur = null;
-
-        if (request.getCoDirecteurId() != null) {
-            coDirecteur = professeurRepository
-                    .findById(request.getCoDirecteurId())
-                    .orElseThrow(() ->
-                            new RuntimeException("Co-directeur introuvable"));
-        }
-
-        // 6. Créer le Sujet
-        Sujet sujet = Sujet.builder()
-                .titre(request.getTitre())
-                .description(request.getDescription())
-                .publier(false)
-                .formationDoctorale(formation)
-                .coDirecteur(coDirecteur)
-                .professeur(professeur)
-                .build();
-
-        // 7. Enregistrer dans la base de données
-        return sujetRepository.save(sujet);
+        Sujet sujet = new Sujet();
+        sujet.setProfesseur(professeur);
+        return modifierBrouillon(sujet, request);
     }
     private ProfesseurResponse mapProfesseur(Professeur professeur) {
         if (professeur == null) {
@@ -132,7 +137,7 @@ public class SujetService {
                 )
                 .build();
     }
-    private SujetResponse mapSujet(Sujet sujet) {
+    public SujetResponse mapSujet(Sujet sujet) {
         return SujetResponse.builder()
                 .id(sujet.getId())
                 .titre(sujet.getTitre())
@@ -203,6 +208,7 @@ public class SujetService {
     }
 
     public Sujet update(Long id, Sujet sujetDetails) {
+        verifierEncadrement(sujetDetails.getProfesseur(), sujetDetails.getFormationDoctorale(), sujetDetails.getCoDirecteur());
         Sujet sujet = sujetRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Sujet not found with id: " + id));
         

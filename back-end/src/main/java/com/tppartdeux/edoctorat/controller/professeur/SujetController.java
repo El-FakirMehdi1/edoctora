@@ -28,21 +28,21 @@ public class SujetController {
 
     // GET /api/get-sujet-by-id/{id} - Get sujet by ID
     @GetMapping("/get-sujet-by-id/{id}")
-    public ResponseEntity<Sujet> getSujetById(@PathVariable Long id) {
+    public ResponseEntity<SujetResponse> getSujetById(@PathVariable Long id) {
         if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         return sujetService.findById(id)
-                .map(ResponseEntity::ok)
+                .map(sujetService::mapSujet).map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     // Create
     @PostMapping("/professeur/sujets")
-    public ResponseEntity<Sujet> create(
+    public ResponseEntity<SujetResponse> create(
             @RequestBody CreateSujetRequest request) {
 
         Sujet created = sujetService.createSujetForProfesseur(request);
 
-        return new ResponseEntity<>(created, HttpStatus.CREATED);
+        return new ResponseEntity<>(sujetService.mapSujet(created), HttpStatus.CREATED);
     }
 
     // Read All
@@ -54,67 +54,69 @@ public class SujetController {
 
     // Read By ID
     @GetMapping("/professeur/sujets/{id}")
-    public ResponseEntity<Sujet> findById(@PathVariable Long id) {
+    public ResponseEntity<SujetResponse> findById(@PathVariable Long id) {
         if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         return sujetService.findById(id)
-                .map(ResponseEntity::ok)
+                .map(sujetService::mapSujet).map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     // Read By Professeur
     @GetMapping("/professeur/sujets/professeur/{professeurId}")
-    public ResponseEntity<List<Sujet>> findByProfesseur(@PathVariable Long professeurId) {
+    public ResponseEntity<List<SujetResponse>> findByProfesseur(@PathVariable Long professeurId) {
         List<Sujet> sujets = sujetService.findByProfesseur(
                 Professeur.builder().id(professeurId).build()
         );
-        return ResponseEntity.ok(sujets);
+        return ResponseEntity.ok(sujets.stream().filter(s -> sujetService.appartientAuProfesseur(s.getId()))
+                .map(sujetService::mapSujet).toList());
     }
 
     // Read By Formation Doctorale
     @GetMapping("/professeur/sujets/formation/{formationId}")
-    public ResponseEntity<List<Sujet>> findByFormationDoctorale(@PathVariable Long formationId) {
+    public ResponseEntity<List<SujetResponse>> findByFormationDoctorale(@PathVariable Long formationId) {
         List<Sujet> sujets = sujetService.findByFormationDoctorale(
                 FormationDoctorale.builder().id(formationId).build()
         );
-        return ResponseEntity.ok(sujets);
+        return ResponseEntity.ok(sujets.stream().filter(s -> sujetService.appartientAuProfesseur(s.getId()))
+                .map(sujetService::mapSujet).toList());
     }
 
     // Read By Publier
     @GetMapping("/professeur/sujets/publier/{publier}")
-    public ResponseEntity<List<Sujet>> findByPublier(@PathVariable Boolean publier) {
+    public ResponseEntity<List<SujetResponse>> findByPublier(@PathVariable Boolean publier) {
 
         List<Sujet> sujets = sujetService.findByPublier(publier);
 
-        return ResponseEntity.ok(sujets);
+        return ResponseEntity.ok(sujets.stream().filter(s -> sujetService.appartientAuProfesseur(s.getId()))
+                .map(sujetService::mapSujet).toList());
     }
 
     // Read By Co-Directeur
     @GetMapping("/professeur/sujets/codirecteur/{coDirecteurId}")
-    public ResponseEntity<List<Sujet>> findByCoDirecteur(@PathVariable Long coDirecteurId) {
+    public ResponseEntity<List<SujetResponse>> findByCoDirecteur(@PathVariable Long coDirecteurId) {
         List<Sujet> sujets = sujetService.findByCoDirecteur(
                 Professeur.builder().id(coDirecteurId).build()
         );
-        return ResponseEntity.ok(sujets);
+        return ResponseEntity.ok(sujets.stream().filter(s -> sujetService.appartientAuProfesseur(s.getId()))
+                .map(sujetService::mapSujet).toList());
     }
 
     // Update
-    @PutMapping("/professeur/sujets/{id}")
-    public ResponseEntity<Sujet> update(@PathVariable Long id, @RequestBody Sujet sujet) {
+    @PutMapping({"/professeur/sujets/{id}", "/professeur/sujets/{id}/"})
+    public ResponseEntity<SujetResponse> update(@PathVariable Long id, @RequestBody CreateSujetRequest sujet) {
         if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         return sujetService.findById(id)
                 .map(existing -> {
                     if (Boolean.TRUE.equals(existing.getPublier()) || !postulerService.findBySujet(existing).isEmpty()) {
-                        return ResponseEntity.status(409).<Sujet>build();
+                        return ResponseEntity.status(409).<SujetResponse>build();
                     }
-                    sujet.setProfesseur(existing.getProfesseur());
-                    sujet.setPublier(false);
-                    return ResponseEntity.ok(sujetService.update(id, sujet));
+                    return ResponseEntity.ok(sujetService.mapSujet(sujetService.modifierBrouillon(existing, sujet)));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
 
     // Delete
-    @DeleteMapping("/professeur/sujets/{id}")
+    @DeleteMapping({"/professeur/sujets/{id}", "/professeur/sujets/{id}/"})
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         return sujetService.findById(id)

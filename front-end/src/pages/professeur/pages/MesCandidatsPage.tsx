@@ -1,3 +1,4 @@
+import DocumentsCandidat from '@/components/DocumentsCandidat';
 import React, { useState, useEffect } from 'react';
 import { Users, Search, BookOpen, Mail, Phone, MapPin, FileText, Eye } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -199,6 +200,7 @@ const MesCandidatsPage: React.FC = () => {
                                 <div>
                                   <label className="text-sm font-medium text-muted-foreground">CNE</label>
                                   <p className="font-mono">{postuler.candidat.cne || '-'}</p>
+                  {postuler.candidat.cne && <DocumentsCandidat key={postuler.candidat.cne} cne={postuler.candidat.cne} />}
                                 </div>
                               </div>
                               <div className="grid grid-cols-2 gap-4">

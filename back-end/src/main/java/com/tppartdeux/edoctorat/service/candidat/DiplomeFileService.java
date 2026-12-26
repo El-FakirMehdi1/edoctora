@@ -50,14 +50,17 @@ public class DiplomeFileService {
     }
 
     public Resource getFile(String token, Long diplomeId, String type) throws IOException {
+        return document(diplomeService.findOwnedByCurrentCandidat(token, diplomeId), type);
+    }
+
+    public Resource document(Diplome diplome, String type) throws IOException {
         String annexeType = normalizeType(type);
-        Diplome diplome = diplomeService.findOwnedByCurrentCandidat(token, diplomeId);
         Annexe annexe = annexeService.findByDiplomeAndTypeAnnexe(diplome, annexeType)
                 .orElseThrow(() -> new NoSuchElementException("Diplome document not found"));
 
         Path directory = getUploadDirectory();
         Path filePath = directory.resolve(annexe.getPathFile()).normalize();
-        if (!filePath.startsWith(directory) || !Files.isRegularFile(filePath)) {
+        if (!filePath.startsWith(directory) || !Files.isRegularFile(filePath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             throw new FileNotFoundException("Saved diplome document was not found");
         }
         return new FileSystemResource(filePath);
@@ -70,6 +73,7 @@ public class DiplomeFileService {
         if (file.getSize() > MAX_FILE_SIZE) {
             throw new IllegalArgumentException("File exceeds the 4 MB limit");
         }
+        ControleDocument.verifier(file, "pdf");
         String originalName = file.getOriginalFilename();
         if (originalName == null || !originalName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
             throw new IllegalArgumentException("File must be a PDF");

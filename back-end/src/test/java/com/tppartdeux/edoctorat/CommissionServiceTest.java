@@ -20,7 +20,7 @@ class CommissionServiceTest {
         labo.setDirecteur(directeur);
         commission.setLabo(labo);
         commission.setStatut(StatutCommission.EN_ATTENTE);
-        when(repository.findById(1L)).thenReturn(Optional.of(commission));
+        when(repository.verrouiller(1L)).thenReturn(Optional.of(commission));
     }
 
     @Test
