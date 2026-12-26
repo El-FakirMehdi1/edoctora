@@ -1,0 +1,8 @@
+
+# Configuration locale et dossiers personnels
+.env
+.env.*
+!.env.example
+/back-end/uploads/
+/uploads/
+back-end/src/main/resources/application.properties

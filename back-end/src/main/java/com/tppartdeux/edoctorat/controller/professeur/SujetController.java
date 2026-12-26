@@ -18,15 +18,18 @@ import java.util.Optional;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('PROFESSEUR')")
 public class SujetController {
 
     private final SujetService sujetService;
+    private final com.tppartdeux.edoctorat.service.candidat.PostulerService postulerService;
 
     // ============== Legacy REST Endpoints ==============
 
     // GET /api/get-sujet-by-id/{id} - Get sujet by ID
     @GetMapping("/get-sujet-by-id/{id}")
     public ResponseEntity<Sujet> getSujetById(@PathVariable Long id) {
+        if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         return sujetService.findById(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
@@ -52,6 +55,7 @@ public class SujetController {
     // Read By ID
     @GetMapping("/professeur/sujets/{id}")
     public ResponseEntity<Sujet> findById(@PathVariable Long id) {
+        if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         return sujetService.findById(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
@@ -96,16 +100,28 @@ public class SujetController {
     // Update
     @PutMapping("/professeur/sujets/{id}")
     public ResponseEntity<Sujet> update(@PathVariable Long id, @RequestBody Sujet sujet) {
+        if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         return sujetService.findById(id)
-                .map(existing -> ResponseEntity.ok(sujetService.update(id, sujet)))
+                .map(existing -> {
+                    if (Boolean.TRUE.equals(existing.getPublier()) || !postulerService.findBySujet(existing).isEmpty()) {
+                        return ResponseEntity.status(409).<Sujet>build();
+                    }
+                    sujet.setProfesseur(existing.getProfesseur());
+                    sujet.setPublier(false);
+                    return ResponseEntity.ok(sujetService.update(id, sujet));
+                })
                 .orElse(ResponseEntity.notFound().build());
     }
 
     // Delete
     @DeleteMapping("/professeur/sujets/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
+        if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         return sujetService.findById(id)
                 .map(existing -> {
+                    if (Boolean.TRUE.equals(existing.getPublier()) || !postulerService.findBySujet(existing).isEmpty()) {
+                        return ResponseEntity.status(409).<Void>build();
+                    }
                     sujetService.delete(id);
                     return ResponseEntity.noContent().<Void>build();
                 })

@@ -116,8 +116,7 @@ export const getUserRolesFromToken = (token: string | null): string[] => {
 };
 
 /**
- * Check if user has a specific role or higher privileged role
- * Directeur roles (ced, labo, pole) also have professeur privileges
+ * Check membership in a specific role
  * @param token - JWT access token
  * @param roleToCheck - role to check for
  * @returns boolean indicating if user has the role
@@ -133,16 +132,6 @@ export const hasRole = (token: string | null, roleToCheck: string): boolean => {
   // Check if user has the exact role
   if (userRoles.includes(normalizedRole)) {
     return true;
-  }
-  
-  // Define role hierarchy - directeur roles also have professeur privileges
-  const directeurRoles = ['directeur_ced', 'directeur_labo', 'directeur_pole'];
-  
-  // If checking for professeur role, also check for directeur roles
-  if (normalizedRole === 'professeur') {
-    return userRoles.some(role => 
-      role === 'professeur' || directeurRoles.includes(role)
-    );
   }
   
   // For other roles, check exact match

@@ -44,3 +44,9 @@ GET /api/directeur-labo/inscrits/ filtre Inscription par laboratoire du responsa
 ## Professeur
 
 Une convocation exige une commission valid?e dont la date n?est pas pass?e, un sujet associ? et un professeur participant responsable. Le lot est pr?valid? sous verrou de commission, puis la transaction cr?e les notifications et les examens manquants. Le champ additif professeur_examiner.notes_en_attente est un bool?en nullable. Les anciens enregistrements conservent leurs notes. Pr?voir cette colonne en mode validate. D?cisions existantes conserv?es. Notes entre 0 et 20. Les d?cisions valid?es ou publi?es sont verrouill?es. Six tests cibl?s r?ussis et Vite compil?. Les essais de concurrence, les notifications re?ues, les notes et l'acc?s aux inscriptions n?cessitent encore des tests int?gr?s.
+
+## Authentification
+
+Les jetons access et refresh ont des usages distincts. Le filtre charge les droits du compte actif depuis la base. Google exige une adresse v?rifi?e et un compte actif d?j? habilit?. Le changement de r?le v?rifie le groupe en base. Prot?ger les groupes professeur, directeur_labo, directeur_ced, directeur_pole, scolarite et candidat via Spring. V?rifier les doubles profils en int?gration. Sept tests unitaires r?ussis dont la confusion de jetons, et build Vite r?ussi. Connexion Google r?elle en attente.
+
+Copier les exemples d?environnement dans chaque module et renseigner les secrets hors Git. Les anciens fichiers suivis restent dans l?historique, r?voquer les secrets expos?s et renouveler les cl?s. La configuration application.properties locale doit ?tre fournie au d?marrage. Les services de documents candidats utilisent le jeton pour d?terminer le propri?taire. Contr?le crois? de t?l?chargement en attente.

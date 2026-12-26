@@ -34,48 +34,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
 
         String token = jwtTokenService.resolveToken(request);
-
-        System.out.println("\n===== JWT DEBUG =====");
-        System.out.println("Request URI: " + request.getRequestURI());
-        System.out.println("Token exists: " + (token != null));
-
-        if (token != null) {
-
-            boolean valid = jwtTokenService.validateToken(token);
-            System.out.println("Token valid: " + valid);
-
-            if (valid) {
-                String username = jwtTokenService.extractUsername(token);
-                System.out.println("Username: " + username);
-
-                UserDetails userDetails =
-                        userDetailsService.loadUserByUsername(username);
-
-                System.out.println("Authorities: " +
-                        userDetails.getAuthorities());
-
-                UsernamePasswordAuthenticationToken auth =
-                        new UsernamePasswordAuthenticationToken(
-                                userDetails,
-                                null,
-                                userDetails.getAuthorities()
-                        );
-
-                auth.setDetails(
-                        new WebAuthenticationDetailsSource()
-                                .buildDetails(request)
-                );
-
-                SecurityContextHolder.getContext()
-                        .setAuthentication(auth);
-
-                System.out.println("Authenticated: " +
-                        SecurityContextHolder.getContext()
-                                .getAuthentication().isAuthenticated());
+        if (token != null && jwtTokenService.validateToken(token)) {
+            try {
+                UserDetails details = userDetailsService.loadUserByUsername(jwtTokenService.extractUsername(token));
+                if (details.isEnabled() && details.isAccountNonLocked()) {
+                    var authentication = new UsernamePasswordAuthenticationToken(details, null, details.getAuthorities());
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                }
+            } catch (org.springframework.security.core.userdetails.UsernameNotFoundException e) {
+                SecurityContextHolder.clearContext();
             }
         }
-
-        System.out.println("=====================");
 
         filterChain.doFilter(request, response);
     }

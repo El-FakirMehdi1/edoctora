@@ -62,9 +62,22 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error", "/api/login", "/api/register/**", "/api/verify-token/**",
                                 "/api/verify-email/**", "/api/resend-verification/**", "/api/request-password-reset/**",
-                                "/api/perform-password-reset/**", "/api/verify-is-prof/**", "/api/createProfesseur", "/api/createCandidat", "/api/createDirecteurCed", "/api/exempleUsers", "/api/actuator/health", "/api/debug-user/**")
+                                "/api/perform-password-reset/**", "/api/verify-is-prof/**", "/api/actuator/health", "/api/token/refresh/", "/api/check-verification-status/*")
                         .permitAll()
                         .requestMatchers("/api/candidat-parcours/**").hasRole("CANDIDAT")
+                        .requestMatchers("/api/create*", "/api/exempleUsers", "/api/debug-user/**",
+                                "/api/test-registration", "/uploads/**", "/api/uploads/**").denyAll()
+                        .requestMatchers("/api/candidat/**").hasRole("CANDIDAT")
+                        .requestMatchers("/api/scolarite/**").hasRole("SCOLARITE")
+                        .requestMatchers("/api/get-ced-*/", "/api/download-registration-report").hasRole("DIRECTEUR_CED")
+                        .requestMatchers("/api/get-all-*/", "/api/professeur/calendrier/**",
+                                "/api/publier-*/", "/api/download-pole-registration-report/").hasRole("DIRECTEUR_POLE")
+                        .requestMatchers("/api/directeur-labo/**", "/api/labo/**", "/api/labo_*",
+                                "/api/labo_*/", "/api/commission/**", "/api/commission-with-details/",
+                                "/api/sujetslabo/**", "/api/get-sujet-candidat/**").hasRole("DIRECTEUR_LABO")
+                        .requestMatchers("/api/professeur/**", "/api/commissions/**", "/api/participant/",
+                                "/api/examiner/", "/api/inscrits/", "/api/get-professeur-candidats/",
+                                "/api/sujets/**").hasRole("PROFESSEUR")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();

@@ -34,6 +34,7 @@ import java.util.stream.Collectors;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 @CrossOrigin(origins = { "http://localhost:8081", "http://localhost:3000" })
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('DIRECTEUR_LABO')")
 public class DirecteurLaboController {
 
     private final SujetService sujetService;
@@ -557,6 +558,7 @@ public class DirecteurLaboController {
 
 
     // GET /api/getAllFormations/ - Get all formations sous form table
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
     @GetMapping("/formations/")
     public ResponseEntity<ResultDTO<FormationDoctoraleResponse>> getAllFormations(
             @RequestParam(required = false) Integer limit,

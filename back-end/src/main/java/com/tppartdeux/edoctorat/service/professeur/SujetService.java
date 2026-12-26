@@ -192,6 +192,16 @@ public class SujetService {
     }
 
     // Update
+    public boolean appartientAuProfesseur(Long id) {
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        User user = userRepository.findByUsername(username);
+        if (user == null) return false;
+        return professeurRepository.findByUser(user)
+                .flatMap(p -> sujetRepository.findById(id)
+                        .map(s -> s.getProfesseur() != null && p.getId().equals(s.getProfesseur().getId())))
+                .orElse(false);
+    }
+
     public Sujet update(Long id, Sujet sujetDetails) {
         Sujet sujet = sujetRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Sujet not found with id: " + id));

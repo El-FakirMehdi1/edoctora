@@ -71,7 +71,7 @@ public class AuthenticationController {
     // POST /api/login - Unified login endpoint for all actors (JWT token generation)
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody TokenRequest tokenRequest) {
-        System.out.println("!!!!!!!Received unified login request for email: " + tokenRequest.getEmail());
+
         try {
             Optional<TokenResponse> token = userService.unifiedLogin(
                 tokenRequest.getEmail(), 
@@ -98,14 +98,14 @@ public class AuthenticationController {
     @PostMapping("/verify-is-prof/")
     public ResponseEntity<?> verifyIsProfessor(@RequestBody VerifyTokenRequest request) {
         try {
-            System.out.println("!!!!!!!Received verify-is-prof request for token: " + request.getToken());
+
             Optional<AuthProfResponse> authProf = userService.verifyProfessor(request.getToken());
             
             if (authProf.isPresent()) {
-                System.out.println("Google OAuth successful for user");
+
                 return ResponseEntity.ok(authProf.get());
             } else {
-                System.err.println("Google OAuth failed - user not authorized or not found");
+
                 return ResponseEntity.status(401)
                     .body(Map.of(
                         "error", "UNAUTHORIZED",
@@ -113,12 +113,12 @@ public class AuthenticationController {
                     ));
             }
         } catch (Exception e) {
-            System.err.println("Google OAuth exception: " + e.getMessage());
+
             e.printStackTrace();
             return ResponseEntity.status(401)
                 .body(Map.of(
                     "error", "AUTHENTICATION_ERROR",
-                    "message", "Erreur d'authentification Google: " + e.getMessage()
+                    "message", "Erreur d'authentification Google: "
                 ));
         }
     }
@@ -209,18 +209,17 @@ public class AuthenticationController {
     // POST /api/register/candidat/ - Register new candidat
     @PostMapping("/register/candidat/")
     public ResponseEntity<?> registerCandidat(@RequestBody Map<String, Object> payload) {
-        System.out.println("========== REGISTRATION DEBUG ==========");
-        System.out.println("Payload received: " + payload);
-        System.out.println("Email: " + payload.get("email"));
-        System.out.println("Nom: " + payload.get("nom"));
-        System.out.println("Prenom: " + payload.get("prenom"));
-        System.out.println("=======================================");
-        
+
+
+
+
+
+
         try {
             userService.registerCandidat(payload);
             return ResponseEntity.ok(Map.of("message", "Registration successful"));
         } catch (RuntimeException e) {
-            System.err.println("ERROR: " + e.getMessage());
+
             e.printStackTrace();
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

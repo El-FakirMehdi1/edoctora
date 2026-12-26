@@ -43,6 +43,7 @@ import java.util.stream.Collectors;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 @CrossOrigin(origins = {"http://localhost:4200", "http://localhost:3000", "http://127.0.0.1:4200"})
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('PROFESSEUR')")
 public class ProfesseurController {
 
     private final ProfesseurService professeurService;
@@ -59,6 +60,7 @@ public class ProfesseurController {
     private final NotificationService notificationService;
 
     // GET /api/get-professeurs/ - Get all professeurs
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROFESSEUR', 'DIRECTEUR_LABO')")
     @GetMapping("/get-professeurs/")
     public ResponseEntity<ResultDTO<ProfesseurResponse>> getProfesseurs() {
         List<Professeur> professeurs = professeurService.findAll();
@@ -259,6 +261,10 @@ public class ProfesseurController {
                 return ResponseEntity.notFound().build();
             }
 
+            if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
+            if (Boolean.TRUE.equals(existing.getPublier()) || !postulerService.findBySujet(existing).isEmpty()) {
+                return ResponseEntity.status(409).build();
+            }
             updateSujetFromMap(existing, body);
             Sujet updated = sujetService.update(id, existing);
             return ResponseEntity.ok(dtoMapper.toSujetResponse(updated));
@@ -271,6 +277,11 @@ public class ProfesseurController {
     @DeleteMapping("/sujets/{id}/")
     public ResponseEntity<Void> deleteSujet(@PathVariable Long id) {
         try {
+            if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
+            Sujet sujet = sujetService.findById(id).orElseThrow();
+            if (Boolean.TRUE.equals(sujet.getPublier()) || !postulerService.findBySujet(sujet).isEmpty()) {
+                return ResponseEntity.status(409).build();
+            }
             sujetService.delete(id);
             return ResponseEntity.noContent().build();
         } catch (Exception e) {
@@ -283,7 +294,7 @@ public class ProfesseurController {
         sujet.setProfesseur(professeur);
         sujet.setTitre((String) body.get("titre"));
         sujet.setDescription((String) body.get("description"));
-        sujet.setPublier(body.get("publier") != null ? (Boolean) body.get("publier") : false);
+        sujet.setPublier(false);
 
         if (body.get("formationDoctorale") != null) {
             Long fdId = Long.valueOf(body.get("formationDoctorale").toString());
@@ -301,7 +312,7 @@ public class ProfesseurController {
     private void updateSujetFromMap(Sujet sujet, Map<String, Object> body) {
         if (body.containsKey("titre")) sujet.setTitre((String) body.get("titre"));
         if (body.containsKey("description")) sujet.setDescription((String) body.get("description"));
-        if (body.containsKey("publier")) sujet.setPublier((Boolean) body.get("publier"));
+        sujet.setPublier(false);
 
         if (body.get("formationDoctorale") != null) {
             Long fdId = Long.valueOf(body.get("formationDoctorale").toString());

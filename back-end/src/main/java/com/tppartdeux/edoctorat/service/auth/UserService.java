@@ -108,7 +108,11 @@ public class UserService {
             }
             if (user == null) return Optional.empty();
 
-            switch (role.toLowerCase()) {
+            String demande = "ced".equalsIgnoreCase(role) ? "directeur_ced" : role;
+            if (!Boolean.TRUE.equals(user.getIsActive()) || user.getUserGroups() == null
+                    || user.getUserGroups().stream().noneMatch(g -> g.getGroup() != null
+                            && demande.equalsIgnoreCase(g.getGroup().getName()))) return Optional.empty();
+            switch (demande.toLowerCase(java.util.Locale.ROOT)) {
                 case "candidat":
                     Candidat candidat = candidatRepository.findByUser(user).orElse(null);
                     return Optional.of(UserInfoResponse.builder()
@@ -196,12 +200,13 @@ public class UserService {
 
     public Optional<String> refreshAccessToken(String refreshToken) {
         try {
-            if (!jwtTokenService.validateToken(refreshToken)) return Optional.empty();
+            if (!jwtTokenService.validateRefreshToken(refreshToken)) return Optional.empty();
             String identifier = jwtTokenService.getUsernameFromToken(refreshToken);
             User user = userRepository.findByUsername(identifier);
             if (user == null) user = userRepository.findByEmail(identifier);
             if (user == null) return Optional.empty();
 
+            if (!Boolean.TRUE.equals(user.getIsActive())) return Optional.empty();
             String newAccessToken = jwtTokenService.generateAccessToken(
                     user.getEmail(),
                     user.getUserGroups().stream()
@@ -265,13 +270,13 @@ public class UserService {
             String fullName = prenom + " " + nom;
             emailSenderService.sendEmailVerification(email, fullName, verificationToken);
         } catch (Exception e) {
-            System.err.println("⚠️ Failed to send verification email to: " + email);
+
         }
     }
 
     public void verifyEmail(String token) {
         try {
-            if (!jwtTokenService.validateToken(token)) throw new RuntimeException("Invalid or expired verification token");
+            
             String email = jwtTokenService.getEmailFromVerificationToken(token);
             User user = userRepository.findByEmail(email);
             if (user == null) throw new RuntimeException("User not found");
@@ -284,10 +289,10 @@ public class UserService {
                 String fullName = user.getFirstName() + " " + user.getLastName();
                 emailSenderService.sendWelcomeEmail(user.getEmail(), fullName);
             } catch (Exception e) {
-                System.err.println("Failed to send welcome email to: " + user.getEmail());
+
             }
         } catch (Exception e) {
-            throw new RuntimeException("Email verification failed: " + e.getMessage());
+            throw new RuntimeException("Email verification failed: ");
         }
     }
 
@@ -312,20 +317,20 @@ public class UserService {
         try {
             emailSenderService.sendPasswordResetEmail(email, resetToken);
         } catch (Exception e) {
-            System.err.println("Failed to send password reset email to: " + email);
+
         }
     }
 
     public void performPasswordReset(String newPassword, String token) {
         try {
-            if (!jwtTokenService.validateToken(token)) throw new RuntimeException("Invalid or expired reset token");
+            
             String email = jwtTokenService.getEmailFromPasswordResetToken(token);
             User user = userRepository.findByEmail(email);
             if (user == null) throw new RuntimeException("User not found");
             user.setPassword(passwordEncoder.encode(newPassword));
             userRepository.save(user);
         } catch (Exception e) {
-            throw new RuntimeException("Password reset failed: " + e.getMessage());
+            throw new RuntimeException("Password reset failed: ");
         }
     }
 
@@ -336,7 +341,7 @@ public class UserService {
     public Optional<User> findByUsername(String username) {
         try {
             User user = userRepository.findByUsername(username);
-            return Optional.of(user);
+            return Optional.ofNullable(user != null ? user : userRepository.findByEmail(username));
         } catch (Exception e) {
             e.printStackTrace();
         }

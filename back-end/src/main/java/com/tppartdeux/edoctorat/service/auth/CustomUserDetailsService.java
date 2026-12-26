@@ -32,7 +32,8 @@ public class CustomUserDetailsService implements UserDetailsService {
 
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getUsername())
-                .password(user.getPassword())
+                .disabled(!Boolean.TRUE.equals(user.getIsActive()))
+                .password(user.getPassword() == null ? "" : user.getPassword())
                 .authorities(user.getUserGroups().stream()
                         .map(userGroup -> "ROLE_" + userGroup.getGroup().getName().toUpperCase())
                         .toArray(String[]::new))

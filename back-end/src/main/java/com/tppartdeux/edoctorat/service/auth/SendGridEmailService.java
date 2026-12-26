@@ -60,8 +60,7 @@ public class SendGridEmailService {
      */
     private void sendEmail(String toEmail, String subject, String htmlBody) {
         try {
-            System.out.println("📧 Sending email via SendGrid to: " + toEmail);
-            
+
             Email from = new Email(senderEmail, senderName);
             Email to = new Email(toEmail);
             Content content = new Content("text/html", htmlBody);
@@ -76,8 +75,7 @@ public class SendGridEmailService {
             
             Response response = sg.api(request);
 
-            System.out.println("SendGrid Status: " + response.getStatusCode());
-            System.out.println("SendGrid Response: " + response.getBody());
+
 
             if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
                 throw new RuntimeException(
@@ -85,9 +83,9 @@ public class SendGridEmailService {
                 );
             }
         } catch (IOException e) {
-            System.err.println("❌ Failed to send email to: " + toEmail);
+
             e.printStackTrace();
-            throw new RuntimeException("Failed to send email: " + e.getMessage(), e);
+            throw new RuntimeException("Failed to send email: ", e);
         }
     }
 
