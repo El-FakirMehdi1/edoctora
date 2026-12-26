@@ -101,6 +101,10 @@ public class CommissionService {
                 .toList();
     }
 
+    public Optional<Commission> verrouiller(Long id) {
+        return commissionRepository.verrouiller(id);
+    }
+
     public Commission valider(Long id, Long directeurId) {
 
         Commission commission = commissionRepository.findById(id)

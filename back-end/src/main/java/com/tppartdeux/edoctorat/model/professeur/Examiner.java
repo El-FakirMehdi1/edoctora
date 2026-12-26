@@ -19,6 +19,18 @@ public class Examiner {
 
     private String decision;
 
+    // Null conserve les anciennes notes, y compris les zeros effectivement attribues.
+    @Column(name = "notes_en_attente")
+    private Boolean notesEnAttente;
+
+    public Float getNoteDossier() {
+        return Boolean.TRUE.equals(notesEnAttente) ? null : noteDossier;
+    }
+
+    public Integer getNoteEntretien() {
+        return Boolean.TRUE.equals(notesEnAttente) ? null : noteEntretien;
+    }
+
     @Column(nullable = false)
     private Float noteDossier;
 

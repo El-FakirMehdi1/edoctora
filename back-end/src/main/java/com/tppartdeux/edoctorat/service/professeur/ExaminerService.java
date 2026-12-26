@@ -84,8 +84,10 @@ public class ExaminerService {
                 .orElseThrow(() -> new RuntimeException("Examiner not found with id: " + id));
         
         examiner.setDecision(examinerDetails.getDecision());
-        examiner.setNoteDossier(examinerDetails.getNoteDossier());
-        examiner.setNoteEntretien(examinerDetails.getNoteEntretien());
+        if (!Boolean.TRUE.equals(examinerDetails.getNotesEnAttente())) {
+            examiner.setNoteDossier(examinerDetails.getNoteDossier());
+            examiner.setNoteEntretien(examinerDetails.getNoteEntretien());
+        }
         examiner.setPublier(examinerDetails.getPublier());
         examiner.setCommission(examinerDetails.getCommission());
         examiner.setSujet(examinerDetails.getSujet());
@@ -106,6 +108,7 @@ public class ExaminerService {
                 .orElseThrow(() ->
                         new RuntimeException("Examiner not found with id: " + id));
 
+        examiner.setNotesEnAttente(false);
         examiner.setNoteDossier(noteDossier);
         examiner.setNoteEntretien(noteEntretien);
         examiner.setDecision(decision);

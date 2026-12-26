@@ -68,6 +68,7 @@ public class ProfesseurController {
         return ResponseEntity.ok(ResultDTO.of(responses));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/commissions/{commissionId}/sujets/{sujetId}/convocations/")
     public ResponseEntity<ResultDTO<NotificationResponse>> sendConvocations(
             @PathVariable Long commissionId,
@@ -101,7 +102,7 @@ public class ProfesseurController {
             }
 
             // 4. Récupérer la commission
-            Commission commission = commissionService.findById(commissionId).orElse(null);
+            Commission commission = commissionService.verrouiller(commissionId).orElse(null);
 
             if (commission == null) {
                 return ResponseEntity.notFound().build();
@@ -128,13 +129,8 @@ public class ProfesseurController {
             }
 
             // 7. Vérifier que le sujet appartient à la commission
-            boolean sujetDansCommission = examinerService
-                    .findByCommission(commission)
-                    .stream()
-                    .anyMatch(examiner ->
-                            examiner.getSujet() != null
-                                    && examiner.getSujet().getId().equals(sujetId)
-                    );
+            boolean sujetDansCommission = commissionService.sujets(commission, examinerService.findByCommission(commission))
+                    .stream().anyMatch(s -> sujetId.equals(s.getId()));
 
             if (!sujetDansCommission) {
                 return ResponseEntity.status(403).build();
@@ -147,33 +143,36 @@ public class ProfesseurController {
             }
 
             // 9. Créer une notification pour chaque candidat sélectionné
+            if (commission.getStatut() != StatutCommission.VALIDEE
+                    || commission.getDateCommission().isBefore(java.time.LocalDate.now())) {
+                return ResponseEntity.status(409).build();
+            }
             List<Notification> notifications = new ArrayList<>();
-
-            for (Long postulerId : request.getPostulerIds()) {
-
-                Postuler postuler = postulerService.findById(postulerId).orElse(null);
-
-                if (postuler == null) {
-                    return ResponseEntity.badRequest().build();
+            java.util.Set<Long> candidats = new java.util.HashSet<>();
+            List<Examiner> examens = examinerService.findByCommissionAndSujet(commission, sujet);
+            for (Long id : request.getPostulerIds()) {
+                if (id == null) return ResponseEntity.badRequest().build();
+                Postuler postuler = postulerService.findById(id).orElse(null);
+                if (postuler == null || postuler.getSujet() == null || !sujetId.equals(postuler.getSujet().getId())
+                        || postuler.getCandidat() == null) return ResponseEntity.status(403).build();
+                var candidat = postuler.getCandidat();
+                if (!candidats.add(candidat.getId())) continue;
+                boolean dejaConvoque = notificationService.findByCandidat(candidat).stream()
+                        .anyMatch(n -> "CONVOCATION".equals(n.getType()) && n.getCommission() != null
+                                && commissionId.equals(n.getCommission().getId()) && n.getSujet() != null
+                                && sujetId.equals(n.getSujet().getId()));
+                if (!dejaConvoque) notifications.add(Notification.builder().type("CONVOCATION")
+                        .candidat(candidat).commission(commission).sujet(sujet).build());
+            }
+            for (Notification notification : notifications) {
+                if (examens.stream().noneMatch(e -> e.getCandidat().getId().equals(notification.getCandidat().getId()))) {
+                    examinerService.create(Examiner.builder().commission(commission).sujet(sujet)
+                            .candidat(notification.getCandidat()).noteDossier(0f).noteEntretien(0)
+                            .notesEnAttente(true).valider(false).publier(false).build());
                 }
-
-                // Vérifier que le candidat a postulé à ce sujet
-                if (postuler.getSujet() == null
-                        || !postuler.getSujet().getId().equals(sujetId)) {
-                    return ResponseEntity.status(403).build();
-                }
-
-                Notification notification = Notification.builder()
-                        .type("CONVOCATION")
-                        .candidat(postuler.getCandidat())
-                        .commission(commission)
-                        .sujet(sujet)
-                        .build();
-
-                notifications.add(notificationService.create(notification));
+                notificationService.create(notification);
             }
 
-            // 10. Transformer les notifications en réponses DTO
             List<NotificationResponse> responses = notifications.stream()
                     .map(dtoMapper::toNotificationResponse)
                     .collect(Collectors.toList());
@@ -181,7 +180,7 @@ public class ProfesseurController {
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return ResponseEntity.status(500).build();
         }
     }
@@ -369,13 +368,8 @@ public class ProfesseurController {
             }
 
             // 6. Vérifier que le sujet appartient à cette commission
-            boolean sujetDansCommission = examinerService
-                    .findByCommission(commission)
-                    .stream()
-                    .anyMatch(examiner ->
-                            examiner.getSujet() != null
-                                    && examiner.getSujet().getId().equals(sujetId)
-                    );
+            boolean sujetDansCommission = commissionService.sujets(commission, examinerService.findByCommission(commission))
+                    .stream().anyMatch(s -> sujetId.equals(s.getId()));
 
             if (!sujetDansCommission) {
                 return ResponseEntity.status(403).build();
@@ -456,6 +450,9 @@ public class ProfesseurController {
             }
 
             // 6. Récupérer les évaluations de ce sujet dans cette commission
+            if (sujet.getProfesseur() == null || !professeur.getId().equals(sujet.getProfesseur().getId())
+                    || commissionService.sujets(commission, examinerService.findByCommission(commission)).stream()
+                        .noneMatch(s -> sujetId.equals(s.getId()))) return ResponseEntity.status(403).build();
             List<Examiner> examiners =
                     examinerService.findByCommissionAndSujet(commission, sujet);
 
@@ -537,7 +534,7 @@ public class ProfesseurController {
             }
 
             List<String> decisions = List.of(
-                    "REJECT", "NOT_ADMIS", "LP", "LA", "ABSENT"
+                    "REJECT", "NOT_ADMIS", "LP", "LA", "ABSENT", "REJECT", "NOT_ADMIS"
             );
 
             if (!decisions.contains(request.getDecision())) {
@@ -559,6 +556,14 @@ public class ProfesseurController {
             }
 
             // 7. Enregistrer les notes et la décision
+            if (examiner.getSujet().getProfesseur() == null
+                    || !professeur.getId().equals(examiner.getSujet().getProfesseur().getId())) {
+                return ResponseEntity.status(403).build();
+            }
+            if (examiner.getCommission().getStatut() != StatutCommission.VALIDEE
+                    || Boolean.TRUE.equals(examiner.getPublier()) || Boolean.TRUE.equals(examiner.getValider())) {
+                return ResponseEntity.status(409).build();
+            }
             Examiner updated = examinerService.updateEvaluation(
                     examinerId,
                     request.getNoteDossier(),
@@ -780,9 +785,14 @@ public class ProfesseurController {
             }
 
             List<Sujet> sujets = sujetService.findByProfesseur(professeur);
-            List<Postuler> allPostulers = sujets.stream()
+            List<Sujet> consultables = new ArrayList<>(sujets);
+            for (Commission commission : commissionService.findByProfesseur(professeur)) {
+                consultables.addAll(commissionService.sujets(commission, examinerService.findByCommission(commission)));
+            }
+            List<Postuler> allPostulers = consultables.stream()
                     .flatMap(s -> postulerService.findBySujet(s).stream())
-                    .collect(Collectors.toList());
+                    .collect(Collectors.toMap(Postuler::getId, p -> p, (a, autre) -> a, java.util.LinkedHashMap::new))
+                    .values().stream().toList();
 
             List<PostulerResponse> responses = allPostulers.stream()
                     .map(dtoMapper::toPostulerResponse)

@@ -275,8 +275,8 @@ const CommissionsPage: React.FC = () => {
         ];
 
         drafts[examiner.id] = {
-          noteDossier: examiner.noteDossier ?? 0,
-          noteEntretien: examiner.noteEntretien ?? 0,
+          noteDossier: examiner.noteDossier ?? Number.NaN,
+          noteEntretien: examiner.noteEntretien ?? Number.NaN,
           decision: allowedDecisions.includes(examiner.decision)
             ? examiner.decision as EvaluationRequest['decision']
             : '',
@@ -485,7 +485,7 @@ const CommissionsPage: React.FC = () => {
                           <Button
                             size="sm"
                             onClick={() => openConvocation(commission)}
-                            disabled={!commission.sujets?.length}
+                            disabled={!commission.valider || !commission.sujetsResponsable?.length}
                           >
                             <Send className="w-4 h-4 mr-2" />
                             Convoquer
@@ -495,7 +495,7 @@ const CommissionsPage: React.FC = () => {
                             size="sm"
                             variant="outline"
                             onClick={() => openEvaluation(commission)}
-                            disabled={!commission.sujets?.length}
+                            disabled={!commission.valider || !commission.sujetsResponsable?.length}
                           >
                             <ClipboardCheck className="w-4 h-4 mr-2" />
                             Examiner
@@ -551,7 +551,7 @@ const CommissionsPage: React.FC = () => {
                     <Button
                       className="w-full mt-3"
                       onClick={() => openConvocation(commission)}
-                      disabled={!commission.sujets?.length}
+                      disabled={!commission.valider || !commission.sujetsResponsable?.length}
                     >
                       <Send className="w-4 h-4 mr-2" />
                       Convoquer
@@ -561,7 +561,7 @@ const CommissionsPage: React.FC = () => {
                       variant="outline"
                       className="w-full"
                       onClick={() => openEvaluation(commission)}
-                      disabled={!commission.sujets?.length}
+                      disabled={!commission.valider || !commission.sujetsResponsable?.length}
                     >
                       <ClipboardCheck className="w-4 h-4 mr-2" />
                       Examiner
@@ -618,7 +618,7 @@ const CommissionsPage: React.FC = () => {
             >
               <option value="">-- Choisir un sujet --</option>
 
-              {activeCommission?.sujets?.map(sujet => (
+              {activeCommission?.sujets?.filter(s => activeCommission.sujetsResponsable?.includes(s.id)).map(sujet => (
                 <option key={sujet.id} value={sujet.id}>
                   {sujet.titre}
                 </option>
@@ -747,7 +747,7 @@ const CommissionsPage: React.FC = () => {
             >
               <option value="">-- Choisir un sujet --</option>
 
-              {evaluationCommission?.sujets?.map(sujet => (
+              {evaluationCommission?.sujets?.filter(s => evaluationCommission.sujetsResponsable?.includes(s.id)).map(sujet => (
                 <option key={sujet.id} value={sujet.id}>
                   {sujet.titre}
                 </option>
@@ -807,13 +807,13 @@ const CommissionsPage: React.FC = () => {
                             min="0"
                             max="20"
                             step="0.5"
-                            value={draft.noteDossier}
+                            value={Number.isFinite(draft.noteDossier) ? draft.noteDossier : ''}
                             onChange={e =>
                               updateDraft(
                                 examiner.id,
                                 'noteDossier',
                                 e.target.value === ''
-                                  ? 0
+                                  ? Number.NaN
                                   : Number(e.target.value)
                               )
                             }
@@ -831,13 +831,13 @@ const CommissionsPage: React.FC = () => {
                             min="0"
                             max="20"
                             step="0.5"
-                            value={draft.noteEntretien}
+                            value={Number.isFinite(draft.noteEntretien) ? draft.noteEntretien : ''}
                             onChange={e =>
                               updateDraft(
                                 examiner.id,
                                 'noteEntretien',
                                 e.target.value === ''
-                                  ? 0
+                                  ? Number.NaN
                                   : Number(e.target.value)
                               )
                             }

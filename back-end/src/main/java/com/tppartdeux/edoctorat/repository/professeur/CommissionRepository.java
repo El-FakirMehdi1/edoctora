@@ -10,6 +10,10 @@ import java.util.List;
 
 @Repository
 public interface CommissionRepository extends JpaRepository<Commission, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select c from Commission c where c.id = :id")
+    java.util.Optional<Commission> verrouiller(@org.springframework.data.repository.query.Param("id") Long id);
+
     List<Commission> findByLabo(Laboratoire labo);
     List<Commission> findByDateCommission(LocalDate dateCommission);
     List<Commission> findByDateCommissionBetween(LocalDate startDate, LocalDate endDate);
