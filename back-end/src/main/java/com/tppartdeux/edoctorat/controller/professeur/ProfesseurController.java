@@ -612,13 +612,7 @@ public class ProfesseurController {
                                         .map(CommissionProfesseurs::getProfesseur)
                                         .collect(Collectors.toList());
 
-                        List<Sujet> sujets = examinerService
-                                .findByCommission(commission)
-                                .stream()
-                                .map(Examiner::getSujet)
-                                .filter(sujet -> sujet != null)
-                                .distinct()
-                                .collect(Collectors.toList());
+                        List<Sujet> sujets = commissionService.sujets(commission, examinerService.findByCommission(commission));
 
                         return dtoMapper.toCommissionResponse(
                                 commission, participants, sujets

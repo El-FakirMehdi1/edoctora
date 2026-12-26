@@ -1,6 +1,6 @@
 # Finalisation eDoctorat
 
-Branche feature/edoctorat-finalisation issue de main d151c07, identique au HEAD distant lors du contrôle. Trois modifications locales préexistantes dans application.properties, package.json et directeurLaboService.tsx. Le service local cible déjà PUT /api/commission/{id}/valider/. Conserver cette correction locale pour les essais.
+Branche feature/edoctorat-finalisation issue de main d151c07, identique au HEAD distant lors du contrôle. Trois modifications locales préexistantes dans application.properties, package.json et directeurLaboService.tsx. Le service local cible déjà PUT /api/commission/{id}/valider/. Correction enregistr?e s?par?ment dans ea00986.
 
 Spring Boot et JPA utilisent PostgreSQL. Le filtre JWT fournit le principal Spring. React appelle les contrôleurs via les services TypeScript. Sous Windows, exécuter mvn spring-boot:run dans back-end avec une base de développement configurée et npm.cmd run dev dans front-end.
 
@@ -20,3 +20,9 @@ Le build Vite initial et après correction réussit avec un avertissement de tai
 | Coordonnateur | Inscrits par formation | À auditer | Aucune | Aucun | À traiter |
 
 Poursuivre par la sécurisation des écritures et la relation commission-sujet, puis les parcours par rôle et les essais intégrés sur base isolée. Les deux fichiers .env et des documents uploads sont suivis. Retirer ces fichiers de l’index et renouveler les secrets exposés.
+
+## Commissions
+
+Le pilote MySQL d?clar? par Maven et charg? par Hikari refuse l?URL PostgreSQL forc?e en test avant connexion r?seau. Reproduction avec URL en boucle locale sur port 1 et ddl-auto=validate. Configuration locale intacte.
+
+La table additive professeur_commission_sujet (commission_id, sujet_id) est requise avant d?ploiement. Le mapping JPA la cr?e en mode update. En mode validate, cr?er cette table avec deux cl?s ?trang?res vers professeur_commission et professeur_sujet et une cl? primaire composite. Les anciennes associations restent lisibles via Examiner. Les sujets historiques sans trace sont impossibles ? d?duire. Le responsable de chaque sujet est ajout? aux participants dans son laboratoire. La cr?ation est transactionnelle et la s?lection des candidats revient au professeur. Trois tests CommissionServiceTest r?ussis, build Vite r?ussi apr?s correction de la fermeture JSX. V?rifier la suppression des liens participants en base et la modification des associations.

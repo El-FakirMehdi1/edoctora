@@ -36,4 +36,17 @@ class CommissionServiceTest {
         assertThrows(SecurityException.class, () -> service.valider(1L, 8L));
         verify(repository, never()).save(any());
     }
+
+    @Test
+    void inclutSujetsSansEvaluationEtAnciennesAssociations() {
+        Sujet sujet = new Sujet();
+        sujet.setId(2L);
+        commission.getSujets().add(sujet);
+        Sujet ancien = new Sujet();
+        ancien.setId(3L);
+        Examiner examen = new Examiner();
+        examen.setSujet(ancien);
+        assertEquals(java.util.List.of(sujet, ancien),
+                service.sujets(commission, java.util.List.of(examen, examen)));
+    }
 }

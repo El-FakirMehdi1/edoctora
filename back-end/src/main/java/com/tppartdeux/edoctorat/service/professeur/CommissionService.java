@@ -5,6 +5,8 @@ import com.tppartdeux.edoctorat.model.professeur.Laboratoire;
 import com.tppartdeux.edoctorat.model.professeur.StatutCommission;
 import com.tppartdeux.edoctorat.repository.professeur.CommissionRepository;
 import lombok.RequiredArgsConstructor;
+import com.tppartdeux.edoctorat.model.professeur.Sujet;
+import com.tppartdeux.edoctorat.model.professeur.Examiner;
 import com.tppartdeux.edoctorat.repository.professeur.CommissionProfesseurRepository;
 import com.tppartdeux.edoctorat.model.professeur.CommissionProfesseurs;
 import com.tppartdeux.edoctorat.model.professeur.Professeur;
@@ -25,6 +27,14 @@ public class CommissionService {
     @Autowired
     private final CommissionRepository commissionRepository;
     private final CommissionProfesseurRepository commissionProfesseurRepository;
+
+    public List<Sujet> sujets(Commission commission, List<Examiner> examens) {
+        var sujets = new java.util.LinkedHashMap<Long, Sujet>();
+        commission.getSujets().forEach(s -> sujets.put(s.getId(), s));
+        examens.stream().map(Examiner::getSujet).filter(java.util.Objects::nonNull)
+                .forEach(s -> sujets.putIfAbsent(s.getId(), s));
+        return List.copyOf(sujets.values());
+    }
 
     //CRUD Functions
     // Create

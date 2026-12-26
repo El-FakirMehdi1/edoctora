@@ -34,4 +34,12 @@ public class Commission {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "professeur_laboratoire_fk", nullable = false)
     private Laboratoire labo;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @ManyToMany
+    @JoinTable(name = "professeur_commission_sujet",
+            joinColumns = @JoinColumn(name = "commission_id"),
+            inverseJoinColumns = @JoinColumn(name = "sujet_id"))
+    @Builder.Default
+    private java.util.List<Sujet> sujets = new java.util.ArrayList<>();
 }
