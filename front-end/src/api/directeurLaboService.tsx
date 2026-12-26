@@ -176,15 +176,21 @@ export const DirecteurLaboService = {
   },
 
   // Validate commission
-  validateCommission: async (id: number, validationData: { valider: boolean }): Promise<CommissionResponse> => {
-    try {
-      const response = await apiClient.put<CommissionResponse>(`/api/commission/${id}/`, validationData);
-      return response.data;
-    } catch (error) {
-      console.error('Error validating commission:', error);
-      throw error;
-    }
-  },
+ validateCommission: async (
+  id: number,
+  _validationData: { valider: boolean }
+): Promise<CommissionResponse> => {
+  try {
+    const response = await apiClient.put<CommissionResponse>(
+      `/api/commission/${id}/valider/`
+    );
+
+    return response.data;
+  } catch (error) {
+    console.error('Error validating commission:', error);
+    throw error;
+  }
+},
 
   // Get professeurs in labo
   getLaboProfesseurs: async (): Promise<ResultResponse<Professeur>> => {
