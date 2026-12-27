@@ -15,6 +15,26 @@ public class DirecteurPoleCalendrier {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    private java.time.LocalTime heureDebut;
+    private java.time.LocalTime heureFin;
+    private Boolean diffuse;
+
+    public java.time.ZonedDateTime debut() {
+        return dateDebut.atTime(heureDebut == null ? java.time.LocalTime.MIN : heureDebut).atZone(ZONE);
+    }
+
+    public java.time.ZonedDateTime fin() {
+        return heureFin == null ? dateFin.plusDays(1).atStartOfDay(ZONE) : dateFin.atTime(heureFin).atZone(ZONE);
+    }
+
+    public static final java.time.ZoneId ZONE = java.time.ZoneId.of("Africa/Casablanca");
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public String getEtat() {
+        var maintenant = java.time.ZonedDateTime.now(ZONE);
+        return maintenant.isBefore(debut()) ? "À venir" : maintenant.isBefore(fin()) ? "Ouverte" : "Terminée";
+    }
+
     @Column(length = 500, nullable = false)
     private String action;
 

@@ -12,36 +12,36 @@ import java.util.*;
 public class PeriodesAdmission {
     private final DirecteurPoleCalendrierService calendrier;
 
-    private static String normaliser(String valeur) {
-        return Normalizer.normalize(Objects.toString(valeur, ""), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).strip();
-    }
-
     public static boolean ouverte(DirecteurPoleCalendrier periode, LocalDate date) {
         return periode.getDateDebut() != null && periode.getDateFin() != null
                 && !date.isBefore(periode.getDateDebut()) && !date.isAfter(periode.getDateFin());
     }
 
-    private Optional<DirecteurPoleCalendrier> periode(String motif, boolean candidat) {
-        LocalDate date = LocalDate.now();
-        return calendrier.findAll().stream()
-                .filter(p -> !candidat || normaliser(p.getPour()).contains("candidat") || normaliser(p.getPour()).equals("tous"))
-                .filter(p -> normaliser(p.getAction()).matches(motif))
-                .filter(p -> p.getDateDebut() != null && p.getDateFin() != null)
-                .sorted(Comparator.comparingInt(p -> ouverte(p, date) ? 0 : p.getDateDebut().isAfter(date) ? 1 : 2))
-                .findFirst();
+    public enum Etape {
+        PROPOSITION, SUJETS, CANDIDATURES, MODIFICATION, CONVOCATIONS, ENTRETIENS, NOTES, LP, LA, CHOIX, DEPOT, INSCRIPTION
     }
 
-    public Optional<DirecteurPoleCalendrier> candidatures() {
-        return periode(".*(postuler|postulation|candidature|depot des dossiers).*", true);
+    public Optional<DirecteurPoleCalendrier> periode(String code) {
+        return calendrier.findAll().stream().filter(p -> Boolean.TRUE.equals(p.getDiffuse())
+                && code.equals(p.getAction())).findFirst();
     }
 
-    public boolean peutPostuler() {
-        return candidatures().filter(p -> ouverte(p, LocalDate.now())).isPresent();
+    public boolean contient(String code, java.time.LocalDate jour, java.time.LocalTime heure) {
+        if (jour == null || heure == null) return false;
+        var instant = jour.atTime(heure).atZone(DirecteurPoleCalendrier.ZONE);
+        return periode(code).filter(p -> !instant.isBefore(p.debut()) && instant.isBefore(p.fin())).isPresent();
     }
 
-    public boolean publication(String liste) {
-        return periode(".*publi.*(liste " + ("LP".equals(liste) ? "principale|lp" : "d.attente|la") + ")\\b.*", false)
-                .filter(p -> ouverte(p, LocalDate.now())).isPresent();
+    public boolean active(String code) {
+        return periode(code).filter(p -> "Ouverte".equals(p.getEtat())).isPresent();
     }
+
+    public void exiger(String code) {
+        if (!active(code)) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT, "Période fermée : " + code);
+    }
+
+    public Optional<DirecteurPoleCalendrier> candidatures() { return periode("CANDIDATURES"); }
+    public boolean peutPostuler() { return active("CANDIDATURES"); }
+    public boolean publication(String liste) { return active(liste); }
 }

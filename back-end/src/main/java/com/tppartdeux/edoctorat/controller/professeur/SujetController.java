@@ -20,6 +20,8 @@ import java.util.Optional;
 @CrossOrigin(origins = "*")
 @org.springframework.security.access.prepost.PreAuthorize("hasRole('PROFESSEUR')")
 public class SujetController {
+    private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission fenetres;
+
 
     private final SujetService sujetService;
     private final com.tppartdeux.edoctorat.service.candidat.PostulerService postulerService;
@@ -39,6 +41,7 @@ public class SujetController {
     @PostMapping("/professeur/sujets")
     public ResponseEntity<SujetResponse> create(
             @RequestBody CreateSujetRequest request) {
+        fenetres.exiger("PROPOSITION");
 
         Sujet created = sujetService.createSujetForProfesseur(request);
 
@@ -104,6 +107,7 @@ public class SujetController {
     // Update
     @PutMapping({"/professeur/sujets/{id}", "/professeur/sujets/{id}/"})
     public ResponseEntity<SujetResponse> update(@PathVariable Long id, @RequestBody CreateSujetRequest sujet) {
+        fenetres.exiger("PROPOSITION");
         if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         return sujetService.findById(id)
                 .map(existing -> {

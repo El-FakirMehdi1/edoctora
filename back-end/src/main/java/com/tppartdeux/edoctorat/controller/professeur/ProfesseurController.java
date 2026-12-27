@@ -45,6 +45,8 @@ import java.util.stream.Collectors;
 @CrossOrigin(origins = {"http://localhost:4200", "http://localhost:3000", "http://127.0.0.1:4200"})
 @org.springframework.security.access.prepost.PreAuthorize("hasRole('PROFESSEUR')")
 public class ProfesseurController {
+    private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission fenetres;
+
 
     private final ProfesseurService professeurService;
     private final SujetService sujetService;
@@ -77,6 +79,7 @@ public class ProfesseurController {
             @PathVariable Long sujetId,
             @RequestBody SendConvocationRequest request,
             @RequestHeader("Authorization") String authHeader) {
+        fenetres.exiger("CONVOCATIONS");
 
         try {
             // 1. Vérifier le token
@@ -146,7 +149,8 @@ public class ProfesseurController {
 
             // 9. Créer une notification pour chaque candidat sélectionné
             if (commission.getStatut() != StatutCommission.VALIDEE
-                    || java.time.LocalDateTime.of(commission.getDateCommission(), commission.getHeure()).isBefore(java.time.LocalDateTime.now())) {
+                    || !fenetres.contient("ENTRETIENS", commission.getDateCommission(), commission.getHeure())
+                    || java.time.LocalDateTime.of(commission.getDateCommission(), commission.getHeure()).isBefore(java.time.LocalDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE))) {
                 return ResponseEntity.status(409).build();
             }
             List<Notification> notifications = new ArrayList<>();
@@ -229,6 +233,7 @@ public class ProfesseurController {
     public ResponseEntity<SujetResponse> createSujet(
             @RequestHeader("Authorization") String authHeader,
             @RequestBody Map<String, Object> body) {
+        fenetres.exiger("PROPOSITION");
         try {
             String token = authHeader.replace("Bearer ", "");
             String username = jwtTokenService.getUsernameFromToken(token);
@@ -255,6 +260,7 @@ public class ProfesseurController {
     public ResponseEntity<SujetResponse> updateSujet(
             @PathVariable Long id,
             @RequestBody Map<String, Object> body) {
+        fenetres.exiger("PROPOSITION");
         try {
             Sujet existing = sujetService.findById(id).orElse(null);
             if (existing == null) {
@@ -276,6 +282,7 @@ public class ProfesseurController {
     // DELETE /api/sujets/{id}/ - Delete sujet
     @DeleteMapping("/sujets/{id}/")
     public ResponseEntity<Void> deleteSujet(@PathVariable Long id) {
+        fenetres.exiger("PROPOSITION");
         try {
             if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
             Sujet sujet = sujetService.findById(id).orElseThrow();
@@ -489,6 +496,7 @@ public class ProfesseurController {
             @PathVariable Long examinerId,
             @RequestBody EvaluationRequest request,
             @RequestHeader("Authorization") String authHeader) {
+        fenetres.exiger("NOTES");
 
         try {
             // 1. Vérifier l'utilisateur connecté

@@ -289,12 +289,18 @@ public class DirecteurPoleController {
     public ResponseEntity<List<DirecteurPoleCalendrier>> getCalendrier() {
 
         return ResponseEntity.ok(
-                directeurPoleCalendrierService.findAll()
+                directeurPoleCalendrierService.findAll().stream().filter(p -> Boolean.TRUE.equals(p.getDiffuse())).toList()
         );
     }
 
 
     // Ajouter une période
+
+    @GetMapping("/pole/periodes")
+    public List<DirecteurPoleCalendrier> brouillons() { return directeurPoleCalendrierService.findAll(); }
+
+    @PostMapping("/pole/periodes/diffuser")
+    public void diffuser() { directeurPoleCalendrierService.diffuser(); }
 
     @PostMapping("/professeur/calendrier")
     public ResponseEntity<DirecteurPoleCalendrier> ajouterCalendrier(
@@ -492,6 +498,7 @@ public class DirecteurPoleController {
     @PatchMapping("/publier-sujets/")
     @Transactional
     public Map<String, Object> publierSujets(@RequestBody java.util.Set<Long> ids) {
+        periodes.exiger("SUJETS");
         if (ids.isEmpty() || ids.contains(null)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sélection vide ou invalide");
         var sujets = catalogue.pourPublication(ids);
         if (sujets.size() != ids.size()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sujet introuvable");

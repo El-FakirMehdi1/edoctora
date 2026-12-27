@@ -1,3 +1,4 @@
+import Campagne from '@/components/Campagne';
 import Publication from '@/components/Publication';
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
@@ -20,7 +21,6 @@ import {
   CandidatsTab,
   CandidatureDetailsDialog,
   CommissionsTab,
-  CalendrierTab,
   CommuniquerTab,
   InscriptionTab,
   ActiveTab
@@ -28,7 +28,7 @@ import {
 import { Postuler } from '@/models/Postuler';
 import { Commission } from '@/models/Commission';
 import { Sujet } from '@/models/Sujet';
-import directeurPoleService, { DirecteurPoleCalendrier } from '@/api/directeurPoleService';
+import directeurPoleService from '@/api/directeurPoleService';
 
 const DirecteurPole: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('sujets');
@@ -43,7 +43,6 @@ const DirecteurPole: React.FC = () => {
   const [sujets, setSujets] = useState<Sujet[]>([]);
   const [candidatures, setCandidatures] = useState<Postuler[]>([]);
   const [commissions, setCommissions] = useState<Commission[]>([]);
-  const [calendrier, setCalendrier] = useState<DirecteurPoleCalendrier[]>([]);
 
   // Dialog states
   const [isCandidateDetailDialogOpen, setIsCandidateDetailDialogOpen] = useState(false);
@@ -105,19 +104,7 @@ const DirecteurPole: React.FC = () => {
     }
   };
 
-  const fetchCalendrier = async () => {
-    try {
-      const data = await directeurPoleService.getCalendrier();
-      setCalendrier(data);
-    } catch (error) {
-      console.error('Error fetching calendrier:', error);
-      toast({
-        title: "Erreur",
-        description: "Erreur lors du chargement du calendrier",
-        variant: "destructive"
-      });
-    }
-  };
+
 
   useEffect(() => {
     const fetchAllData = async () => {
@@ -127,7 +114,6 @@ const DirecteurPole: React.FC = () => {
           fetchSujets(),
           fetchCandidatures(),
           fetchCommissions(),
-          fetchCalendrier()
         ]);
       } catch (error) {
         console.error('Error fetching data:', error);
@@ -178,31 +164,6 @@ const DirecteurPole: React.FC = () => {
       toast({
         title: "Erreur",
         description: "Erreur lors de la publication de la liste d'attente",
-        variant: "destructive"
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleConfirmerCalendrier = async (id: number, dateDebut: string, dateFin: string) => {
-    setLoading(true);
-    try {
-      // Note: The API doesn't seem to have an update endpoint for calendrier
-      // You may need to add this endpoint to your backend
-      // For now, we'll just update the local state
-      setCalendrier(prev => prev.map(item =>
-        item.id === id ? { ...item, dateDebut, dateFin } : item
-      ));
-      toast({
-        title: "Succès",
-        description: "Les dates ont été mises à jour avec succès",
-      });
-    } catch (error) {
-      console.error('Error updating calendrier:', error);
-      toast({
-        title: "Erreur",
-        description: "Erreur lors de la mise à jour des dates",
         variant: "destructive"
       });
     } finally {
@@ -371,11 +332,7 @@ const DirecteurPole: React.FC = () => {
                 )}
                 {activeTab === 'commissions' && <CommissionsTab commissions={filteredCommissions} />}
                 {activeTab === 'calendrier' && (
-                  <CalendrierTab
-                    calendrier={calendrier}
-                    onConfirm={handleConfirmerCalendrier}
-                    loading={loading}
-                  />
+                  <Campagne />
                 )}
                 {activeTab === 'communiquer' && (
                   <CommuniquerTab

@@ -14,14 +14,14 @@ class PeriodesAdmissionTest {
         var calendrier = mock(DirecteurPoleCalendrierService.class);
         var service = new PeriodesAdmission(calendrier);
         assertFalse(service.peutPostuler());
-        LocalDate date = LocalDate.now();
-        var fenetre = DirecteurPoleCalendrier.builder().action("D?p?t des candidatures")
+        LocalDate date = LocalDate.now(DirecteurPoleCalendrier.ZONE);
+        var fenetre = DirecteurPoleCalendrier.builder().action("CANDIDATURES").diffuse(true)
                 .pour("Candidats").dateDebut(date).dateFin(date).build();
         when(calendrier.findAll()).thenReturn(List.of(fenetre));
         assertTrue(service.peutPostuler());
         assertFalse(PeriodesAdmission.ouverte(fenetre, date.minusDays(1)));
         assertFalse(PeriodesAdmission.ouverte(fenetre, date.plusDays(1)));
-        fenetre.setPour("Professeur");
+        fenetre.setDiffuse(false);
         assertFalse(service.peutPostuler());
     }
 
@@ -29,9 +29,9 @@ class PeriodesAdmissionTest {
     void distingueLesListes() {
         var calendrier = mock(DirecteurPoleCalendrierService.class);
         var service = new PeriodesAdmission(calendrier);
-        var date = LocalDate.now();
+        var date = LocalDate.now(DirecteurPoleCalendrier.ZONE);
         when(calendrier.findAll()).thenReturn(List.of(DirecteurPoleCalendrier.builder()
-                .action("Publication liste principale").pour("Direction")
+                .action("LP").diffuse(true).pour("Direction")
                 .dateDebut(date).dateFin(date).build()));
         assertTrue(service.publication("LP"));
         assertFalse(service.publication("LA"));

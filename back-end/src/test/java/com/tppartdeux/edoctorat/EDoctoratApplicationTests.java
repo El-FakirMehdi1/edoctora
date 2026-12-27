@@ -250,6 +250,9 @@ class EDoctoratApplicationTests {
                     .sujet(em.getReference(Sujet.class, sujet.getId())).confirmed(true).selected(false).build();
             em.persist(candidature);
             em.flush();
+            for (String phase : java.util.List.of("CONVOCATIONS", "ENTRETIENS"))
+                em.persist(DirecteurPoleCalendrier.builder().action(phase).diffuse(true).pour("Professeur")
+                    .dateDebut(java.time.LocalDate.now().minusDays(1)).dateFin(java.time.LocalDate.now().plusDays(3)).build());
             var requete = new com.tppartdeux.edoctorat.dto.professeur.SendConvocationRequest();
             requete.setPostulerIds(java.util.List.of(candidature.getId(), -1L));
             String bearer = "Bearer " + jwt.generateAccessToken(user.getUsername(), java.util.List.of("professeur"));
@@ -385,7 +388,8 @@ class EDoctoratApplicationTests {
         try {
             assertEquals(403, espace.postuler(bearer, java.util.Map.of("sujet", sujet.getId())).getStatusCode().value());
             var date = java.time.LocalDate.now();
-            em.persist(DirecteurPoleCalendrier.builder().action("Postuler").pour("Candidat")
+            for (String code : java.util.List.of("CANDIDATURES", "MODIFICATION", "CHOIX", "INSCRIPTION", "CONVOCATIONS", "NOTES", "PROPOSITION"))
+                em.persist(DirecteurPoleCalendrier.builder().action(code).diffuse(true).pour("Candidat")
                     .dateDebut(date.minusDays(1)).dateFin(date.plusDays(1)).build());
             em.flush();
             assertEquals(403, espace.postuler(bearer, java.util.Map.of("sujet", sujet.getId())).getStatusCode().value());

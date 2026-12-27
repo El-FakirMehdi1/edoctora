@@ -36,6 +36,8 @@ import java.util.stream.Collectors;
 @CrossOrigin(origins = { "http://localhost:8081", "http://localhost:3000" })
 @org.springframework.security.access.prepost.PreAuthorize("hasRole('DIRECTEUR_LABO')")
 public class DirecteurLaboController {
+    private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission fenetres;
+
 
     private final SujetService sujetService;
     private final com.tppartdeux.edoctorat.service.professeur.ImportSujets importSujets;
@@ -45,6 +47,7 @@ public class DirecteurLaboController {
     public ResponseEntity<?> importerSujets(java.security.Principal principal,
             @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
             @RequestParam(defaultValue = "false") boolean confirmer) throws java.io.IOException {
+        fenetres.exiger("PROPOSITION");
         Professeur directeur = currentProfessor(principal);
         if (directeur == null || laboratoireService.findByDirecteur(directeur).isEmpty()) {
             return ResponseEntity.status(403).build();
@@ -159,6 +162,7 @@ public class DirecteurLaboController {
     @PostMapping("/sujetslabo/")
     public ResponseEntity<SujetResponse> createSujetLabo(java.security.Principal principal,
             @RequestBody Sujet sujet) {
+        fenetres.exiger("PROPOSITION");
         try {
             if (!autoriserSujet(currentProfessor(principal), sujet)) return ResponseEntity.status(403).build();
             sujet.setId(null);
@@ -206,6 +210,7 @@ public class DirecteurLaboController {
     public ResponseEntity<SujetResponse> updateSujetLabo(java.security.Principal principal,
             @PathVariable Long id,
             @RequestBody Sujet sujetData) {
+        fenetres.exiger("PROPOSITION");
         try {
             Professeur directeur = currentProfessor(principal);
             Sujet avant = sujetService.findById(id).orElseThrow();
@@ -226,6 +231,7 @@ public class DirecteurLaboController {
     // DELETE /api/sujetslabo/{id}/ - Delete sujet for labo
     @DeleteMapping("/sujetslabo/{id}/")
     public ResponseEntity<Void> deleteSujetLabo(@PathVariable Long id, java.security.Principal principal) {
+        fenetres.exiger("PROPOSITION");
         try {
             Sujet avant = sujetService.findById(id).orElseThrow();
             if (!dirige(currentProfessor(principal), avant.getProfesseur().getLabo())) return ResponseEntity.status(403).build();

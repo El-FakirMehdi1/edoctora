@@ -75,7 +75,7 @@ public class CandidatController {
 
     private boolean modifiable(Candidat candidat, Postuler postuler) {
         return postuler != null && candidat.getId().equals(postuler.getCandidat().getId())
-                && !Boolean.TRUE.equals(postuler.getConfirmed()) && periodes.peutPostuler();
+                && !Boolean.TRUE.equals(postuler.getSelected()) && periodes.peutPostuler() && periodes.active("MODIFICATION");
     }
 
     private final SujetService sujetService;
@@ -352,8 +352,9 @@ public class CandidatController {
             candidat = candidats.verrouiller(candidat.getId()).orElseThrow();
             if (!Boolean.TRUE.equals(sujet.getPublier()) || !periodes.peutPostuler()) return ResponseEntity.status(403).build();
             List<Postuler> existantes = postulerService.findByCandidat(candidat);
+            if (existantes.stream().anyMatch(p -> Boolean.TRUE.equals(p.getConfirmed())) && !periodes.active("MODIFICATION")) return ResponseEntity.status(403).build();
             if (existantes.size() >= 3 || existantes.stream().anyMatch(p -> sujetId.equals(p.getSujet().getId())
-                    || Boolean.TRUE.equals(p.getConfirmed()))) return ResponseEntity.status(409).build();
+                    || Boolean.TRUE.equals(p.getSelected()))) return ResponseEntity.status(409).build();
             Postuler postuler = Postuler.builder().candidat(candidat).sujet(sujet)
                     .selected(false).confirmed(false).build();
             Postuler created = postulerService.create(postuler);
@@ -519,6 +520,7 @@ public class CandidatController {
                     .anyMatch(e -> e.getSujet().getId().equals(chosen.getSujet().getId())
                             && Boolean.TRUE.equals(e.getPublier()) && Boolean.TRUE.equals(e.getValider())
                             && ("LP".equalsIgnoreCase(e.getDecision()) || "accepte".equalsIgnoreCase(e.getDecision())));
+            if (!periodes.active("CHOIX")) return ResponseEntity.status(403).build();
             if (!admis || !Boolean.TRUE.equals(chosen.getConfirmed())) return ResponseEntity.status(403).build();
             var inscriptions = inscriptionService.findByCandidat(candidat);
             if (inscriptions.stream().anyMatch(i -> !i.getSujet().getId().equals(chosen.getSujet().getId()))) {

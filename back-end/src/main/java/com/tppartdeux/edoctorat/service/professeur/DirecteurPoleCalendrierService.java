@@ -22,14 +22,58 @@ public class DirecteurPoleCalendrierService {
     private final DirecteurPoleCalendrierRepository
             directeurPoleCalendrierRepository;
 
+    private static final java.util.Map<String, List<String>> APRES = java.util.Map.ofEntries(
+            java.util.Map.entry("CANDIDATURES", List.of("SUJETS")),
+            java.util.Map.entry("CONVOCATIONS", List.of("CANDIDATURES")),
+            java.util.Map.entry("ENTRETIENS", List.of("CONVOCATIONS")),
+            java.util.Map.entry("NOTES", List.of("CANDIDATURES")),
+            java.util.Map.entry("LP", List.of("NOTES","ENTRETIENS")),
+            java.util.Map.entry("LA", List.of("NOTES","ENTRETIENS")),
+            java.util.Map.entry("CHOIX", List.of("LP")),
+            java.util.Map.entry("DEPOT", List.of("LP")),
+            java.util.Map.entry("INSCRIPTION", List.of("LP")));
+
+    public void diffuser() {
+        var lignes = findAll().stream().filter(p -> reconnue(p.getAction())).toList();
+        if (lignes.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Calendrier vide");
+        lignes.forEach(this::verifierCalendrier);
+        lignes.forEach(p -> p.setDiffuse(true));
+    }
+
+    private boolean reconnue(String code) {
+        return java.util.Arrays.stream(PeriodesAdmission.Etape.values()).anyMatch(e -> e.name().equals(code));
+    }
+
+    private void verifierOrdre(DirecteurPoleCalendrier p) {
+        if (!reconnue(p.getAction()) || p.getHeureDebut() == null || p.getHeureFin() == null
+                || !p.debut().isBefore(p.fin())
+                || DirecteurPoleCalendrier.ZONE.getRules().getValidOffsets(p.getDateDebut().atTime(p.getHeureDebut())).size()!=1
+                || DirecteurPoleCalendrier.ZONE.getRules().getValidOffsets(p.getDateFin().atTime(p.getHeureFin())).size()!=1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code ou horaires invalides, ambigus ou absents");
+        for (var autre : findAll()) {
+            if (autre.getId().equals(p.getId())) continue;
+            String a = autre.getAction(), b = p.getAction();
+            if (a.equals(b)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Période déjà renseignée : " + a);
+            if (APRES.getOrDefault(b,List.of()).contains(a) && p.debut().isBefore(autre.fin())
+                    || APRES.getOrDefault(a,List.of()).contains(b) && autre.debut().isBefore(p.fin()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Chevauchement interdit : " + a + " / " + b);
+            if (a.equals("MODIFICATION") && b.equals("CANDIDATURES") || b.equals("MODIFICATION") && a.equals("CANDIDATURES")) {
+                var modif = a.equals("MODIFICATION") ? autre : p;
+                var depot = a.equals("MODIFICATION") ? p : autre;
+                if (modif.debut().isBefore(depot.debut()) || modif.fin().isAfter(depot.fin()))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Modification hors candidatures");
+            }
+        }
+    }
+
     // Ajouter une période
 
     public DirecteurPoleCalendrier create(
             DirecteurPoleCalendrier calendrier) {
 
-        verifierCalendrier(calendrier);
-
         calendrier.setId(null);
+        verifierCalendrier(calendrier);
+        calendrier.setDiffuse(false);
 
         return directeurPoleCalendrierRepository.save(calendrier);
     }
@@ -94,8 +138,12 @@ public class DirecteurPoleCalendrierService {
                                         "Calendrier introuvable : " + id
                                 ));
 
+        calendrier.setId(id);
         verifierCalendrier(calendrier);
 
+        ancien.setHeureDebut(calendrier.getHeureDebut());
+        ancien.setHeureFin(calendrier.getHeureFin());
+        ancien.setDiffuse(false);
         ancien.setAction(calendrier.getAction());
         ancien.setDateDebut(calendrier.getDateDebut());
         ancien.setDateFin(calendrier.getDateFin());
@@ -196,5 +244,6 @@ public class DirecteurPoleCalendrierService {
                     "La date de début ne peut pas dépasser la date de fin"
             );
         }
+        verifierOrdre(calendrier);
     }
 }

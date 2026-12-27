@@ -17,6 +17,8 @@ import java.util.stream.Collectors;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class ScolariteController {
+    private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission fenetres;
+
 
     private final CandidatService candidatService;
     private final com.tppartdeux.edoctorat.service.candidat.PostulerService postulerService;
@@ -50,6 +52,7 @@ public class ScolariteController {
     public ResponseEntity<CandidatResponse> updateCandidatDossier(
             @PathVariable Long id,
             @RequestBody Map<String, Object> body) {
+        fenetres.exiger("INSCRIPTION");
         try {
             if (body.keySet().stream().anyMatch(k -> !java.util.Set.of("commentaireScolarite", "etatDossier").contains(k))) {
                 return ResponseEntity.badRequest().build();
