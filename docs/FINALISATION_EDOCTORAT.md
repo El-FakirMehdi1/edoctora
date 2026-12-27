@@ -1,5 +1,7 @@
 # Recette eDoctorat
 
+[Recette de campagne, calendrier et migrations](WORKFLOW.md)
+
 La dernière étape enregistrée avant reprise était le contrôle des groupes Google et du PV de deux laboratoires. Le lot interrompu concernait les badges de décision, le typage des rôles et le rapport. La reprise ajoute la vérification du choix en scolarité et remplace les liens vides du dossier. Les modèles institutionnels restent à fournir.
 
 ## Matrice de conformité
