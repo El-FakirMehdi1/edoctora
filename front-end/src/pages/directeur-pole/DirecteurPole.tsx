@@ -1,3 +1,4 @@
+import Publication from '@/components/Publication';
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -16,7 +17,6 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import Header from '../../components/layout/Header';
 import {
-  SujetsTab,
   CandidatsTab,
   CandidatureDetailsDialog,
   CommissionsTab,
@@ -144,28 +144,6 @@ const DirecteurPole: React.FC = () => {
     fetchAllData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const handlePublierSujets = async () => {
-    setLoading(true);
-    try {
-      const response = await directeurPoleService.publierSujets();
-      toast({
-        title: "Succès",
-        description: response.message || "Les sujets ont été publiés avec succès",
-      });
-      // Refresh sujets after publishing
-      await fetchSujets();
-    } catch (error) {
-      console.error('Error publishing sujets:', error);
-      toast({
-        title: "Erreur",
-        description: "Erreur lors de la publication des sujets",
-        variant: "destructive"
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handlePublierListePrincipale = async () => {
     setLoading(true);
@@ -384,7 +362,7 @@ const DirecteurPole: React.FC = () => {
 
             {!loading && (
               <div className="overflow-x-auto">
-                {activeTab === 'sujets' && <SujetsTab sujets={filteredSujets} />}
+                {activeTab === 'sujets' && <Publication />}
                 {activeTab === 'candidats' && (
                   <CandidatsTab
                     candidatures={filteredCandidatures}
@@ -401,7 +379,6 @@ const DirecteurPole: React.FC = () => {
                 )}
                 {activeTab === 'communiquer' && (
                   <CommuniquerTab
-                    onPublierSujets={handlePublierSujets}
                     onPublierListePrincipale={handlePublierListePrincipale}
                     onPublierListeAttente={handlePublierListeAttente}
                     loading={loading}

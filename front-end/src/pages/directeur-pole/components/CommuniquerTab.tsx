@@ -9,14 +9,12 @@ import {
 } from '@/components/ui/accordion';
 
 interface CommuniquerTabProps {
-  onPublierSujets: () => void;
   onPublierListePrincipale: () => void;
   onPublierListeAttente: () => void;
   loading: boolean;
 }
 
 export const CommuniquerTab: React.FC<CommuniquerTabProps> = ({
-  onPublierSujets,
   onPublierListePrincipale,
   onPublierListeAttente,
   loading,
@@ -24,23 +22,7 @@ export const CommuniquerTab: React.FC<CommuniquerTabProps> = ({
   return (
     <div className="space-y-4">
       <Accordion type="single" collapsible className="w-full" defaultValue="sujets">
-        <AccordionItem value="sujets">
-          <AccordionTrigger>Sujets</AccordionTrigger>
-          <AccordionContent>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-muted/50 rounded-lg">
-              <div>
-                <h5 className="font-semibold">Publier les sujets</h5>
-                <p className="text-sm text-muted-foreground">
-                  Rendre visibles les sujets de recherche aux candidats
-                </p>
-              </div>
-              <Button onClick={onPublierSujets} disabled={loading}>
-                <Send className="w-4 h-4 mr-2" />
-                Confirmer
-              </Button>
-            </div>
-          </AccordionContent>
-        </AccordionItem>
+        <p>Utilisez l’onglet Sujets pour publier une sélection.</p>
 
         <AccordionItem value="liste-principale">
           <AccordionTrigger>Liste Principale</AccordionTrigger>

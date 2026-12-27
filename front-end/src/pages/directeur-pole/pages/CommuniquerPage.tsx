@@ -72,7 +72,6 @@ const CommuniquerPage: React.FC = () => {
     <Card>
       <CardContent className="p-6">
         <CommuniquerTab
-          onPublierSujets={handlePublierSujets}
           onPublierListePrincipale={handlePublierListePrincipale}
           onPublierListeAttente={handlePublierListeAttente}
           loading={loading}

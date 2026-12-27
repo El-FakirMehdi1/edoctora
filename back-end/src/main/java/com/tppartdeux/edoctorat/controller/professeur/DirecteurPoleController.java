@@ -481,38 +481,29 @@ public class DirecteurPoleController {
 
     // Publication des sujets déjà existante
 
+    private final com.tppartdeux.edoctorat.repository.professeur.SujetRepository catalogue;
+
+    @GetMapping("/publication/sujets")
+    @Transactional(readOnly = true)
+    public List<FicheSujet> catalogueSujets() {
+        return catalogue.findAll().stream().map(FicheSujet::of).toList();
+    }
+
     @PatchMapping("/publier-sujets/")
     @Transactional
-    public ResponseEntity<?> publierSujets(
-            Authentication authentication) {
-
-        verifierDirecteurPole(authentication);
-
+    public Map<String, Object> publierSujets(@RequestBody java.util.Set<Long> ids) {
+        if (ids.isEmpty() || ids.contains(null)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sélection vide ou invalide");
+        var sujets = catalogue.pourPublication(ids);
+        if (sujets.size() != ids.size()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sujet introuvable");
         int nombre = 0;
-
-        for (Sujet sujet : sujetService.findAll()) {
-
-            if (!Boolean.TRUE.equals(sujet.getPublier())) {
-
-                sujet.setPublier(true);
-
-                sujetService.update(
-                        sujet.getId(),
-                        sujet
-                );
-
-                nombre++;
-            }
+        for (var sujet : sujets) {
+            if (Boolean.TRUE.equals(sujet.getPublier())) continue;
+            if (!FicheSujet.of(sujet).eligible()) throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Sujet incomplet ou formation hors CED : " + sujet.getId());
+            sujet.setPublier(true);
+            nombre++;
         }
-
-        return ResponseEntity.ok(
-                Map.of(
-                        "message",
-                        nombre + " sujet(s) publié(s)",
-                        "nombrePublies",
-                        nombre
-                )
-        );
+        return Map.of("nombrePublies", nombre, "ignores", ids.size() - nombre);
     }
 
 
