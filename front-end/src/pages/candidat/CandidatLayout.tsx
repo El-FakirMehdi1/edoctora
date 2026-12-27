@@ -16,10 +16,11 @@ import {
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import Header from '@/components/layout/Header';
-import { getCandidatInfo, getCandidatNotifications, getCandidatParcours } from '@/api/candidatService';
+import { getCandidatInfo, getCandidatFile, getCandidatNotifications, getCandidatParcours } from '@/api/candidatService';
 
 const CandidatLayout: React.FC = () => {
   const [candidatInfo, setCandidatInfo] = useState<any>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
   const [notificationCount, setNotificationCount] = useState(0);
   const [progressPercentage, setProgressPercentage] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -70,6 +71,25 @@ const CandidatLayout: React.FC = () => {
     fetchCandidatData();
   }, [location.pathname]); // <-- SE DÉCLENCHE À CHAQUE CHANGEMENT DE PAGE
 
+  // La photo est protégée : on la télécharge avec le token, puis on crée une adresse locale
+  const pathPhoto = candidatInfo?.pathPhoto;
+  useEffect(() => {
+    if (!pathPhoto) return;
+    let active = true;
+    let url: string | undefined;
+    getCandidatFile('photo')
+      .then((file) => {
+        if (!active) return;
+        url = URL.createObjectURL(file);
+        setPhotoUrl(url);
+      })
+      .catch(() => setPhotoUrl(undefined));
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [pathPhoto]);
+
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -101,7 +121,7 @@ const CandidatLayout: React.FC = () => {
               <Card className="overflow-hidden">
                 <div className="bg-gradient-to-r from-primary to-primary/80 p-6 text-center">
                   <Avatar className="w-20 h-20 mx-auto border-4 border-white shadow-lg">
-                   <AvatarImage src={candidatInfo?.pathPhoto ? `/api/candidat/info/photo/file` : undefined} />
+                   <AvatarImage src={photoUrl} />
                     <AvatarFallback className="text-lg font-semibold bg-white text-primary">
                       {candidatInfo ? getInitials(candidatInfo.nom, candidatInfo.prenom) : 'C'}
                     </AvatarFallback>
@@ -136,7 +156,7 @@ const CandidatLayout: React.FC = () => {
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between">
                               <span className="font-medium text-sm">{item.label}</span>
-                              {item.badge && item.badge > 0 && (
+                              {!!item.badge && (
                                 <Badge variant={isActive ? "secondary" : "destructive"} className="ml-2 text-xs">
                                   {item.badge}
                                 </Badge>

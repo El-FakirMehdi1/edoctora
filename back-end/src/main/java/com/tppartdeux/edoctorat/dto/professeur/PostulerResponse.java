@@ -17,6 +17,8 @@ public class PostulerResponse {
     private Long id;
     private String pathFile;
     private Boolean confirmed;
+    private Boolean selected;
+    private String resultat;
     private SujetResponse sujet;
     private CandidatResponse candidat;
 }

@@ -30,4 +30,10 @@ public class ConfigResponse {
     
     @JsonProperty("date_fin_modifier_sujet_prof")
     private LocalDate dateFinModifierSujetProf;
+
+    @JsonProperty("candidature_ouverte")
+    private Boolean candidatureOuverte;
+
+    @JsonProperty("parcours_complet")
+    private Boolean parcoursComplet;
 }

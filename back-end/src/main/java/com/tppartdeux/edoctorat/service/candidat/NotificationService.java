@@ -1,5 +1,7 @@
 package com.tppartdeux.edoctorat.service.candidat;
 
+import com.tppartdeux.edoctorat.model.professeur.Examiner;
+import com.tppartdeux.edoctorat.service.professeur.ExaminerService;
 import com.tppartdeux.edoctorat.model.candidat.Candidat;
 import com.tppartdeux.edoctorat.model.candidat.Notification;
 import com.tppartdeux.edoctorat.repository.candidat.NotificationRepository;
@@ -19,6 +21,34 @@ public class NotificationService {
 
     @Autowired
     private final NotificationRepository notificationRepository;
+    private final ExaminerService examinerService;
+
+    // Crée les notifications qui manquent, puis renvoie celles du candidat.
+    // Examiner = passage du candidat devant une commission pour un sujet.
+    public List<Notification> findOrCreateForCandidat(Candidat candidat) {
+        for (Examiner examiner : examinerService.findByCandidat(candidat)) {
+            createIfMissing(examiner, "CONVOCATION");
+            if (Boolean.TRUE.equals(examiner.getPublier())) {
+                createIfMissing(examiner, "RESULTAT");
+            }
+        }
+        return notificationRepository.findByCandidat(candidat);
+    }
+
+    private void createIfMissing(Examiner examiner, String type) {
+        boolean exists = notificationRepository.findByCandidat(examiner.getCandidat()).stream()
+                .anyMatch(n -> type.equals(n.getType())
+                        && n.getCommission() != null && n.getCommission().getId().equals(examiner.getCommission().getId())
+                        && n.getSujet() != null && n.getSujet().getId().equals(examiner.getSujet().getId()));
+        if (!exists) {
+            notificationRepository.save(Notification.builder()
+                    .type(type)
+                    .candidat(examiner.getCandidat())
+                    .commission(examiner.getCommission())
+                    .sujet(examiner.getSujet())
+                    .build());
+        }
+    }
 
     //CRUD Functions
     // Create

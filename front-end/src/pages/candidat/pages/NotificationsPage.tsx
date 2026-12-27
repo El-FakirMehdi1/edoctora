@@ -11,13 +11,13 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { 
-  getCandidatNotifications, getCandidatPostulations, chooseFinalSujet,
+  getCandidatNotifications, getCandidatPostulations, chooseFinalSujet, getErrorMessage,
   NotificationResponse, PostulationResponse 
 } from '@/api/candidatService';
 
 interface Commission { dateCommission: string; heure: string; lieu: string; }
 interface Notification { id: number; sujet: { titre: string }; commission: Commission; }
-interface Resultat { id: number; sujet: { titre: string }; selected: boolean; status: 'accepted' | 'pending' | 'rejected'; }
+interface Resultat { id: number; sujet: { titre: string }; selected: boolean; status: 'accepted' | 'waiting' | 'pending' | 'rejected'; }
 
 const NotificationsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -34,7 +34,8 @@ const NotificationsPage: React.FC = () => {
       try {
         const notificationsResponse = await getCandidatNotifications();
         const notifData = notificationsResponse.results || [];
-        setNotifications(notifData.map((n: NotificationResponse) => ({
+        // Les résultats sont affichés dans la carte Résultats, pas dans les convocations
+        setNotifications(notifData.filter(n => n.type !== 'RESULTAT' && n.commission).map((n: NotificationResponse) => ({
           id: n.id,
           sujet: { titre: n.sujet?.titre || n.sujetTitre || '' },
           commission: {
@@ -47,9 +48,11 @@ const NotificationsPage: React.FC = () => {
         const postulationsResponse = await getCandidatPostulations();
         const postulations = postulationsResponse.results || [];
         setResultats(postulations.map((p: PostulationResponse) => {
-         let status: 'accepted' | 'pending' | 'rejected' = 'pending';
-if (p.confirmed) status = 'accepted'; // <-- On utilise confirmed
-else if (p.etat === 'rejected' || p.rejected) status = 'rejected';
+          // Le résultat vient de la commission (publié), pas de la confirmation du candidat
+          let status: Resultat['status'] = 'pending';
+          if (p.resultat === 'ACCEPTE') status = 'accepted';
+          else if (p.resultat === 'REFUSE') status = 'rejected';
+          else if (p.resultat === 'LISTE_ATTENTE') status = 'waiting';
           return {
             id: p.id,
             sujet: { titre: p.sujet?.titre || p.sujetTitre || '' },
@@ -77,7 +80,7 @@ else if (p.etat === 'rejected' || p.rejected) status = 'rejected';
       })));
       setSuccessMessage('Félicitations ! Votre choix final est enregistré. Vous pouvez maintenant constituer votre dossier.');
     } catch (err) {
-      setError("Erreur lors de l'enregistrement de votre choix.");
+      setError(getErrorMessage(err, "Erreur lors de l'enregistrement de votre choix."));
     }
   };
 
@@ -171,7 +174,8 @@ else if (p.etat === 'rejected' || p.rejected) status = 'rejected';
                       <div className="flex items-center gap-2 mb-1">
                         <h4 className="font-medium text-gray-900">{resultat.sujet.titre}</h4>
                         {resultat.status === 'accepted' && <Badge className="bg-green-100 text-green-800 hover:bg-green-100"><CheckCircle className="w-3 h-3 mr-1" /> Accepté</Badge>}
-                        {resultat.status === 'pending' && <Badge variant="outline" className="border-orange-300 text-orange-700">En attente</Badge>}
+                        {resultat.status === 'pending' && <Badge variant="outline" className="border-orange-300 text-orange-700">Résultat non publié</Badge>}
+                        {resultat.status === 'waiting' && <Badge variant="outline" className="border-orange-300 text-orange-700">Liste d'attente</Badge>}
                         {resultat.status === 'rejected' && <Badge variant="destructive">Non retenu</Badge>}
                       </div>
                     </div>

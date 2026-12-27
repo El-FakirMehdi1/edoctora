@@ -27,6 +27,9 @@ import {
   deletePostulation,
   confirmPostulations,
   getBaseConfig,
+  getPeriodeMessage,
+  getErrorMessage,
+  ConfigResponse,
   PostulationResponse
 } from '@/api/candidatService';
 
@@ -49,15 +52,12 @@ interface SelectedSujet {
   confirmed?: boolean;
 }
 
-interface ApiError extends Error {
-  friendlyMessage?: string;
-}
-
 const SujetsChoisisPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isConfirming, setIsConfirming] = useState(false);
   const [selectedSujets, setSelectedSujets] = useState<SelectedSujet[]>([]);
   const [maxSujets, setMaxSujets] = useState(3);
+  const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
@@ -70,7 +70,8 @@ const SujetsChoisisPage: React.FC = () => {
         // Fetch configuration for max subjects
         try {
           const config = await getBaseConfig();
-          setMaxSujets(config.maxSujetPostuler || 3);
+          setConfig(config);
+          setMaxSujets(config.max_sujet_postuler || 3);
         } catch (configErr) {
           console.error('Error fetching config:', configErr);
         }
@@ -100,8 +101,7 @@ const SujetsChoisisPage: React.FC = () => {
 
       } catch (err: unknown) {
         console.error('Error fetching postulations:', err);
-        const apiError = err as ApiError;
-        setError(apiError.friendlyMessage || 'Impossible de charger vos candidatures.');
+        setError(getErrorMessage(err, 'Impossible de charger vos candidatures.'));
       } finally {
         setIsLoading(false);
       }
@@ -112,12 +112,8 @@ const SujetsChoisisPage: React.FC = () => {
   const handleRemoveSujet = async (sujetId: number) => {
     const sujet = selectedSujets.find(s => s.id === sujetId);
     
-    // Prevent removal of confirmed sujets
-    if (sujet?.confirmed) {
-      setError('Impossible de supprimer un sujet déjà confirmé.');
-      return;
-    }
-    
+    setError(null);
+
     if (sujet?.postulerId) {
       try {
         await deletePostulation(sujet.postulerId);
@@ -126,8 +122,7 @@ const SujetsChoisisPage: React.FC = () => {
         setTimeout(() => setSuccessMessage(null), 3000);
       } catch (err: unknown) {
         console.error('Error deleting postulation:', err);
-        const apiError = err as ApiError;
-        setError(apiError.friendlyMessage || 'Impossible de supprimer cette candidature.');
+        setError(getErrorMessage(err, 'Impossible de supprimer cette candidature.'));
       }
     } else {
       setSelectedSujets(prev => prev.filter(s => s.id !== sujetId));
@@ -159,13 +154,14 @@ const SujetsChoisisPage: React.FC = () => {
       setSuccessMessage('Vos candidatures ont été confirmées avec succès ! Vous recevrez une notification pour les prochaines étapes.');
     } catch (err: unknown) {
       console.error('Error confirming postulations:', err);
-      const apiError = err as ApiError;
-      setError(apiError.friendlyMessage || 'Impossible de confirmer vos candidatures. Veuillez réessayer.');
+      setError(getErrorMessage(err, 'Impossible de confirmer vos candidatures. Veuillez réessayer.'));
     } finally {
       setIsConfirming(false);
     }
   };
 
+  const isOpen = config?.candidature_ouverte === true;
+  const isParcoursComplet = config?.parcours_complet === true;
   const hasUnconfirmedSujets = selectedSujets.some(s => !s.confirmed);
   const allConfirmed = selectedSujets.length > 0 && selectedSujets.every(s => s.confirmed);
 
@@ -201,6 +197,22 @@ const SujetsChoisisPage: React.FC = () => {
           </Button>
         </Link>
       </div>
+
+      <Alert className={isOpen ? 'border-green-500 bg-green-50' : 'border-red-300 bg-red-50'}>
+        <AlertDescription className={isOpen ? 'text-green-800' : 'text-red-800'}>
+          <strong>{getPeriodeMessage(config)}</strong>
+          {config && !isOpen && ' Vos choix ne sont pas modifiables.'}
+        </AlertDescription>
+      </Alert>
+
+      {config && !isParcoursComplet && (
+        <Alert className="border-orange-300 bg-orange-50">
+          <AlertDescription className="text-orange-800">
+            Votre parcours est incomplet : vous ne pouvez pas confirmer vos choix.{' '}
+            <Link to="/candidat-dashboard/parcours" className="underline font-medium">Compléter mon parcours</Link>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {error && (
         <Alert variant="destructive">
@@ -266,24 +278,24 @@ const SujetsChoisisPage: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-2">
                     {!sujet.confirmed && (
-                      <>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="file"
-                            accept="application/pdf"
-                            className="max-w-[200px] text-sm"
-                          />
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                          onClick={() => handleRemoveSujet(sujet.id)}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="file"
+                          accept="application/pdf"
+                          className="max-w-[200px] text-sm"
+                        />
+                      </div>
                     )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                      disabled={!isOpen}
+                      title={isOpen ? 'Retirer ce sujet' : 'Candidatures fermées'}
+                      onClick={() => handleRemoveSujet(sujet.id)}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -301,14 +313,14 @@ const SujetsChoisisPage: React.FC = () => {
                       <p className="font-medium text-gray-900">Confirmez vos choix</p>
                       <p className="text-sm text-gray-600">
                         Une fois confirmés, vos choix de sujets seront envoyés aux professeurs concernés. 
-                        Vous ne pourrez plus modifier votre sélection.
+                        Vous pourrez encore les modifier jusqu'à la fermeture des candidatures.
                       </p>
                     </div>
                   </div>
                   <Button 
                     className="gap-2 whitespace-nowrap"
                     onClick={() => setShowConfirmDialog(true)}
-                    disabled={isConfirming}
+                    disabled={isConfirming || !isOpen || !isParcoursComplet}
                   >
                     {isConfirming ? (
                       <>
@@ -354,7 +366,7 @@ const SujetsChoisisPage: React.FC = () => {
             <DialogTitle>Confirmer vos choix de sujets</DialogTitle>
             <DialogDescription>
               Vous êtes sur le point de confirmer vos choix de sujets de thèse. 
-              Cette action est irréversible.
+              Vous pourrez encore les modifier jusqu'à la fermeture des candidatures.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
@@ -374,7 +386,7 @@ const SujetsChoisisPage: React.FC = () => {
             </Button>
             <Button onClick={handleConfirmSelection} className="gap-2">
               <Send className="w-4 h-4" />
-              Confirmer définitivement
+              Confirmer
             </Button>
           </DialogFooter>
         </DialogContent>

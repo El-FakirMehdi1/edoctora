@@ -19,6 +19,7 @@ public class Postuler {
     private String pathFile;
 
     @Column(name = "selected")
+    @Builder.Default
     private Boolean selected = false;
 
     @Column(nullable = false)

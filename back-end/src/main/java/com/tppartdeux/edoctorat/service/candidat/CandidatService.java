@@ -2,6 +2,7 @@ package com.tppartdeux.edoctorat.service.candidat;
 
 import com.tppartdeux.edoctorat.model.auth.User;
 import com.tppartdeux.edoctorat.model.candidat.Candidat;
+import com.tppartdeux.edoctorat.repository.auth.UserRepository;
 import com.tppartdeux.edoctorat.repository.candidat.CandidatRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ public class CandidatService {
 
     @Autowired
     private final CandidatRepository candidatRepository;
+    private final UserRepository userRepository;
 
     //CRUD Functions
     // Create
@@ -88,6 +90,13 @@ public class CandidatService {
         candidat.setFonctionaire(candidatDetails.getFonctionaire());
         
         return candidatRepository.save(candidat);
+    }
+
+    // Le nom et le prénom sont dans la table auth_user, pas dans candidat_candidat
+    public void updateNom(User user, String nom, String prenom) {
+        if (nom != null && !nom.isBlank()) user.setLastName(nom);
+        if (prenom != null && !prenom.isBlank()) user.setFirstName(prenom);
+        userRepository.save(user);
     }
 
     // Delete

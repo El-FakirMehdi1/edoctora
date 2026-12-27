@@ -111,7 +111,7 @@ const InfoPersonnellesPage: React.FC = () => {
           ville: candidatData.ville || '',
           telCandidat: candidatData.telCandidat || '',
           pays: candidatData.pays || 'Maroc',
-          fonctionnaire: candidatData.fonctionnaire || 'non',
+          fonctionnaire: candidatData.fonctionnaire === 'true' ? 'oui' : 'non',
           pathPhoto: candidatData.pathPhoto,
           pathCv: candidatData.pathCv
         });
@@ -258,6 +258,8 @@ const InfoPersonnellesPage: React.FC = () => {
     try {
       // Prepare data for API
       const updateData: Partial<CandidatResponse> = {
+        nom: formData.nom,
+        prenom: formData.prenom,
         cne: formData.cne,
         cin: formData.cin,
         nomCandidatAr: formData.nomCandidatAr,

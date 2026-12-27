@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Table,
@@ -30,6 +31,9 @@ import {
   createPostulation, 
   deletePostulation,
   getBaseConfig,
+  getPeriodeMessage,
+  getErrorMessage,
+  ConfigResponse,
   SujetResponse,
   PostulationResponse
 } from '@/api/candidatService';
@@ -54,10 +58,6 @@ interface SelectedSujet extends Sujet {
   postulerId?: number;
 }
 
-interface ApiError extends Error {
-  friendlyMessage?: string;
-}
-
 const PostulerPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [sujets, setSujets] = useState<Sujet[]>([]);
@@ -66,6 +66,8 @@ const PostulerPage: React.FC = () => {
   const [searchSujet, setSearchSujet] = useState('');
   const [searchFormation, setSearchFormation] = useState('');
   const [maxSujets, setMaxSujets] = useState(3);
+  const [config, setConfig] = useState<ConfigResponse | null>(null);
+  const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,7 +78,8 @@ const PostulerPage: React.FC = () => {
         // Fetch configuration for max subjects
         try {
           const config = await getBaseConfig();
-          setMaxSujets(config.maxSujetPostuler || 3);
+          setConfig(config);
+          setMaxSujets(config.max_sujet_postuler || 3);
         } catch (configErr) {
           console.error('Error fetching config:', configErr);
         }
@@ -130,8 +133,7 @@ const PostulerPage: React.FC = () => {
 
       } catch (err: unknown) {
         console.error('Error fetching sujets:', err);
-        const apiError = err as ApiError;
-        setError(apiError.friendlyMessage || 'Impossible de charger les sujets disponibles.');
+        setError(getErrorMessage(err, 'Impossible de charger les sujets disponibles.'));
       } finally {
         setIsLoading(false);
       }
@@ -140,6 +142,8 @@ const PostulerPage: React.FC = () => {
   }, []);
 
   const handleSelectSujet = async (sujet: Sujet, checked: boolean) => {
+    setError(null);
+    setIsSending(true);
     if (checked) {
       if (selectedSujets.length < maxSujets) {
         try {
@@ -148,8 +152,7 @@ const PostulerPage: React.FC = () => {
           setSelectedSujets(prev => [...prev, { ...sujet, postulerId: response.id }]);
         } catch (err: unknown) {
           console.error('Error creating postulation:', err);
-          const apiError = err as ApiError;
-          setError(apiError.friendlyMessage || 'Impossible de postuler à ce sujet.');
+          setError(getErrorMessage(err, 'Impossible de postuler à ce sujet.'));
         }
       }
     } else {
@@ -160,13 +163,13 @@ const PostulerPage: React.FC = () => {
           setSelectedSujets(prev => prev.filter(s => s.id !== sujet.id));
         } catch (err: unknown) {
           console.error('Error deleting postulation:', err);
-          const apiError = err as ApiError;
-          setError(apiError.friendlyMessage || 'Impossible de supprimer cette candidature.');
+          setError(getErrorMessage(err, 'Impossible de supprimer cette candidature.'));
         }
       } else {
         setSelectedSujets(prev => prev.filter(s => s.id !== sujet.id));
       }
     }
+    setIsSending(false);
   };
 
   const filteredSujets = sujets.filter(s => {
@@ -175,6 +178,10 @@ const PostulerPage: React.FC = () => {
     const matchFormation = s.formationDoctorale.titre.toLowerCase().includes(searchFormation.toLowerCase());
     return matchLabo && matchSujet && matchFormation;
   });
+
+  const isOpen = config?.candidature_ouverte === true;
+  const isParcoursComplet = config?.parcours_complet === true;
+  const isMaxReached = selectedSujets.length >= maxSujets;
 
   const isSelected = (id: number) => selectedSujets.some(s => s.id === id);
 
@@ -211,6 +218,37 @@ const PostulerPage: React.FC = () => {
           </Button>
         </Link>
       </div>
+
+      {/* Période de candidature */}
+      <Alert className={isOpen ? 'border-green-500 bg-green-50' : 'border-red-300 bg-red-50'}>
+        <AlertDescription className={isOpen ? 'text-green-800' : 'text-red-800'}>
+          <strong>{getPeriodeMessage(config)}</strong>
+          {config && !isOpen && ' Vous ne pouvez ni ajouter ni retirer de sujet.'}
+        </AlertDescription>
+      </Alert>
+
+      {config && !isParcoursComplet && (
+        <Alert className="border-orange-300 bg-orange-50">
+          <AlertDescription className="text-orange-800">
+            Votre parcours est incomplet : joignez le diplôme et le relevé de notes de chaque étape pour pouvoir postuler.{' '}
+            <Link to="/candidat-dashboard/parcours" className="underline font-medium">Compléter mon parcours</Link>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {isOpen && isParcoursComplet && isMaxReached && (
+        <Alert className="border-orange-300 bg-orange-50">
+          <AlertDescription className="text-orange-800">
+            Vous avez choisi {maxSujets} sujets, le maximum. Décochez un sujet pour le remplacer.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       {/* Instructions */}
       <Card className="border-blue-200 bg-blue-50">
@@ -288,7 +326,8 @@ const PostulerPage: React.FC = () => {
               <TableBody>
                 {filteredSujets.map((sujet) => {
                   const selected = isSelected(sujet.id);
-                  const disabled = selectedSujets.length >= maxSujets && !selected;
+                  // Retirer un sujet : période ouverte. Ajouter un sujet : il faut aussi un parcours complet et moins de 3 sujets.
+                  const disabled = !isOpen || isSending || (!selected && (!isParcoursComplet || isMaxReached));
                   
                   return (
                     <TableRow

@@ -65,7 +65,10 @@ const ParcoursPage: React.FC = () => {
         const diplomes = res.results || [];
         setSteps(prev => prev.map(s => ({ // <-- ICI c'était 'a' au lieu de 's'
           ...s,
-          completed: diplomes.some((d: any) => d.type?.toUpperCase() === s.type)
+          // Complet seulement si le diplôme ET le relevé sont joints
+          completed: diplomes.some((d) => d.type?.toUpperCase() === s.type &&
+            d.annexes?.some(a => a.typeAnnexe === 'DIPLOME') &&
+            d.annexes?.some(a => a.typeAnnexe === 'RELEVE'))
         })));
       } catch (err) {
         console.error(err);

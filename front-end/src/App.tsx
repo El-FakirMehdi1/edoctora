@@ -146,7 +146,7 @@ const App = () => (
               <Route path="ingenieur" element={<DiplomeForm type="INGENIEUR" titre="Cycle Ingénieur" description="Renseignez votre diplôme d'ingénieur" />} />
             </Route>
             
-            <Route path="postuler" element={<CanPostuler><PostulerPage /></CanPostuler>} />
+            <Route path="postuler" element={<PostulerPage />} />
             <Route path="sujets-choisis" element={<SujetsChoisisPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>

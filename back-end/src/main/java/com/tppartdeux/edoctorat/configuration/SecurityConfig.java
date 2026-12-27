@@ -64,7 +64,7 @@ public class SecurityConfig {
                                 "/api/verify-email/**", "/api/resend-verification/**", "/api/request-password-reset/**",
                                 "/api/perform-password-reset/**", "/api/verify-is-prof/**", "/api/createProfesseur", "/api/createCandidat", "/api/createDirecteurCed", "/api/exempleUsers", "/api/actuator/health", "/api/debug-user/**")
                         .permitAll()
-                        .requestMatchers("/api/candidat-parcours/**").hasRole("CANDIDAT")
+                        .requestMatchers("/api/candidat/**", "/api/candidat-parcours/**").hasRole("CANDIDAT")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
