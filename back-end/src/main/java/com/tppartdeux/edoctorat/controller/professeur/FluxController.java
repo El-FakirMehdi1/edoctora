@@ -46,6 +46,39 @@ public class FluxController {
     private final ExaminerRepository examens;
     private final PeriodesAdmission periodes;
     private final InscriptionRepository inscriptions;
+    private final SujetRepository sujets;
+    private final com.tppartdeux.edoctorat.repository.candidat.PostulerRepository postulations;
+
+    record Parcours(FicheSujet sujet,Long candidatId,String candidat,Boolean confirme,Boolean inscrit) {}
+
+    @GetMapping("/{role}/parcours")
+    public List<Parcours> parcours(@PathVariable String role,Authentication auth) {
+        var a = acces(role,auth);
+        var catalogue = sujets.findAll().stream().filter(s -> {
+            var p = s.getProfesseur();
+            if (p==null || !a.autorise(p.getLabo())) return false;
+            if ("professeur".equals(role) && !a.responsable(p)) return false;
+            var f = s.getFormationDoctorale();
+            return !"ced".equals(role) || f!=null && f.getCed()!=null && a.responsable(f.getCed().getDirecteur());
+        }).collect(Collectors.toMap(Sujet::getId,FicheSujet::of));
+        var valides = inscriptions.findByValider(true).stream()
+                .map(i -> i.getSujet().getId()+"/"+i.getCandidat().getId()).collect(Collectors.toSet());
+        List<Parcours> lignes = new ArrayList<>();
+        Set<Long> demandes = new HashSet<>();
+        for(var p: postulations.findAll()) {
+            var fiche = catalogue.get(p.getSujet().getId());
+            if(fiche==null) continue;
+            var c = p.getCandidat();
+            var u = c.getUser();
+            lignes.add(new Parcours(fiche,c.getId(),u.getFirstName()+" "+u.getLastName(),p.getConfirmed(),
+                    valides.contains(fiche.id()+"/"+c.getId())));
+            demandes.add(fiche.id());
+        }
+        for (var s:catalogue.values()) if (!demandes.contains(s.id())) lignes.add(new Parcours(s,null,null,false,false));
+        lignes.sort(Comparator.comparing((Parcours p) -> p.sujet().id())
+                .thenComparing(Parcours::candidatId,Comparator.nullsLast(Long::compareTo)));
+        return lignes;
+    }
 
     record Ligne(Long id, FicheSujet sujet, Long commission, String candidat, Long candidatId,
                  Float dossier, Integer entretien, String decision, String etat, boolean publie,
@@ -87,6 +120,8 @@ public class FluxController {
 
     private boolean autorise(Acces a, Commission c, Sujet s) {
         var labo = s.getProfesseur().getLabo();
+        if ("ced".equals(a.role()) && (s.getFormationDoctorale()==null || s.getFormationDoctorale().getCed()==null
+                || !a.responsable(s.getFormationDoctorale().getCed().getDirecteur()))) return false;
         if (!a.autorise(c.getLabo()) || labo==null || !labo.getId().equals(c.getLabo().getId())) return false;
         return !"professeur".equals(a.role()) || a.responsable(s.getProfesseur())
                 && membres.findByCommission(c).stream().anyMatch(m -> a.responsable(m.getProfesseur()));
@@ -198,7 +233,7 @@ public class FluxController {
                                        Authentication auth) {
         var a = acces("pole", auth);
         periodes.exiger("LA".equals(code) ? "LA" : "LP");
-        verifier(!ids.isEmpty() && !ids.contains(null), "Sélection vide ou invalide");
+        verifier(!ids.isEmpty() && !ids.stream().anyMatch(java.util.Objects::isNull), "Sélection vide ou invalide");
         var lignes = examens.verrouillerResultats(ids);
         verifier(lignes.size()==ids.size(),"Évaluation inconnue");
         int publies = 0;
@@ -225,8 +260,8 @@ public class FluxController {
     public ResponseEntity<byte[]> document(@PathVariable String role,@PathVariable String type,
                                             @RequestBody Set<Long> ids,Authentication auth) throws java.io.IOException {
         var a = acces(role,auth);
-        verifier(!ids.isEmpty() && !ids.contains(null),"Aucune ligne");
-        var resultats = examens.findAllById(ids).stream().sorted(Comparator.comparing((Examiner e)->e.getCommission().getId())
+        verifier(!ids.isEmpty() && !ids.stream().anyMatch(java.util.Objects::isNull),"Aucune ligne");
+        var resultats = examens.selection(ids).stream().sorted(Comparator.comparing((Examiner e)->e.getCommission().getId())
                 .thenComparing(e->e.getSujet().getId()).thenComparing(e->e.getCandidat().getId()).thenComparing(Examiner::getId)).toList();
         verifier(ids.size()==resultats.size(),"Sélection introuvable");
         var groupes = new LinkedHashMap<String,List<Examiner>>();

@@ -1,3 +1,4 @@
+import ParcoursFlux from '@/components/ParcoursFlux';
 import Bilan from '@/components/Bilan';
 import DecisionBadge from '@/components/DecisionBadge';
 import { useState, useEffect } from 'react';
@@ -191,6 +192,7 @@ const DirecteurCed = () => {
         </section>
 
         <div className="container mx-auto px-4 lg:px-8 py-8">
+          <ParcoursFlux role="ced" />
           <Card className="mb-8">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

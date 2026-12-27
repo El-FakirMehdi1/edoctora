@@ -1,3 +1,4 @@
+import { AcademicTree, correspond } from './AcademicTree'
 import { useState } from 'react'
 import api from '@/api/api'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,7 @@ export function erreur(e:unknown){
 }
 
 export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()=>void; liste?:string; extra?:(rows:Ligne[],selection:Ligne[])=>React.ReactNode}){
+  const [path,change]=useState<string[]>([])
   const [q,search]=useState('')
   const [filters,filter]=useState<Record<string,string>>({})
   const [ids,select]=useState<number[]>([])
@@ -22,7 +24,7 @@ export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()
   const [busy,setBusy]=useState(false)
   const [message,msg]=useState('')
   const fields=['ced','laboratoire','professeur','formation','titre'] as const
-  const visible=rows.filter(r=>fields.every(k=>!filters[k]||filters[k]===String(r.sujet[k]))
+  const visible=rows.filter(r=>correspond(r,path)&&fields.every(k=>!filters[k]||filters[k]===String(r.sujet[k]))
     && (!filters.status||filters.status===(r.publie?'Publié':r.eligible?'Éligible':'Incomplet'))
     && [r.candidat,r.candidatId,r.sujet.titre,r.sujet.professeur].join(' ').toLowerCase().includes(q.toLowerCase()))
   const allowed=visible.filter(r=>r.eligible&&!r.publie)
@@ -39,13 +41,14 @@ export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()
     }catch(e){msg(erreur(e))}finally{setBusy(false)}
   }
   return <section className="space-y-4 p-3">
+    {!preview && <AcademicTree rows={rows} path={path} change={change}/>}
     {!preview && <div className="flex flex-wrap gap-2">
       <input className="rounded-md border p-2" placeholder="Titre, professeur, candidat…" value={q} onChange={e=>search(e.target.value)}/>
       {[...fields,'status' as const].map((k,i)=><select key={k} className="max-w-full rounded-md border bg-background p-2" value={filters[k]||''} onChange={e=>filter({...filters,[k]:e.target.value})}>
         <option value="">{['Tous les CED','Laboratoires','Professeurs','Formations','Sujets','Statuts'][i]}</option>
         {[...new Set(k==='status'?['Publié','Éligible','Incomplet']:rows.map(r=>r.sujet[k]).filter(Boolean))].sort().map(x=><option key={x}>{x}</option>)}
       </select>)}
-      <Button variant="ghost" onClick={()=>{filter({});search('');select([])}}>Réinitialiser</Button>
+      <Button variant="ghost" onClick={()=>{change([]);filter({});search('');select([])}}>Réinitialiser</Button>
     </div>}
     <div className="flex flex-wrap items-center gap-3">
       {preview?<><Button variant="outline" onClick={()=>show(false)}>Retour</Button>
@@ -55,7 +58,7 @@ export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()
       <Button disabled={!selected.length} onClick={()=>show(true)}>Aperçu avant publication ({selected.length})</Button></>}
     </div>
     <p role="status">{message}</p>
-    {extra?.(visible,selected)}
+    {extra?.(preview?selected:visible,selected)}
     <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead className="bg-muted"><tr>{['Choix',...(liste?['Candidat','Dossier / entretien','Décision']:[]),'Sujet','Professeur','Laboratoire','CED','Formation','Dépôt','Statut'].map(t=><th key={t} className="p-3">{t}</th>)}</tr></thead>
       <tbody>{(preview?selected:visible).map(({sujet:s,...r})=><tr className="border-b" key={r.id}>
@@ -63,7 +66,7 @@ export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()
         {liste&&<><td>{r.candidat} · {r.candidatId}</td><td>{r.dossier??'-'} / {r.entretien??'-'}</td><td>{r.decision}</td></>}
         <td className="min-w-48 p-3"><details><summary className="cursor-pointer text-primary">{s.titre} · #{s.id}</summary>{s.description||'Description indisponible'}</details></td>
         {[s.professeur,s.laboratoire,s.ced,s.formation,s.dateDepot?.slice(0,16).replace('T',' ')].map((x,i)=><td className="p-2" key={i}>{x||'—'}</td>)}
-        <td><span className="rounded bg-muted px-2 py-1">{r.publie?'Publié':r.eligible?'Éligible':r.etat||'Incomplet'}</span> {r.datePublication}</td>
+        <td><span className="rounded bg-muted px-2 py-1">{r.publie?'Publié':r.eligible?'Éligible':r.etat||'Incomplet'}</span> {r.datePublication&&new Date(r.datePublication).toLocaleString('fr-FR',{timeZone:'Africa/Casablanca'})}</td>
       </tr>)}</tbody>
     </table></div>
     {!visible.length&&<p>Aucun élément correspondant.</p>}

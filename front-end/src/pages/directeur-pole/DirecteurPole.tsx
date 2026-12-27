@@ -1,3 +1,4 @@
+import ParcoursFlux from '@/components/ParcoursFlux';
 import Listes from '@/components/Listes';
 import Campagne from '@/components/Campagne';
 import Publication from '@/components/Publication';
@@ -179,6 +180,7 @@ const DirecteurPole: React.FC = () => {
       </section>
 
       <div className="container mx-auto px-4 lg:px-8 py-8">
+        <ParcoursFlux role="pole" />
         <Card className="mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

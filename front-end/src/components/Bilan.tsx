@@ -1,3 +1,5 @@
+import { AcademicTree, correspond } from './AcademicTree'
+import {DocumentFlux} from './DocumentFlux'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import api from '@/api/api'
@@ -28,12 +30,13 @@ export default function Bilan({role}:{role:Role}){
   const query=useBilan(role)
   const [msg,info]=useState('')
   const [busy,lock]=useState(false)
+  const [path,change]=useState<string[]>([])
   const [q,search]=useState('')
   const [formation,set]=useState('')
   const data=query.data
   if(query.error)return <p role="alert">{erreur(query.error)}</p>
   if(!data)return <p>Chargement des évaluations…</p>
-  const lignes=data.lignes.filter(r=>(!formation||String(r.sujet.formationId)===formation)&&
+  const lignes=data.lignes.filter(r=>correspond(r,path)&&(!formation||String(r.sujet.formationId)===formation)&&
     [r.sujet.ced,r.sujet.laboratoire,r.sujet.professeur,r.sujet.titre,r.candidat,r.decision].join(' ').toLowerCase().includes(q.toLowerCase()))
   const groupes=new Map<string,Ligne[]>()
   for(const r of lignes){
@@ -50,6 +53,8 @@ export default function Bilan({role}:{role:Role}){
   }
   return <section className="my-4 space-y-4 rounded-xl border bg-background p-4">
     <h2 className="text-xl font-semibold">Consolidation des évaluations</h2>
+    <AcademicTree rows={data.lignes} path={path} change={change} start={role==='labo'?2:role==='ced'?1:0}/>
+    <DocumentFlux rows={lignes} role={role}>PV consolidé · évaluations visibles</DocumentFlux>
     <div className="flex flex-wrap gap-3">
       <input className="rounded-md border p-2" placeholder="Sujet, candidat, laboratoire…" value={q} onChange={e=>search(e.target.value)}/>
       <select className="max-w-full rounded border bg-background p-2" value={formation} onChange={e=>set(e.target.value)}>
@@ -73,6 +78,7 @@ export default function Bilan({role}:{role:Role}){
         <p className="text-xs text-muted-foreground">{s.ced} / {s.laboratoire} / {s.professeur} · Commission {rows[0].commission}</p>
         <h3 className="py-2 font-medium">{s.titre}</h3>
         <Stats rows={rows}/>
+        <DocumentFlux rows={rows} role={role}>PV de la sélection</DocumentFlux>
         <div className="my-3 overflow-auto"><table className="w-full text-left text-sm">
           <thead><tr>{['Candidat','Dossier','Entretien','Décision','État'].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead>
           <tbody>{rows.map(r=><tr className="border-t" key={r.id}><td className="p-2">{r.candidat||'—'}</td><td>{r.dossier??'—'}</td><td>{r.entretien??'—'}</td><td><DecisionBadge decision={r.decision||null}/></td><td>{r.etat}</td></tr>)}</tbody>
