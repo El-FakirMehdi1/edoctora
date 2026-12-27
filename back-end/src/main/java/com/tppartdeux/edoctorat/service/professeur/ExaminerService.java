@@ -108,6 +108,8 @@ public class ExaminerService {
                 .orElseThrow(() ->
                         new RuntimeException("Examiner not found with id: " + id));
 
+        if (examiner.getTransmisProf() != null || Boolean.TRUE.equals(examiner.getValider()) || Boolean.TRUE.equals(examiner.getPublier()))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT);
         examiner.setNotesEnAttente(false);
         examiner.setNoteDossier(noteDossier);
         examiner.setNoteEntretien(noteEntretien);

@@ -68,6 +68,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/exempleUsers", "/api/createDirecteurCed", "/api/createProfesseur",
                                 "/api/createCandidat", "/api/test-registration", "/api/debug-user/**",
                                 "/uploads/**", "/api/uploads/**").denyAll()
+                        .requestMatchers("/api/flux/**").authenticated()
                         .requestMatchers("/api/pole/**", "/api/publication/**").hasRole("DIRECTEUR_POLE")
                         .requestMatchers("/api/campagne").authenticated()
                         .requestMatchers("/api/candidat/**").hasRole("CANDIDAT")

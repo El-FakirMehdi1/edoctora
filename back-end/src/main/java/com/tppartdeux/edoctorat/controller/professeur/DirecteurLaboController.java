@@ -591,36 +591,9 @@ public class DirecteurLaboController {
 
     // PUT /api/labo_valider_examiner/{id}/ - Validate examiner
     @PutMapping("/labo_valider_examiner/{id}/")
-    public ResponseEntity<ExaminerResponse> validerExaminer(java.security.Principal principal,
-            @PathVariable Long id,
-            @RequestBody Map<String, Object> body) {
-        try {
-            Examiner examiner = examinerService.findById(id).orElse(null);
-            if (examiner == null) {
-                return ResponseEntity.notFound().build();
-            }
-
-            if (!dirige(currentProfessor(principal), examiner.getCommission().getLabo())) {
-                return ResponseEntity.status(403).build();
-            }
-            if (body.containsKey("decision") || Boolean.TRUE.equals(examiner.getPublier())) {
-                return ResponseEntity.status(409).build();
-            }
-            if (!(body.get("valider") instanceof Boolean) || examiner.getDecision() == null
-                    || examiner.getDecision().isBlank() || examiner.getCommission().getStatut() != StatutCommission.VALIDEE
-                    || !dirige(currentProfessor(principal), examiner.getSujet().getProfesseur().getLabo())) {
-                return ResponseEntity.status(409).build();
-            }
-            if (body.containsKey("valider")) {
-                examiner.setValider((Boolean) body.get("valider"));
-            }
-
-
-            Examiner updated = examinerService.update(id, examiner);
-            return ResponseEntity.ok(dtoMapper.toExaminerResponse(updated));
-        } catch (Exception e) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<Void> validerExaminer() {
+        // Seule la consolidation transactionnelle contrôle désormais la section entière.
+        return ResponseEntity.status(409).build();
     }
 
 

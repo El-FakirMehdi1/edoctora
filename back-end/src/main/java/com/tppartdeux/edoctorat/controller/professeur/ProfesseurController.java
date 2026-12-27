@@ -48,6 +48,9 @@ public class ProfesseurController {
     private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission fenetres;
 
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager persistence;
+
     private final ProfesseurService professeurService;
     private final SujetService sujetService;
     private final FormationDoctoraleService formationDoctoraleService;
@@ -148,6 +151,9 @@ public class ProfesseurController {
             }
 
             // 9. Créer une notification pour chaque candidat sélectionné
+            var verrou = persistence.find(Commission.class, commission.getId(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            if (examinerService.findByCommissionAndSujet(verrou, sujet).stream().anyMatch(e -> e.getTransmisProf()!=null
+                    || Boolean.TRUE.equals(e.getValider()) || Boolean.TRUE.equals(e.getPublier()))) return ResponseEntity.status(409).build();
             if (commission.getStatut() != StatutCommission.VALIDEE
                     || !fenetres.contient("ENTRETIENS", commission.getDateCommission(), commission.getHeure())
                     || java.time.LocalDateTime.of(commission.getDateCommission(), commission.getHeure()).isBefore(java.time.LocalDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE))) {
@@ -156,6 +162,8 @@ public class ProfesseurController {
             List<Notification> notifications = new ArrayList<>();
             java.util.Set<Long> candidats = new java.util.HashSet<>();
             List<Examiner> examens = examinerService.findByCommissionAndSujet(commission, sujet);
+            if (examens.stream().anyMatch(e -> e.getTransmisProf()!=null || Boolean.TRUE.equals(e.getValider())
+                    || Boolean.TRUE.equals(e.getPublier()))) return ResponseEntity.status(409).build();
             for (Long id : request.getPostulerIds()) {
                 if (id == null) return ResponseEntity.badRequest().build();
                 Postuler postuler = postulerService.findById(id).orElse(null);
@@ -489,6 +497,7 @@ public class ProfesseurController {
     }
 
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/commissions/{commissionId}/sujets/{sujetId}/examiner/{examinerId}/")
     public ResponseEntity<ResultDTO<ExaminerResponse>> updateEvaluation(
             @PathVariable Long commissionId,
@@ -580,6 +589,8 @@ public class ProfesseurController {
                     || !professeur.getId().equals(examiner.getSujet().getProfesseur().getId())) {
                 return ResponseEntity.status(403).build();
             }
+            persistence.refresh(examiner, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            if (!Float.isFinite(request.getNoteDossier()) || examiner.getTransmisProf() != null) return ResponseEntity.status(409).build();
             if (examiner.getCommission().getStatut() != StatutCommission.VALIDEE
                     || Boolean.TRUE.equals(examiner.getPublier()) || Boolean.TRUE.equals(examiner.getValider())) {
                 return ResponseEntity.status(409).build();

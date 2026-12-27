@@ -1,3 +1,4 @@
+import Bilan from '@/components/Bilan';
 import DecisionBadge from '@/components/DecisionBadge';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
@@ -318,6 +319,8 @@ const DirecteurCed = () => {
                       </TableBody>
                     </DataTable>
                   )}
+
+                  {activeTab === 'resultats' && <Bilan role="ced" />}
 
                   {activeTab === 'resultats' && (
                     <DataTable>

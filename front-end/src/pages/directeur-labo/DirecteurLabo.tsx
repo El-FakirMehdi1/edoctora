@@ -1,3 +1,4 @@
+import Bilan from '@/components/Bilan';
 import { clearSession } from '@/utils/session';
 import DocumentsCandidat from '@/components/DocumentsCandidat';
 import ImportSujets from './ImportSujets';
@@ -553,6 +554,9 @@ const DirecteurLaboInterface: React.FC = () => {
                     onValidateCommission={handleValidateCommission}
                   />
                 )}
+
+
+                {activeTab === 'resultats' && <Bilan role="labo" />}
 
 
                 {activeTab === 'resultats' && (resultsError ? (

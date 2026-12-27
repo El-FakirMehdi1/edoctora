@@ -1,5 +1,4 @@
 import DecisionBadge from '@/components/DecisionBadge';
-import { DirecteurLaboService } from '@/api/directeurLaboService';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -21,21 +20,7 @@ interface ResultsTabProps {
     onViewCandidateDetails: (candidateData: { cne: string; nom: string; prenom: string }) => Promise<void>;
 }
 
-const ResultsTab: React.FC<ResultsTabProps> = ({ onReload, results, searchTerm, onViewCandidateDetails }) => {
-    const [saving, setSaving] = React.useState<number | null>(null);
-    const [message, setMessage] = React.useState('');
-    async function valider(result: Examiner) {
-        setSaving(result.id);
-        setMessage('');
-        try {
-            await DirecteurLaboService.validateExaminer(result.id, { valider: !result.valider });
-            onReload();
-        } catch {
-            setMessage("Validation impossible. Rechargez les résultats avant de réessayer.");
-        } finally {
-            setSaving(null);
-        }
-    }
+const ResultsTab: React.FC<ResultsTabProps> = ({ results, searchTerm, onViewCandidateDetails }) => {
     const [commission, setCommission] = React.useState('');
     const [decision, setDecision] = React.useState('');
     const [professeur, setProfesseur] = React.useState('');
@@ -64,7 +49,6 @@ const ResultsTab: React.FC<ResultsTabProps> = ({ onReload, results, searchTerm, 
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}
         >
-            {message && <p role="alert">{message}</p>}
             <div className="mb-4 flex flex-wrap gap-2">
                 {choix('Commission', commission, setCommission, results.map(r => String(r.commission ?? '')))}
                 {choix('Sujet', sujet, setSujet, results.map(r => r.sujet?.titre))}
@@ -121,11 +105,7 @@ const ResultsTab: React.FC<ResultsTabProps> = ({ onReload, results, searchTerm, 
                             <TableCell>{responsable(result) || '-'}</TableCell>
                             <TableCell>{result.commission ?? '-'}</TableCell>
                             <TableCell>
-                                {result.publier ? 'Validé' : <Button size="sm" variant="outline"
-                                    disabled={saving !== null || !result.decision?.trim()}
-                                    onClick={() => valider(result)}>
-                                    {saving === result.id ? '...' : result.valider ? 'Annuler la validation' : 'Valider'}
-                                </Button>}
+                                {result.valider ? "Validé" : "Voir consolidation"}
                             </TableCell>
                             <TableCell>{result.publier ? 'Publié' : 'Non publié'}</TableCell>
                             <TableCell><DecisionBadge decision={result.decision} /></TableCell>

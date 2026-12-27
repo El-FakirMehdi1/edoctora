@@ -1,3 +1,4 @@
+import Bilan from '@/components/Bilan';
 import DecisionBadge, { decisionAdmission } from '@/components/DecisionBadge';
 import React, { useState, useEffect } from 'react';
 import { FileText, Search, User, BookOpen } from 'lucide-react';
@@ -69,6 +70,8 @@ const ResultatsPage: React.FC = () => {
   }
 
   return (
+    <>
+    <Bilan role="professeur" />
     <Card>
       <CardHeader>
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -191,6 +194,7 @@ const ResultatsPage: React.FC = () => {
         )}
       </CardContent>
     </Card>
+    </>
   );
 };
 
