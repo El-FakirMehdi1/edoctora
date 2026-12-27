@@ -423,7 +423,7 @@ const DirecteurLaboInterface: React.FC = () => {
   return (
     
     <div className="min-h-screen bg-background">
-      <Header />
+      <Header activeRole="directeur_labo" />
         {/* Header Section */}
         <section className="py-8 lg:py-16 bg-gradient-to-r from-primary/5 to-secondary/5 mt-20">
           <div className="container mx-auto px-4 lg:px-8">

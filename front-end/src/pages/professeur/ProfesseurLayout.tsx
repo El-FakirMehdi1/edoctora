@@ -55,7 +55,7 @@ const ProfesseurLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
+      <Header activeRole="professeur" />
       
       {/* Hero Section */}
       <section className="py-8 lg:py-16 bg-gradient-to-r from-primary/5 to-secondary/5 mt-20">
