@@ -1,3 +1,4 @@
+import { usePeriodes } from '@/components/Campagne';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -109,14 +110,10 @@ const SujetsChoisisPage: React.FC = () => {
     fetchData();
   }, []);
 
+  const {data:periodes}=usePeriodes()
+  const ouvert=(action:string)=>periodes?.some(p=>p.action===action&&p.etat==='Ouverte')
   const handleRemoveSujet = async (sujetId: number) => {
     const sujet = selectedSujets.find(s => s.id === sujetId);
-    
-    // Prevent removal of confirmed sujets
-    if (sujet?.confirmed) {
-      setError('Impossible de supprimer un sujet déjà confirmé.');
-      return;
-    }
     
     if (sujet?.postulerId) {
       try {
@@ -265,15 +262,9 @@ const SujetsChoisisPage: React.FC = () => {
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    {!sujet.confirmed && (
+                    {ouvert("MODIFICATION") && ouvert("CANDIDATURES") && (
                       <>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="file"
-                            accept="application/pdf"
-                            className="max-w-[200px] text-sm"
-                          />
-                        </div>
+                        
                         <Button
                           variant="ghost"
                           size="sm"
@@ -308,7 +299,7 @@ const SujetsChoisisPage: React.FC = () => {
                   <Button 
                     className="gap-2 whitespace-nowrap"
                     onClick={() => setShowConfirmDialog(true)}
-                    disabled={isConfirming}
+                    disabled={isConfirming || !ouvert("CANDIDATURES")}
                   >
                     {isConfirming ? (
                       <>

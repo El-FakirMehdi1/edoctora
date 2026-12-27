@@ -1,3 +1,4 @@
+import { usePeriodes } from '@/components/Campagne';
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -67,6 +68,8 @@ interface Resultat {
 
 const NotificationsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
+  const {data: periodes}=usePeriodes()
+  const choixOuvert=periodes?.some(p=>p.action==='CHOIX' && p.etat==='Ouverte')
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [resultats, setResultats] = useState<Resultat[]>([]);
   const [showDossierModal, setShowDossierModal] = useState(false);
@@ -124,7 +127,7 @@ const NotificationsPage: React.FC = () => {
             ['RESULTAT_LP', 'RESULTAT_ACCEPTE'].includes(n.type?.toUpperCase() ?? ''));
           if (admission) {
             status = "accepted";
-          } else if (p.etat === "rejected" || p.rejected) {
+          } else if (notifData.some(n=>n.sujet?.id===p.sujet?.id && ['RESULTAT_NOT_ADMIS','RESULTAT_REJECT','RESULTAT_ABSENT'].includes(n.type||''))) {
             status = "rejected";
           }
 
@@ -266,6 +269,7 @@ const NotificationsPage: React.FC = () => {
               {notifications.map((notification) => {
                 if (notification.type && notification.type !== 'CONVOCATION') {
                   const libelles: Record<string, string> = {
+                    RESULTAT_ABSENT: 'Absent', RESULTAT_REJECT: 'Refus', RESULTAT_NOT_ADMIS: 'Non admis',
                     RESULTAT_LP: 'Liste principale', RESULTAT_LA: "Liste d'attente",
                     RESULTAT_ACCEPTE: 'Liste principale', RESULTAT_ATTENTE: "Liste d'attente",
                     INSCRIPTION_VALIDEE: 'Inscription validée', DOSSIER_INCOMPLET: 'Dossier à compléter'
@@ -401,7 +405,7 @@ const NotificationsPage: React.FC = () => {
                       {resultat.status === "accepted" && !resultat.selected && (
                         <Button
                           size="sm"
-                          disabled={choixEnCours || resultats.some(r => r.selected)} onClick={() => handleChooseSubject(resultat)}
+                          disabled={!choixOuvert || choixEnCours || resultats.some(r => r.selected)} onClick={() => handleChooseSubject(resultat)}
                         >
                           <CheckCircle className="w-4 h-4 mr-2" />
                           Confirmer ce sujet

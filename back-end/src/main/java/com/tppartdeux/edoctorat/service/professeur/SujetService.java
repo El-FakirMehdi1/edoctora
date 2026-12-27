@@ -138,7 +138,10 @@ public class SujetService {
                 .build();
     }
     public SujetResponse mapSujet(Sujet sujet) {
+        var labo = sujet.getProfesseur() == null ? null : sujet.getProfesseur().getLabo();
         return SujetResponse.builder()
+                .laboratoire(labo == null ? null : labo.getNomLaboratoire())
+                .cedTitre(labo == null || labo.getCed() == null ? null : labo.getCed().getTitre())
                 .dateDepot(sujet.getDateDepot())
                 .id(sujet.getId())
                 .titre(sujet.getTitre())

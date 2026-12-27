@@ -393,7 +393,10 @@ public class CandidatController {
     public ResponseEntity<Void> deletePostuler(@PathVariable Long id, java.security.Principal principal) {
         try {
             Candidat candidat = proprietaire(principal);
-            if (!modifiable(candidat, postulerService.findById(id).orElse(null))) return ResponseEntity.status(403).build();
+            var retrait = postulerService.findById(id).orElse(null);
+            if (retrait != null && modifiable(candidat, retrait) && examinerService.findByCandidat(candidat).stream()
+                    .anyMatch(e -> e.getSujet().getId().equals(retrait.getSujet().getId()))) return ResponseEntity.status(409).build();
+            if (!modifiable(candidat, retrait)) return ResponseEntity.status(403).build();
             postulerService.delete(id);
             return ResponseEntity.noContent().build();
         } catch (Exception e) {
@@ -424,6 +427,9 @@ public class CandidatController {
             List<Postuler> confirmedPostulations = postulerService.findByCandidat(titulaire).stream()
                     .filter(p -> ids.contains(p.getId()) && Boolean.TRUE.equals(p.getSujet().getPublier())).toList();
             if (confirmedPostulations.size() != ids.size()) return ResponseEntity.status(403).build();
+            if (!periodes.active("MODIFICATION") && postulerService.findByCandidat(titulaire).stream()
+                    .anyMatch(p -> Boolean.TRUE.equals(p.getConfirmed()))
+                    && confirmedPostulations.stream().anyMatch(p -> !Boolean.TRUE.equals(p.getConfirmed()))) return ResponseEntity.status(403).build();
             confirmedPostulations.forEach(p -> p.setConfirmed(true));
             List<PostulerResponse> responses = confirmedPostulations.stream()
                     .map(dtoMapper::toPostulerResponse).collect(Collectors.toList());
@@ -438,6 +444,31 @@ public class CandidatController {
     // --- NOTIFICATIONS ---
 
     // GET /api/candidat/notifications
+    @GetMapping("/suivi")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Map<String,Object> suivi(java.security.Principal principal) {
+        var user = userService.findByUsername(principal.getName()).orElseThrow();
+        var moi = candidatService.findByUser(user).orElseThrow();
+        var choix = postulerService.findByCandidat(moi);
+        var notes = examinerService.findByCandidat(moi);
+        var dossier = inscriptionService.findByCandidat(moi);
+        Map<String,Object> suivi = new java.util.LinkedHashMap<>();
+        suivi.put("total", choix.size());
+        suivi.put("confirmes", choix.stream().filter(p -> Boolean.TRUE.equals(p.getConfirmed())).count());
+        suivi.put("commentaire", moi.getCommentaireScolarite());
+        suivi.put("etat", moi.getEtatDossier());
+        suivi.put("inscription", dossier.isEmpty() ? "Aucun choix final" :
+                Boolean.TRUE.equals(dossier.getFirst().getValider()) ? "Validée" :
+                dossier.getFirst().getDateDiposeDossier() == null ? "En attente de dépôt" : "Dossier à compléter");
+        suivi.put("resultats", notes.stream().filter(e -> Boolean.TRUE.equals(e.getPublier()))
+                .map(e -> Map.of("sujet", e.getSujet().getTitre(), "decision", java.util.Objects.toString(e.getDecision(), "-"))).toList());
+        suivi.put("convocations", notificationService.findByCandidat(moi).stream()
+                .filter(n -> "CONVOCATION".equals(n.getType()) && n.getCommission()!=null && n.getSujet()!=null)
+                .map(n -> Map.of("sujet", n.getSujet().getTitre(), "jour", n.getCommission().getDateCommission(),
+                        "heure", n.getCommission().getHeure(), "lieu", n.getCommission().getLieu())).toList());
+        return suivi;
+    }
+
     @GetMapping("/notifications")
     public ResponseEntity<ResultDTO<NotificationResponse>> getCandidatNotifications(
             @RequestHeader("Authorization") String authHeader) {

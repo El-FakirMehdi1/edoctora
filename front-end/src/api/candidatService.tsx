@@ -45,6 +45,7 @@ export interface PostulationResponse {
 }
 
 export interface SujetResponse {
+  description?: string;
   id: number; titre?: string; intitule?: string; professeurNom?: string; professeurPrenom?: string;
   professeur?: { nom: string; prenom: string }; formationDoctoraleTitre?: string;
   formationDoctorale?: { titre: string; ced?: { titre: string } }; cedTitre?: string; laboratoireTitre?: string; laboratoire?: string;

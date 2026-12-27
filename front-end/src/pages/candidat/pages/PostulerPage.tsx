@@ -1,3 +1,4 @@
+import { usePeriodes } from '@/components/Campagne';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -35,6 +36,7 @@ import {
 } from '@/api/candidatService';
 
 interface Sujet {
+  description?: string;
   id: number;
   titre: string;
   professeur: {
@@ -88,6 +90,7 @@ const PostulerPage: React.FC = () => {
         // Map API response to component format
         const mappedSujets: Sujet[] = publishedSujets.map((s: SujetResponse) => ({
           id: s.id,
+          description: s.description,
           titre: s.titre || s.intitule || '',
           professeur: {
             nom: s.professeurNom || s.professeur?.nom || '',
@@ -169,11 +172,15 @@ const PostulerPage: React.FC = () => {
     }
   };
 
+  const {data: periodes} = usePeriodes()
+  const ouvert = periodes?.some(p=>p.action==='CANDIDATURES' && p.etat==='Ouverte')
+  const [ced,setCed]=React.useState('')
+  const [prof,setProf]=React.useState('')
   const filteredSujets = sujets.filter(s => {
     const matchLabo = s.laboratoire.toLowerCase().includes(searchLabo.toLowerCase());
     const matchSujet = s.titre.toLowerCase().includes(searchSujet.toLowerCase());
     const matchFormation = s.formationDoctorale.titre.toLowerCase().includes(searchFormation.toLowerCase());
-    return matchLabo && matchSujet && matchFormation;
+    return (!ced||s.formationDoctorale.ced.titre===ced) && (!prof||prof===s.professeur.prenom+" "+s.professeur.nom) && matchLabo && matchSujet && matchFormation;
   });
 
   const isSelected = (id: number) => selectedSujets.some(s => s.id === id);
@@ -212,6 +219,13 @@ const PostulerPage: React.FC = () => {
         </Link>
       </div>
 
+      <div className="flex flex-wrap gap-3">
+        <select aria-label="CED" className="rounded border p-2" value={ced} onChange={e=>setCed(e.target.value)}><option value="">Tous les CED</option>
+          {[...new Set(sujets.map(s=>s.formationDoctorale.ced.titre))].map(c=><option key={c}>{c}</option>)}</select>
+        <select aria-label="Professeur" className="rounded border p-2" value={prof} onChange={e=>setProf(e.target.value)}><option value="">Tous les professeurs</option>
+          {[...new Set(sujets.map(s=>s.professeur.prenom+' '+s.professeur.nom))].map(c=><option key={c}>{c}</option>)}</select>
+        {!ouvert && <p>Candidatures fermées · consultation uniquement</p>}
+      </div>
       {/* Instructions */}
       <Card className="border-blue-200 bg-blue-50">
         <CardContent className="p-4">
@@ -288,7 +302,7 @@ const PostulerPage: React.FC = () => {
               <TableBody>
                 {filteredSujets.map((sujet) => {
                   const selected = isSelected(sujet.id);
-                  const disabled = selectedSujets.length >= maxSujets && !selected;
+                  const disabled = !ouvert || (selected && !periodes?.some(p=>p.action==="MODIFICATION"&&p.etat==="Ouverte")) || selectedSujets.length >= maxSujets && !selected;
                   
                   return (
                     <TableRow
@@ -320,7 +334,7 @@ const PostulerPage: React.FC = () => {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm font-medium">{sujet.titre}</span>
+                        <details><summary className="cursor-pointer font-medium">{sujet.titre}</summary>{sujet.description||"Aucun descriptif"}</details>
                       </TableCell>
                       <TableCell>
                         <Badge variant="outline" className="text-xs">

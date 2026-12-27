@@ -1,3 +1,4 @@
+import Suivi from '@/components/Suivi';
 import { clearSession } from '@/utils/session';
 import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
@@ -53,7 +54,7 @@ const CandidatLayout: React.FC = () => {
           const parcours = await getCandidatParcours();
           const diplomesCount = parcours.results?.length || 0;
           const personalInfoCompleted = candidatData.cne && candidatData.cin ? 25 : 0;
-          const parcoursCompleted = Math.min((diplomesCount / 2) * 50, 50);
+          const parcoursCompleted = (diplomesCount ? 25 : 0) + (candidatData.pathCv ? 25 : 0) + (candidatData.pathPhoto ? 25 : 0);
           setProgressPercentage(Math.min(personalInfoCompleted + parcoursCompleted, 100));
         } catch { setProgressPercentage(25); }
 
@@ -177,6 +178,7 @@ const CandidatLayout: React.FC = () => {
 
           <main className="flex-1 lg:w-[70%]">
             <motion.div key={location.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+              <Suivi />
               <Outlet />
             </motion.div>
           </main>
