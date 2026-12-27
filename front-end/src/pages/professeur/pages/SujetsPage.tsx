@@ -180,17 +180,13 @@ const SujetsPage: React.FC = () => {
     );
   };
 
-  const formatDate = (dateString: string) => {
-    try {
-      const date = new Date(dateString);
-      return date.toLocaleDateString('fr-FR', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-      });
-    } catch {
-      return dateString;
-    }
+  const formatDate = (value: string | null | undefined) => {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '-';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return [pad(date.getDate()), pad(date.getMonth() + 1), date.getFullYear()].join('/')
+      + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
   };
 
   if (loading) {
@@ -264,7 +260,7 @@ const SujetsPage: React.FC = () => {
                     <TableCell>
                       {sujet.formationDoctorale?.titre || 'N/A'}
                     </TableCell>
-                    <TableCell>-</TableCell>
+                    <TableCell className="whitespace-nowrap">{formatDate(sujet.dateDepot)}</TableCell>
                     <TableCell>
                       {sujet.coDirecteur 
                         ? `${sujet.coDirecteur.prenom} ${sujet.coDirecteur.nom}`

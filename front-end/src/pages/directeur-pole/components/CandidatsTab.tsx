@@ -46,10 +46,10 @@ export const CandidatsTab: React.FC<CandidatsTabProps> = ({ candidatures, onView
         {candidatures.map((candidature) => (
           <TableRow key={candidature.id}>
             <TableCell className="font-medium max-w-xs truncate">{candidature.sujet.titre}</TableCell>
-            <TableCell>{candidature.sujet.professeur.nom} {candidature.sujet.professeur.prenom}</TableCell>
+            <TableCell>{candidature.sujet.professeur.prenom} {candidature.sujet.professeur.nom}</TableCell>
             <TableCell>
               {candidature.sujet.coDirecteur
-                ? `${candidature.sujet.coDirecteur.nom} ${candidature.sujet.coDirecteur.prenom}`
+                ? `${candidature.sujet.coDirecteur.prenom} ${candidature.sujet.coDirecteur.nom}`
                 : '-'}
             </TableCell>
             <TableCell>{candidature.candidat.cne}</TableCell>

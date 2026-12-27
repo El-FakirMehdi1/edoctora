@@ -35,8 +35,6 @@ public class GoogleOAuthService {
             GoogleIdToken.Payload payload = idToken.getPayload();
             String email = payload.getEmail();
             if (email == null || email.isBlank()) return Optional.empty();
-            String firstName = (String) payload.get("given_name");
-            String lastName = (String) payload.get("family_name");
 
 
             // Find user by email
@@ -69,8 +67,8 @@ public class GoogleOAuthService {
 
             AuthProfResponse response = AuthProfResponse.builder()
                     .email(email)
-                    .prenom(firstName)
-                    .nom(lastName)
+                    .prenom(user.getFirstName())
+                    .nom(user.getLastName())
                     .access(tokenResponse.getAccess())
                     .refresh(tokenResponse.getRefresh())
                     .role(tokenResponse.getRole())

@@ -20,6 +20,9 @@ class EDoctoratApplicationTests {
     @org.springframework.beans.factory.annotation.Autowired
     com.tppartdeux.edoctorat.controller.condidat.ScolariteController scolarite;
 
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.professeur.SujetService sujets;
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.DtoMapperService mapper;
+
     @Test
     void contexteUtiliseLaBaseIsolee() {
         em.unwrap(org.hibernate.Session.class).doWork(c -> assertTrue(c.getMetaData().getURL().startsWith("jdbc:h2:mem:")));
@@ -31,6 +34,8 @@ class EDoctoratApplicationTests {
         var preuve = org.mockito.Mockito.mock(com.google.api.client.googleapis.auth.oauth2.GoogleIdToken.class);
         var payload = new com.google.api.client.googleapis.auth.oauth2.GoogleIdToken.Payload();
         payload.setEmail("compte-multiple@example.invalid");
+        payload.set("given_name", "Google");
+        payload.set("family_name", "Externe");
         payload.setEmailVerified(true);
         org.mockito.Mockito.when(preuve.getPayload()).thenReturn(payload);
         org.mockito.Mockito.when(google.verify("reponse-de-test")).thenReturn(preuve);
@@ -39,6 +44,8 @@ class EDoctoratApplicationTests {
         assertTrue(oauth.authenticateWithGoogle("reponse-de-test").isEmpty());
         String codeLocal = java.util.UUID.randomUUID().toString();
         User user = new User();
+        user.setFirstName("PrenomLocal");
+        user.setLastName("NOMLOCAL");
         user.setUsername("compte-multiple-test");
         user.setEmail("compte-multiple@example.invalid");
         user.setPassword(encodeur.encode(codeLocal));
@@ -67,6 +74,13 @@ class EDoctoratApplicationTests {
         assertTrue(oauth.authenticateWithGoogle("reponse-de-test").isEmpty());
         payload.setEmailVerified(true);
         var session = oauth.authenticateWithGoogle("reponse-de-test").orElseThrow();
+        assertEquals("PrenomLocal", session.getPrenom());
+        assertEquals("NOMLOCAL", session.getNom());
+        em.flush();
+        em.clear();
+        var profil = em.find(User.class, user.getId());
+        assertEquals("PrenomLocal", profil.getFirstName());
+        assertEquals("NOMLOCAL", profil.getLastName());
         assertEquals("directeur_labo", session.getRole());
         assertEquals(java.util.Set.of("professeur", "directeur_labo"), jwt.rolesSignes(session.getAccess()));
         assertTrue(comptes.getUserInfoFromToken(session.getAccess(), "professeur").isPresent());
@@ -168,7 +182,13 @@ class EDoctoratApplicationTests {
         sujet.setPublier(false);
         sujet.setProfesseur(prof);
         sujet.setFormationDoctorale(formation);
+        var debutDepot = java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         em.persist(sujet);
+        em.flush();
+        var depot = sujet.getDateDepot();
+        assertNotNull(depot);
+        assertFalse(depot.isBefore(debutDepot));
+        assertFalse(depot.isAfter(java.time.LocalDateTime.now()));
         Commission commission = new Commission();
         commission.setLabo(labo);
         commission.setDateCommission(java.time.LocalDate.now().plusDays(2));
@@ -181,6 +201,12 @@ class EDoctoratApplicationTests {
         service.valider(commission.getId(), prof.getId());
         em.flush();
         em.clear();
+        var depose = em.find(Sujet.class, sujet.getId());
+        assertEquals(depot, sujets.mapSujet(depose).getDateDepot());
+        depose.setDescription("Modification");
+        em.flush();
+        em.clear();
+        assertEquals(depot, mapper.toSujetResponse(em.find(Sujet.class, sujet.getId())).getDateDepot());
         Commission relue = service.findById(commission.getId()).orElseThrow();
         assertEquals(StatutCommission.VALIDEE, relue.getStatut());
         assertEquals(1, relue.getSujets().size());

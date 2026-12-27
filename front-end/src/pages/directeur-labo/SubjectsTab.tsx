@@ -221,8 +221,8 @@ const SubjectsTab: React.FC<SubjectsTabProps> = ({
                         {filteredSujets.map((sujet) => (
                             <TableRow key={sujet.id}>
                                 <TableCell className="font-medium">{sujet.titre}</TableCell>
-                                <TableCell>{sujet.professeur.nom} {sujet.professeur.prenom}</TableCell>
-                                <TableCell>{sujet.coDirecteur?.nom} {sujet.coDirecteur?.prenom}</TableCell>
+                                <TableCell>{sujet.professeur.prenom} {sujet.professeur.nom}</TableCell>
+                                <TableCell>{sujet.coDirecteur?.prenom} {sujet.coDirecteur?.nom}</TableCell>
                                 <TableCell>{sujet.formationDoctorale.titre}</TableCell>
                                 <TableCell>{getPublicationBadge(sujet.publier)}</TableCell>
                                 <TableCell

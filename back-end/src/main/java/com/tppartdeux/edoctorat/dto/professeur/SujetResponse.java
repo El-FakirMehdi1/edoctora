@@ -16,6 +16,7 @@ public class SujetResponse {
     private Long id;
     private ProfesseurResponse professeur;
     private ProfesseurResponse coDirecteur;
+    private java.time.LocalDateTime dateDepot;
     private String titre;
     private String description;
     private FormationDoctoraleResponse formationDoctorale;

@@ -276,7 +276,6 @@ const DirecteurLaboInterface: React.FC = () => {
         formationDoctorale: { id: parseInt(sujetFormData.formationDoctorale) } as FormationDoctorale,
         description: sujetFormData.description,
         motsCles: '',
-        dateDepot: new Date().toISOString().split('T')[0],
         publier: false,
         pathFile: '',
         coDirecteur: sujetFormData.coDirecteur ? { id: parseInt(sujetFormData.coDirecteur) } as Professeur : null

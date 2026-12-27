@@ -139,6 +139,7 @@ public class SujetService {
     }
     public SujetResponse mapSujet(Sujet sujet) {
         return SujetResponse.builder()
+                .dateDepot(sujet.getDateDepot())
                 .id(sujet.getId())
                 .titre(sujet.getTitre())
                 .description(sujet.getDescription())

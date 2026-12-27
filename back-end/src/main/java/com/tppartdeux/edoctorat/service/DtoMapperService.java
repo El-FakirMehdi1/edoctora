@@ -106,6 +106,7 @@ public class DtoMapperService {
     public SujetResponse toSujetResponse(Sujet sujet) {
         if (sujet == null) return null;
         return SujetResponse.builder()
+                .dateDepot(sujet.getDateDepot())
                 .id(sujet.getId())
                 .titre(sujet.getTitre())
                 .description(sujet.getDescription())

@@ -306,10 +306,10 @@ const DirecteurCed = () => {
                           <TableRow key={sujet.id}>
                             <TableCell className="font-medium">{sujet.titre}</TableCell>
                             <TableCell className="max-w-xs truncate">{sujet.description}</TableCell>
-                            <TableCell>{sujet.professeur ? `${sujet.professeur.nom} ${sujet.professeur.prenom}` : '-'}</TableCell>
+                            <TableCell>{sujet.professeur ? `${sujet.professeur.prenom} ${sujet.professeur.nom}` : '-'}</TableCell>
                             <TableCell>
                               {sujet.coDirecteur 
-                                ? `${sujet.coDirecteur.nom} ${sujet.coDirecteur.prenom}` 
+                                ? `${sujet.coDirecteur.prenom} ${sujet.coDirecteur.nom}`
                                 : '-'}
                             </TableCell>
                             <TableCell>{getPublicationBadge(sujet.publier)}</TableCell>
