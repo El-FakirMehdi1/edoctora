@@ -1,3 +1,5 @@
+import { accessForRequest } from './authService';
+import { isTokenExpired } from '@/utils/authUtils';
 import { clearSession } from '@/utils/session';
 import axios from 'axios';
 
@@ -10,21 +12,25 @@ const instance = axios.create({
   withCredentials: false
 });
 
-// Request interceptor
-instance.interceptors.request.use(
-  (config) => {
-    // Try multiple token storage keys for compatibility
-    const token = localStorage.getItem('accessToken') || 
-                  localStorage.getItem('access_token') || 
-                  localStorage.getItem('token');
-    
-    if (token) {
+// La déclaration historique @types/axios ne reconnaît que les promesses de sa propre interface.
+type Configuration = Parameters<Parameters<typeof instance.interceptors.request.use>[0]>[0]
+const requetes = instance.interceptors.request as unknown as {
+  use: (ajouter:(config:Configuration)=>Promise<Configuration>)=>number
+}
+
+requetes.use(
+  async (config) => {
+    const present=localStorage.getItem('accessToken')
+    const token = present ? await accessForRequest() :
+      localStorage.getItem('access_token') || localStorage.getItem('token');
+    if (present && !token) throw new Error("Session expirée, reconnectez-vous.")
+    if (token && !isTokenExpired(token)) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    if(token && isTokenExpired(token)) {
+      throw new Error("Session expirée. Reconnectez-vous pour continuer.")
+    }
     return config;
-  },
-  (error) => {
-    return Promise.reject(error);
   }
 );
 
@@ -39,7 +45,7 @@ instance.interceptors.response.use(
     if (error.response) {
       // The server responded with a status code outside the 2xx range
       const { status } = error.response;
-      if (status === 401) {
+      if (status === 401 && originalRequest?.headers?.Authorization === "Bearer "+localStorage.getItem("accessToken")) {
         clearSession();
         window.location.assign('/login');
         return Promise.reject(error);

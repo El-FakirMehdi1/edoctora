@@ -151,9 +151,8 @@ public class ProfesseurController {
             }
 
             // 9. Créer une notification pour chaque candidat sélectionné
-            var verrou = persistence.find(Commission.class, commission.getId(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-            if (examinerService.findByCommissionAndSujet(verrou, sujet).stream().anyMatch(e -> e.getTransmisProf()!=null
-                    || Boolean.TRUE.equals(e.getValider()) || Boolean.TRUE.equals(e.getPublier()))) return ResponseEntity.status(409).build();
+
+            persistence.refresh(commission);
             if (commission.getStatut() != StatutCommission.VALIDEE
                     || !fenetres.contient("ENTRETIENS", commission.getDateCommission(), commission.getHeure())
                     || java.time.LocalDateTime.of(commission.getDateCommission(), commission.getHeure()).isBefore(java.time.LocalDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE))) {
@@ -589,8 +588,11 @@ public class ProfesseurController {
                     || !professeur.getId().equals(examiner.getSujet().getProfesseur().getId())) {
                 return ResponseEntity.status(403).build();
             }
+            if (java.time.LocalDateTime.of(commission.getDateCommission(),commission.getHeure()).isAfter(
+                    java.time.LocalDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE)))
+                return ResponseEntity.status(409).build();
             persistence.refresh(examiner, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-            if (!Float.isFinite(request.getNoteDossier()) || examiner.getTransmisProf() != null) return ResponseEntity.status(409).build();
+            if (examiner.getTransmisProf() != null) return ResponseEntity.status(409).build();
             if (examiner.getCommission().getStatut() != StatutCommission.VALIDEE
                     || Boolean.TRUE.equals(examiner.getPublier()) || Boolean.TRUE.equals(examiner.getValider())) {
                 return ResponseEntity.status(409).build();

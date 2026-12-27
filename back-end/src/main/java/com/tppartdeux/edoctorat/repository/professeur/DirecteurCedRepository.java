@@ -36,6 +36,7 @@ public interface DirecteurCedRepository
         SELECT DISTINCT p.candidat
         FROM Postuler p
         WHERE p.sujet.formationDoctorale.ced.id = :cedId
+        AND p.sujet.professeur.labo.ced.id = :cedId
         """)
     List<Candidat> findCandidatsByCedId(
             @Param("cedId") Long cedId
@@ -47,6 +48,7 @@ public interface DirecteurCedRepository
         SELECT s
         FROM Sujet s
         WHERE s.formationDoctorale.ced.id = :cedId
+        AND s.professeur.labo.ced.id = :cedId
         AND s.publier = true
         """)
     List<Sujet> findSujetsByCedId(
@@ -59,6 +61,9 @@ public interface DirecteurCedRepository
         SELECT e
         FROM Examiner e
         WHERE e.sujet.formationDoctorale.ced.id = :cedId
+        AND e.sujet.professeur.labo.ced.id = :cedId
+        AND e.commission.labo.id = e.sujet.professeur.labo.id
+        AND (e.valider = true OR e.publier = true)
         """)
     List<Examiner> findResultatsByCedId(
             @Param("cedId") Long cedId
@@ -70,6 +75,7 @@ public interface DirecteurCedRepository
         SELECT i
         FROM Inscription i
         WHERE i.sujet.formationDoctorale.ced.id = :cedId
+        AND i.sujet.professeur.labo.ced.id = :cedId
         AND i.valider = true
         """)
     List<Inscription> findInscritsValidesByCedId(

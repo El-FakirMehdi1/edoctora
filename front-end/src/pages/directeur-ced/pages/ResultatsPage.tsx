@@ -1,3 +1,4 @@
+import Bilan from '@/components/Bilan'
 import React, { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -49,6 +50,8 @@ const ResultatsPage: React.FC = () => {
   ).length;
 
   return (
+    <>
+    <Bilan role="ced" />
     <Card>
       <CardContent className="p-6">
         <div className="relative mb-6">
@@ -88,6 +91,7 @@ const ResultatsPage: React.FC = () => {
         </div>
       </CardContent>
     </Card>
+    </>
   );
 };
 

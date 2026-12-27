@@ -1,24 +1,25 @@
 import { API_BASE_URL, GOOGLE_OAUTH_ENDPOINT } from '@/config/auth';
 
-// Utility function to check if token is expired
-const isTokenExpired = (token: string): boolean => {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    const currentTime = Math.floor(Date.now() / 1000);
-    return payload.exp < currentTime;
-  } catch (error) {
-    return true; // If we can't parse the token, assume it's invalid/expired
-  }
-};
+import { getTokenExpiration, isTokenExpired } from '@/utils/authUtils';
+import { clearSession } from '@/utils/session';
 
-// Utility function to refresh access token
-const refreshAccessToken = async (): Promise<string | null> => {
-  const refreshToken = localStorage.getItem('refreshToken');
-  if (!refreshToken) {
-    console.warn('No refresh token available');
-    return null;
-  }
+let inFlight: { session:string; promise:Promise<string|null> } | undefined
 
+// Les écrans protégés et les requêtes simultanées partagent le renouvellement signé par Spring.
+export function accessForRequest():Promise<string|null> {
+  const access = localStorage.getItem('accessToken')
+  const session = localStorage.getItem('refreshToken')
+  if (!session || !access || (getTokenExpiration(access) ?? 0) > Date.now()/1000+5)
+    return Promise.resolve(access)
+  if (inFlight?.session === session) return inFlight.promise
+  const promise = refreshAccessToken(session).finally(()=>{
+    if(inFlight?.session === session) inFlight=undefined
+  })
+  inFlight={session,promise}
+  return promise
+}
+
+const refreshAccessToken = async (refreshToken:string): Promise<string | null> => {
   try {
     const response = await fetch(`${API_BASE_URL}/api/token/refresh/`, {
       method: 'POST',
@@ -28,43 +29,23 @@ const refreshAccessToken = async (): Promise<string | null> => {
       body: JSON.stringify({ refresh: refreshToken }),
     });
 
-    if (response.ok) {
-      const data = await response.json();
-      if (data.access) {
-        localStorage.setItem('accessToken', data.access);
-        return data.access;
-      } else {
-        console.error('Refresh token response missing access token');
-        return null;
-      }
-    } else {
-      const errorData = await response.json().catch(() => ({}));
-      console.error('Token refresh failed:', response.status, errorData);
-      
-      // If refresh fails, clear tokens and redirect to login
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      window.location.href = '/login';
-      return null;
+    if (refreshToken !== localStorage.getItem('refreshToken')) return null
+    if (!response.ok) {
+      if (response.status===401 || response.status===403) clearSession()
+      return null
     }
-  } catch (error) {
-    console.error('Error refreshing token:', error);
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    window.location.href = '/login';
-    return null;
+    const data=await response.json()
+    if (!data.access || isTokenExpired(data.access) || refreshToken !== localStorage.getItem('refreshToken')) return null
+    localStorage.setItem('accessToken',data.access)
+    return data.access
+  } catch {
+    return null
   }
 };
 
 // Utility function to get auth headers with automatic token refresh
 const getAuthHeaders = async () => {
-  let token = localStorage.getItem('accessToken');
-
-  // Check if token exists and is expired
-  if (token && isTokenExpired(token)) {
-    token = await refreshAccessToken();
-  }
-
+  const token = await accessForRequest();
   return {
     'Content-Type': 'application/json',
     'Authorization': `Bearer ${token}`

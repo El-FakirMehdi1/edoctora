@@ -18,14 +18,27 @@ import {
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import Header from '@/components/layout/Header';
-import { getCandidatInfo, getCandidatNotifications, getCandidatParcours } from '@/api/candidatService';
+import { getCandidatFile, getCandidatInfo, getCandidatNotifications, getCandidatParcours } from '@/api/candidatService';
 
 const CandidatLayout: React.FC = () => {
   const [candidatInfo, setCandidatInfo] = useState<Awaited<ReturnType<typeof getCandidatInfo>> | null>(null);
+  const location = useLocation();
+  const [photo,setPhoto]=useState<string>()
+  const photoDisponible=candidatInfo?.pathPhoto
+  useEffect(()=>{
+    let url:string|undefined
+    let actif=true
+    setPhoto(undefined)
+    if(photoDisponible) getCandidatFile('photo').then(image=>{
+      if(!actif)return
+      url=URL.createObjectURL(image)
+      setPhoto(url)
+    }).catch(()=>{if(actif)setPhoto(undefined)})
+    return ()=>{actif=false;if(url)URL.revokeObjectURL(url)}
+  },[photoDisponible,location.pathname])
   const [notificationCount, setNotificationCount] = useState(0);
   const [progressPercentage, setProgressPercentage] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const location = useLocation(); // <-- ÉCOUTE LES CHANGEMENTS DE PAGE
 
   useEffect(() => {
     const fetchCandidatData = async () => {
@@ -102,7 +115,7 @@ const CandidatLayout: React.FC = () => {
               <Card className="overflow-hidden">
                 <div className="bg-gradient-to-r from-primary to-primary/80 p-6 text-center">
                   <Avatar className="w-20 h-20 mx-auto border-4 border-white shadow-lg">
-                   <AvatarImage src={candidatInfo?.pathPhoto ? `/api/candidat/info/photo/file` : undefined} />
+                   <AvatarImage src={photo} />
                     <AvatarFallback className="text-lg font-semibold bg-white text-primary">
                       {candidatInfo ? getInitials(candidatInfo.nom, candidatInfo.prenom) : 'C'}
                     </AvatarFallback>

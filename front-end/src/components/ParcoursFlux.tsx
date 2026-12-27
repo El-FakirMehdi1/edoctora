@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button'
 
 type Entree=Pick<Ligne,'sujet'|'candidat'|'candidatId'>&{confirme:boolean;inscrit:boolean}
 
-export default function ParcoursFlux({role}:{role:Role}){
+export default function ParcoursFlux({role,initial=""}:{role:Role;initial?:string}){
   const [path,change]=useState<string[]>([])
   const [q,search]=useState('')
-  const [mode,set]=useState('')
+  const [mode,set]=useState(initial)
   const query=useQuery({queryKey:['parcours-flux',role],gcTime:0,queryFn:async()=>(await api.get<Entree[]>('/api/flux/'+role+'/parcours')).data})
   if(query.error)return <p>{erreur(query.error)}</p>
   if(!query.data)return <p>Chargement du périmètre…</p>
@@ -26,7 +26,7 @@ export default function ParcoursFlux({role}:{role:Role}){
     a.href=URL.createObjectURL(file);a.download='doctorat-'+(mode||'parcours')+'.csv';a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),10000)
   }
-  return <details className="mb-4 space-y-3 rounded-lg border bg-card p-4">
+  return <details open={initial!==""||undefined} className="mb-4 space-y-3 rounded-lg border bg-card p-4">
     <summary className="cursor-pointer font-semibold">Sujets, candidatures et inscriptions par branche</summary>
     <AcademicTree rows={query.data} path={path} change={change} start={role==='labo'?2:role==='ced'?1:0}/>
     <div className="flex flex-wrap items-center gap-3">

@@ -78,7 +78,7 @@ const PostulerPage: React.FC = () => {
         // Fetch configuration for max subjects
         try {
           const config = await getBaseConfig();
-          setMaxSujets(config.maxSujetPostuler || 3);
+          setMaxSujets(Math.min(3,config.maxSujetPostuler || 3));
         } catch (configErr) {
           console.error('Error fetching config:', configErr);
         }
@@ -88,6 +88,11 @@ const PostulerPage: React.FC = () => {
         const publishedSujets = sujetsResponse.results || [];
         
         // Map API response to component format
+        while (publishedSujets.length < sujetsResponse.count && publishedSujets.length > 0) {
+          const suite=await getPublishedSubjects(100,publishedSujets.length)
+          if(!suite.results?.length)break
+          publishedSujets.push(...suite.results)
+        }
         const mappedSujets: Sujet[] = publishedSujets.map((s: SujetResponse) => ({
           id: s.id,
           description: s.description,
@@ -99,7 +104,7 @@ const PostulerPage: React.FC = () => {
           formationDoctorale: {
             titre: s.formationDoctoraleTitre || s.formationDoctorale?.titre || '',
             ced: {
-              titre: s.cedTitre || s.formationDoctorale?.ced?.titre || ''
+              titre: s.cedTitre || ''
             }
           },
           laboratoire: s.laboratoireTitre || s.laboratoire || ''
@@ -235,7 +240,6 @@ const PostulerPage: React.FC = () => {
               <p className="font-medium">Instructions pour postuler:</p>
               <ul className="list-disc list-inside space-y-1">
                 <li>Vous pouvez choisir jusqu'à {maxSujets} sujets maximum</li>
-                <li>Importez votre projet de thèse pour chaque sujet choisi</li>
                 <li>Consultez régulièrement vos notifications pour les résultats</li>
               </ul>
             </div>

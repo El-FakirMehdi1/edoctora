@@ -54,7 +54,7 @@ export default function Coordonnateur() {
         </div>
       </CardHeader>
       <CardContent>
-        {erreur ? <p role="alert">Acc?s refus? ou inscriptions indisponibles.</p> :
+        {erreur ? <p role="alert">Accès refusé ou inscriptions indisponibles.</p> :
           !visibles ? <p>Chargement...</p> : !visibles.length ? <p>Aucune inscription valid?e.</p> :
           <Table>
             <TableHeader><TableRow>
@@ -65,7 +65,7 @@ export default function Coordonnateur() {
               <TableCell>{i.cne}</TableCell><TableCell>{i.prenom} {i.nom}</TableCell>
               <TableCell>{i.sujet}</TableCell><TableCell>{i.responsable}</TableCell>
               <TableCell>{i.formation}</TableCell><TableCell>{i.depot || '-'}</TableCell>
-              <TableCell><Badge variant="secondary">{i.valider ? 'Valid?e' : 'En attente'}</Badge></TableCell>
+              <TableCell><Badge variant="secondary">{i.valider ? 'Validée' : 'En attente'}</Badge></TableCell>
             </TableRow>)}</TableBody>
           </Table>}
       </CardContent>

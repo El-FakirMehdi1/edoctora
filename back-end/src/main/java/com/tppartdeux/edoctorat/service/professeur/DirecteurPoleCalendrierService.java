@@ -23,19 +23,23 @@ public class DirecteurPoleCalendrierService {
             directeurPoleCalendrierRepository;
 
     private static final java.util.Map<String, List<String>> APRES = java.util.Map.ofEntries(
+            java.util.Map.entry("SUJETS", List.of("PROPOSITION")),
             java.util.Map.entry("CANDIDATURES", List.of("SUJETS")),
             java.util.Map.entry("CONVOCATIONS", List.of("CANDIDATURES")),
             java.util.Map.entry("ENTRETIENS", List.of("CONVOCATIONS")),
-            java.util.Map.entry("NOTES", List.of("CANDIDATURES")),
+            java.util.Map.entry("NOTES", List.of("CANDIDATURES","CONVOCATIONS")),
             java.util.Map.entry("LP", List.of("NOTES","ENTRETIENS")),
             java.util.Map.entry("LA", List.of("NOTES","ENTRETIENS")),
             java.util.Map.entry("CHOIX", List.of("LP")),
             java.util.Map.entry("DEPOT", List.of("LP")),
-            java.util.Map.entry("INSCRIPTION", List.of("LP")));
+            java.util.Map.entry("INSCRIPTION", List.of("LP","CHOIX")));
 
     public void diffuser() {
         var lignes = findAll().stream().filter(p -> reconnue(p.getAction())).toList();
         if (lignes.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Calendrier vide");
+        if (lignes.stream().anyMatch(p -> "MODIFICATION".equals(p.getAction()))
+                && lignes.stream().noneMatch(p -> "CANDIDATURES".equals(p.getAction())))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Définissez la fenêtre de candidature avant diffusion");
         lignes.forEach(this::verifierCalendrier);
         lignes.forEach(p -> p.setDiffuse(true));
     }
@@ -51,7 +55,7 @@ public class DirecteurPoleCalendrierService {
                 || DirecteurPoleCalendrier.ZONE.getRules().getValidOffsets(p.getDateFin().atTime(p.getHeureFin())).size()!=1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code ou horaires invalides, ambigus ou absents");
         for (var autre : findAll()) {
-            if (autre.getId().equals(p.getId())) continue;
+            if (java.util.Objects.equals(autre.getId(), p.getId())) continue;
             String a = autre.getAction(), b = p.getAction();
             if (a.equals(b)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Période déjà renseignée : " + a);
             if (APRES.getOrDefault(b,List.of()).contains(a) && p.debut().isBefore(autre.fin())

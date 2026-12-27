@@ -302,6 +302,7 @@ public class DirecteurLaboController {
 
 
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/commission/{id}/valider/")
     public ResponseEntity<?> validerCommission(@PathVariable Long id, java.security.Principal principal) {
 
@@ -309,6 +310,10 @@ public class DirecteurLaboController {
             if (principal == null) return ResponseEntity.status(401).build();
             Professeur directeur = currentProfessor(principal);
             if (directeur == null) return ResponseEntity.status(403).build();
+            var avant = commissionService.verrouiller(id).orElseThrow();
+            if (!dirige(directeur,avant.getLabo())) return ResponseEntity.status(403).build();
+            if (!fenetres.contient("ENTRETIENS",avant.getDateCommission(),avant.getHeure()))
+                return ResponseEntity.status(409).body(Map.of("message","Entretien hors calendrier"));
             Commission commission = commissionService.valider(id, directeur.getId());
 
             return ResponseEntity.ok(commissionResponse(commission));
@@ -373,6 +378,8 @@ public class DirecteurLaboController {
             commission.setDateCommission(LocalDate.parse(body.get("dateCommission").toString()));
             commission.setHeure(LocalTime.parse(body.get("heure").toString()));
             commission.setLieu(body.get("lieu").toString().trim());
+            if (!fenetres.contient("ENTRETIENS",commission.getDateCommission(),commission.getHeure()))
+                return ResponseEntity.status(409).body(Map.of("message","Entretien hors calendrier"));
             if (commission.getLieu().isBlank()) return ResponseEntity.badRequest().build();
 
             Composition selection = composition(body, labo);
@@ -417,6 +424,8 @@ public class DirecteurLaboController {
                 existing.setLieu((String) body.get("lieu"));
             }
 
+            if (!fenetres.contient("ENTRETIENS",existing.getDateCommission(),existing.getHeure()))
+                throw new IllegalArgumentException("Entretien hors calendrier");
             if (existing.getLieu() == null || existing.getLieu().isBlank()) throw new IllegalArgumentException();
             if (body.containsKey("participantIds") || body.containsKey("sujetIds")) {
                 if (!body.containsKey("participantIds") || !body.containsKey("sujetIds")) throw new IllegalArgumentException();

@@ -44,7 +44,7 @@ const InscritsPage: React.FC = () => {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'rapport-inscriptions.xlsx';
+      a.download = 'rapport-inscriptions.csv';
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);

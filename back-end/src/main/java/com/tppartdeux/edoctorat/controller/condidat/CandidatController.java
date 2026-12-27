@@ -165,11 +165,18 @@ public class CandidatController {
             @RequestHeader("Authorization") String authHeader,
             @PathVariable String type) throws IOException {
         String token = authHeader.replace("Bearer ", "");
-        Resource file = candidatFileService.getFile(token, type);
-        MediaType contentType = MediaType.parseMediaType(Files.probeContentType(file.getFile().toPath()));
+        Resource file;
+        try {
+            file = candidatFileService.getFile(token, type);
+        } catch (java.io.FileNotFoundException | java.util.NoSuchElementException manque) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalArgumentException typeInvalide) {
+            return ResponseEntity.badRequest().build();
+        }
+        MediaType contentType = MediaType.parseMediaType(java.util.Objects.toString(Files.probeContentType(file.getFile().toPath()),"application/octet-stream"));
         String disposition = "cv".equals(type) ? "attachment" : "inline";
 
-        return ResponseEntity.ok()
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
                 .contentType(contentType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition + "; filename=\"" + file.getFilename() + "\"")
                 .body(file);
@@ -292,12 +299,14 @@ public class CandidatController {
 
     // --- SUJETS PUBLIÉS ---
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     @GetMapping("/get-published-subjects")
     public ResponseEntity<ResultDTO<SujetResponse>> getPublishedSubjects(
             @RequestParam(defaultValue = "10") Integer limit,
             @RequestParam(defaultValue = "0") Integer offset) {
 
-        List<Sujet> sujetsList = sujetService.findByPublier(true);
+        List<Sujet> sujetsList = sujetService.findByPublier(true).stream()
+                .sorted(java.util.Comparator.comparing(Sujet::getId)).toList();
         int start = Math.min(Math.max(0, offset), sujetsList.size());
         int end = start + Math.min(Math.max(0, limit), sujetsList.size() - start);
 
@@ -312,6 +321,7 @@ public class CandidatController {
 
     // --- POSTULATIONS ---
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     @GetMapping("/postules/")
     public ResponseEntity<ResultDTO<PostulerResponse>> getCandidatPostules(@RequestHeader("Authorization") String authHeader) {
         try {
@@ -375,6 +385,8 @@ public class CandidatController {
             Postuler postuler = postulerService.findById(id).orElse(null);
             if (postuler == null) return ResponseEntity.notFound().build();
 
+            if (postuler.getCandidat()==null || !postuler.getCandidat().getId().equals(titulaire.getId()))
+                return ResponseEntity.status(403).build();
             if (!modifiable(titulaire, postuler)) return ResponseEntity.status(403).build();
             if (body.containsKey("pathFile") && !java.util.Objects.equals(body.get("pathFile"), postuler.getPathFile())) {
                 return ResponseEntity.badRequest().build();
@@ -444,6 +456,23 @@ public class CandidatController {
     // --- NOTIFICATIONS ---
 
     // GET /api/candidat/notifications
+    @PostMapping("/depot")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<Void> declarerDepot(java.security.Principal principal) {
+        periodes.exiger("DEPOT");
+        var moi = proprietaire(principal);
+        var inscriptions = inscriptionService.findByCandidat(moi);
+        if (inscriptions.size()!=1) return ResponseEntity.status(409).build();
+        var dossier = inscriptions.getFirst();
+        var sujet = dossier.getSujet().getId();
+        if (Boolean.TRUE.equals(dossier.getValider()) || postulerService.findByCandidat(moi).stream()
+                .noneMatch(p -> Boolean.TRUE.equals(p.getSelected()) && sujet.equals(p.getSujet().getId())))
+            return ResponseEntity.status(409).build();
+        if (dossier.getDateDiposeDossier()==null)
+            dossier.setDateDiposeDossier(java.time.LocalDate.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE));
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/suivi")
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Map<String,Object> suivi(java.security.Principal principal) {
@@ -459,13 +488,13 @@ public class CandidatController {
         suivi.put("etat", moi.getEtatDossier());
         suivi.put("inscription", dossier.isEmpty() ? "Aucun choix final" :
                 Boolean.TRUE.equals(dossier.getFirst().getValider()) ? "Validée" :
-                dossier.getFirst().getDateDiposeDossier() == null ? "En attente de dépôt" : "Dossier à compléter");
+                dossier.getFirst().getDateDiposeDossier() == null ? "En attente de dépôt" : moi.getEtatDossier()==null ? "Dépôt déclaré" : "Dossier à compléter");
         suivi.put("resultats", notes.stream().filter(e -> Boolean.TRUE.equals(e.getPublier()))
-                .map(e -> Map.of("sujet", e.getSujet().getTitre(), "decision", java.util.Objects.toString(e.getDecision(), "-"))).toList());
+                .map(e -> Map.of("reference",e.getId(),"sujet", e.getSujet().getTitre(), "decision", java.util.Objects.toString(e.getDecision(), "-"))).toList());
         suivi.put("convocations", notificationService.findByCandidat(moi).stream()
                 .filter(n -> "CONVOCATION".equals(n.getType()) && n.getCommission()!=null && n.getSujet()!=null)
-                .map(n -> Map.of("sujet", n.getSujet().getTitre(), "jour", n.getCommission().getDateCommission(),
-                        "heure", n.getCommission().getHeure(), "lieu", n.getCommission().getLieu())).toList());
+                .map(n -> Map.of("sujet", n.getSujet().getTitre(), "jour", java.util.Objects.toString(n.getCommission().getDateCommission(),"-"),
+                        "heure", java.util.Objects.toString(n.getCommission().getHeure(),"-"), "lieu", java.util.Objects.toString(n.getCommission().getLieu(),"-"))).toList());
         return suivi;
     }
 

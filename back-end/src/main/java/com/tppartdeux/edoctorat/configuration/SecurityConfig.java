@@ -69,11 +69,12 @@ public class SecurityConfig {
                                 "/api/createCandidat", "/api/test-registration", "/api/debug-user/**",
                                 "/uploads/**", "/api/uploads/**").denyAll()
                         .requestMatchers("/api/flux/**").authenticated()
-                        .requestMatchers("/api/pole/**", "/api/publier-liste-principale", "/api/publication/**").hasRole("DIRECTEUR_POLE")
+                        .requestMatchers("/api/pole/**", "/api/publier-liste-principale", "/api/publier-liste-attente", "/api/publication/**").hasRole("DIRECTEUR_POLE")
+                        .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/public/campagne").permitAll()
                         .requestMatchers("/api/campagne").authenticated()
                         .requestMatchers("/api/candidat/**").hasRole("CANDIDAT")
                         .requestMatchers("/api/scolarite/**").hasRole("SCOLARITE")
-                        .requestMatchers("/api/get-ced-*/", "/api/download-registration-report").hasRole("DIRECTEUR_CED")
+                        .requestMatchers("/api/get-ced-*/", "/api/download-registration-report","/api/download-registration-report/").hasRole("DIRECTEUR_CED")
                         .requestMatchers("/api/get-all-*/",
                                 "/api/publier-*/", "/api/publier-liste-*/", "/api/download-pole-registration-report/").hasRole("DIRECTEUR_POLE")
                         .requestMatchers("/api/directeur-labo/**", "/api/labo/**", "/api/labo_*",

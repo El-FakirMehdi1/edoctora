@@ -10,6 +10,21 @@ import static org.mockito.Mockito.*;
 
 class PeriodesAdmissionTest {
     @Test
+    void verifieLesHeuresEtLeFuseau() {
+        var calendrier = mock(DirecteurPoleCalendrierService.class);
+        var service = new PeriodesAdmission(calendrier);
+        var date = LocalDate.of(2026,1,5);
+        var p = DirecteurPoleCalendrier.builder().action("ENTRETIENS").diffuse(true).pour("Tous")
+                .dateDebut(date).dateFin(date).heureDebut(java.time.LocalTime.of(9,15))
+                .heureFin(java.time.LocalTime.of(11,0)).build();
+        when(calendrier.findAll()).thenReturn(List.of(p));
+        assertEquals("Africa/Casablanca",p.debut().getZone().getId());
+        assertTrue(service.contient("ENTRETIENS",date,java.time.LocalTime.of(9,15)));
+        assertFalse(service.contient("ENTRETIENS",date,java.time.LocalTime.of(9,14)));
+        assertFalse(service.contient("ENTRETIENS",date,java.time.LocalTime.of(11,0)));
+    }
+
+    @Test
     void verifieBornesEtPublics() {
         var calendrier = mock(DirecteurPoleCalendrierService.class);
         var service = new PeriodesAdmission(calendrier);

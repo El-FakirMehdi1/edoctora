@@ -3,7 +3,6 @@ package com.tppartdeux.edoctorat.service.professeur;
 import com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.*;
 

@@ -19,7 +19,7 @@ export default function Campagne(){
   const [draft,set]=useState(vide)
   const [msg,info]=useState('')
   const [busy,lock]=useState(false)
-  const q=useQuery({queryKey:['brouillons'],queryFn:async()=>(await api.get<Periode[]>('/api/pole/periodes')).data})
+  const q=useQuery({queryKey:['brouillons'],gcTime:0,refetchInterval:30000,queryFn:async()=>(await api.get<Periode[]>('/api/pole/periodes')).data})
   async function save(diffuser=false){
     if(diffuser&&!window.confirm('Diffuser toutes les périodes enregistrées et appliquer les restrictions ?'))return
     lock(true)
@@ -40,7 +40,7 @@ export default function Campagne(){
         {Object.entries(etapes).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select>
       {(['Debut','Fin'] as const).map(k=><label key={k}>{k==='Debut'?'Début':'Fin'}
-        <input className="block rounded border p-2" required type="datetime-local" value={draft['date'+k]+'T'+draft['heure'+k]} onChange={e=>{
+        <input className="block rounded border p-2" required type="datetime-local" value={draft['date'+k]&&draft['heure'+k]?draft['date'+k]+'T'+draft['heure'+k]:''} onChange={e=>{
           const [date,heure]=e.target.value.split('T')
           set({...draft,['date'+k]:date,['heure'+k]:heure})
         }}/>

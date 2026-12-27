@@ -292,7 +292,7 @@ const SujetsChoisisPage: React.FC = () => {
                       <p className="font-medium text-gray-900">Confirmez vos choix</p>
                       <p className="text-sm text-gray-600">
                         Une fois confirmés, vos choix de sujets seront envoyés aux professeurs concernés. 
-                        Vous ne pourrez plus modifier votre sélection.
+                        Les retraits restent possibles pendant la période de modification.
                       </p>
                     </div>
                   </div>
@@ -345,7 +345,7 @@ const SujetsChoisisPage: React.FC = () => {
             <DialogTitle>Confirmer vos choix de sujets</DialogTitle>
             <DialogDescription>
               Vous êtes sur le point de confirmer vos choix de sujets de thèse. 
-              Cette action est irréversible.
+              Chaque nouveau choix doit être confirmé avant la clôture.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">

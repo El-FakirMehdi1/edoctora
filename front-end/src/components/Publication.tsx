@@ -28,8 +28,10 @@ export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()
     && (!filters.status||filters.status===(r.publie?'Publié':r.eligible?'Éligible':'Incomplet'))
     && [r.candidat,r.candidatId,r.sujet.titre,r.sujet.professeur].join(' ').toLowerCase().includes(q.toLowerCase()))
   const allowed=visible.filter(r=>r.eligible&&!r.publie)
-  const selected=allowed.filter(r=>ids.includes(r.id))
+  const checked=new Set(ids)
+  const selected=allowed.filter(r=>checked.has(r.id))
   const publish=async()=>{
+    if(busy||!selected.length)return
     if(!window.confirm('Confirmer la publication de '+selected.length+' élément(s) ?'))return
     setBusy(true)
     try{
@@ -62,7 +64,7 @@ export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()
     <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead className="bg-muted"><tr>{['Choix',...(liste?['Candidat','Dossier / entretien','Décision']:[]),'Sujet','Professeur','Laboratoire','CED','Formation','Dépôt','Statut'].map(t=><th key={t} className="p-3">{t}</th>)}</tr></thead>
       <tbody>{(preview?selected:visible).map(({sujet:s,...r})=><tr className="border-b" key={r.id}>
-        <td className="p-3"><input type="checkbox" aria-label={'Sélectionner '+s.titre+' '+r.id} checked={r.publie?false:ids.includes(r.id)} disabled={preview||!r.eligible||r.publie} onChange={e=>select(e.target.checked?[...ids,r.id]:ids.filter(x=>x!==r.id))}/></td>
+        <td className="p-3"><input type="checkbox" aria-label={'Sélectionner '+s.titre+' '+r.id} checked={r.publie?false:checked.has(r.id)} disabled={preview||!r.eligible||r.publie} onChange={e=>select(e.target.checked?[...ids,r.id]:ids.filter(x=>x!==r.id))}/></td>
         {liste&&<><td>{r.candidat} · {r.candidatId}</td><td>{r.dossier??'-'} / {r.entretien??'-'}</td><td>{r.decision}</td></>}
         <td className="min-w-48 p-3"><details><summary className="cursor-pointer text-primary">{s.titre} · #{s.id}</summary>{s.description||'Description indisponible'}</details></td>
         {[s.professeur,s.laboratoire,s.ced,s.formation,s.dateDepot?.slice(0,16).replace('T',' ')].map((x,i)=><td className="p-2" key={i}>{x||'—'}</td>)}
@@ -75,7 +77,7 @@ export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()
 
 export default function Publication(){
   const client=useQueryClient()
-  const query=useQuery({queryKey:['publication-sujets'],queryFn:async()=>(await api.get<Fiche[]>('/api/publication/sujets')).data})
+  const query=useQuery({queryKey:['publication-sujets'],gcTime:0,queryFn:async()=>(await api.get<Fiche[]>('/api/publication/sujets')).data})
   if(query.isLoading)return <p>Chargement des sujets…</p>
   if(query.error)return <p role="alert">{erreur(query.error)}</p>
   return <Tableau rows={(query.data||[]).map(s=>({...s,sujet:s}))} refresh={()=>client.invalidateQueries({queryKey:['publication-sujets']})}/>

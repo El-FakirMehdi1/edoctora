@@ -1,15 +1,25 @@
-import React from 'react';
-import { ClipboardList } from 'lucide-react';
+import ParcoursFlux from '@/components/ParcoursFlux'
+import api from '@/api/api'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 
-export const InscriptionTab: React.FC = () => {
-  return (
-    <div className="text-center py-12">
-      <ClipboardList className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
-      <h3 className="text-xl font-semibold mb-2">Gestion des Inscriptions</h3>
-      <p className="text-muted-foreground max-w-md mx-auto">
-        Cette section permettra de gérer les inscriptions des doctorants.
-        Fonctionnalité en cours de développement.
-      </p>
-    </div>
-  );
-};
+export function InscriptionTab() {
+  const [msg,set]=useState('')
+  async function rapport(){
+    set('Préparation du rapport…')
+    try{
+      const res=await api.get<Blob>('/api/download-pole-registration-report/',{responseType:'blob'})
+      const lien=document.createElement('a')
+      lien.href=URL.createObjectURL(res.data)
+      lien.download='inscrits-pole.csv'
+      lien.click()
+      setTimeout(()=>URL.revokeObjectURL(lien.href),30000)
+      set('')
+    }catch{set('Le rapport est indisponible.')}
+  }
+  return <section className="space-y-4">
+    <Button onClick={rapport}>Rapport global des inscrits validés (CSV)</Button>
+    <p role="status">{msg}</p>
+    <ParcoursFlux role="pole" initial="inscrits"/>
+  </section>
+}

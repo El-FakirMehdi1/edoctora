@@ -119,6 +119,7 @@ public class DirecteurPoleController {
         List<ResultatCedResponse> resultats =
                 examinerService.findAll()
                         .stream()
+                        .filter(e -> e.getTransmisCed()!=null || Boolean.TRUE.equals(e.getPublier()))
                         .map(e -> new ResultatCedResponse(
 
                                 e.getCandidat().getId(),
@@ -404,7 +405,7 @@ public class DirecteurPoleController {
     @Transactional
     public Map<String, Object> publierSujets(@RequestBody java.util.Set<Long> ids) {
         periodes.exiger("SUJETS");
-        if (ids.isEmpty() || ids.contains(null)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sélection vide ou invalide");
+        if (ids==null || ids.isEmpty() || ids.stream().anyMatch(java.util.Objects::isNull)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sélection vide ou invalide");
         var sujets = catalogue.pourPublication(ids);
         if (sujets.size() != ids.size()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sujet introuvable");
         int nombre = 0;
@@ -415,6 +416,7 @@ public class DirecteurPoleController {
             sujet.setPublier(true);
             nombre++;
         }
+        catalogue.flush();
         return Map.of("nombrePublies", nombre, "ignores", ids.size() - nombre);
     }
 

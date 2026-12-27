@@ -67,6 +67,7 @@ public class ScolariteController {
             var inscription = inscriptions.getFirst();
             boolean choix = postulerService.findByCandidat(candidat).stream().anyMatch(p ->
                     Boolean.TRUE.equals(p.getSelected()) && p.getSujet().getId().equals(inscription.getSujet().getId()));
+            if (inscription.getDateDiposeDossier()==null && !fenetres.active("DEPOT")) return ResponseEntity.status(409).build();
             if (!choix) return ResponseEntity.status(409).build();
             if (body.containsKey("etatDossier")) {
                 if (body.get("etatDossier") == null) return ResponseEntity.badRequest().build();
@@ -84,7 +85,7 @@ public class ScolariteController {
             }
             inscription.setRemarque(candidat.getCommentaireScolarite());
             inscription.setValider(Integer.valueOf(1).equals(candidat.getEtatDossier()));
-            if (inscription.getDateDiposeDossier() == null) inscription.setDateDiposeDossier(java.time.LocalDate.now());
+            if (inscription.getDateDiposeDossier() == null) inscription.setDateDiposeDossier(java.time.LocalDate.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE));
             inscriptionService.update(inscription.getId(), inscription);
             if (body.containsKey("etatDossier")) {
                 String type = Boolean.TRUE.equals(inscription.getValider()) ? "INSCRIPTION_VALIDEE" : "DOSSIER_INCOMPLET";

@@ -34,9 +34,6 @@ import directeurPoleService from '@/api/directeurPoleService';
 const DirecteurPole: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('sujets');
   const [searchTerm, setSearchTerm] = useState('');
-  const [sujetFilter, setSujetFilter] = useState('');
-  const [laboFilter, setLaboFilter] = useState('');
-  const [formationFilter, setFormationFilter] = useState('');
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
@@ -73,7 +70,6 @@ const DirecteurPole: React.FC = () => {
       const result = await directeurPoleService.getAllCandidats();
       if (result.results) {
         setCandidatures(result.results as Postuler[]);
-        console.log('Candidatures fetched:', result.results);
       } else {
         throw new Error('No data received');
       }
@@ -138,14 +134,6 @@ const DirecteurPole: React.FC = () => {
   };
 
   // Filter functions
-  const filteredSujets = sujets.filter(sujet => {
-    const matchesSujet = sujet.titre.toLowerCase().includes(sujetFilter.toLowerCase());
-    const matchesFormation = sujet.formationDoctorale.titre.toLowerCase().includes(formationFilter.toLowerCase());
-    const matchesSearch = sujet.titre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      sujet.professeur.nom.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesSujet && matchesFormation && (searchTerm === '' || matchesSearch);
-  });
-
   const filteredCandidatures = candidatures.filter(candidature =>
     candidature.candidat.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
     candidature.candidat.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -180,7 +168,7 @@ const DirecteurPole: React.FC = () => {
       </section>
 
       <div className="container mx-auto px-4 lg:px-8 py-8">
-        <ParcoursFlux role="pole" />
+        {activeTab!=='inscription' && <ParcoursFlux role="pole" />}
         <Card className="mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -229,7 +217,7 @@ const DirecteurPole: React.FC = () => {
                 className="flex items-center gap-2"
               >
                 <MessageSquare className="w-4 h-4" />
-                Communiquer
+                Résultats et listes
               </Button>
               <Button
                 variant={activeTab === 'inscription' ? 'default' : 'outline'}
@@ -242,27 +230,9 @@ const DirecteurPole: React.FC = () => {
             </div>
 
             {/* Search and Filters */}
-            {(activeTab === 'sujets' || activeTab === 'candidats' || activeTab === 'commissions') && (
+            {(activeTab === 'candidats' || activeTab === 'commissions') && (
               <div className="flex flex-col gap-4 mb-6">
-                {activeTab === 'sujets' && (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <Input
-                      placeholder="Filtrer par sujet..."
-                      value={sujetFilter}
-                      onChange={(e) => setSujetFilter(e.target.value)}
-                    />
-                    <Input
-                      placeholder="Filtrer par laboratoire..."
-                      value={laboFilter}
-                      onChange={(e) => setLaboFilter(e.target.value)}
-                    />
-                    <Input
-                      placeholder="Filtrer par formation doctorale..."
-                      value={formationFilter}
-                      onChange={(e) => setFormationFilter(e.target.value)}
-                    />
-                  </div>
-                )}
+
                 {(activeTab === 'candidats' || activeTab === 'commissions') && (
                   <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

@@ -1,9 +1,19 @@
+import { accessForRequest } from '@/api/authService';
 import Coordonnateur from './pages/coordonnateur/Coordonnateur';
 import { hasRole, isTokenExpired } from '@/utils/authUtils';
 
 function EspaceAutorise({ role, children }: { role: string; children: React.ReactNode }) {
   const token = localStorage.getItem('accessToken') || localStorage.getItem('access_token') || localStorage.getItem('token');
-  if (!token || isTokenExpired(token)) return <Navigate to="/login" replace />;
+  const [echec,marquer]=useState<boolean|null>(null)
+  const expire=isTokenExpired(token)
+  useEffect(()=>{
+    if(!expire||!token||echec)return
+    let active=true
+    accessForRequest().then(t=>{if(active)marquer(!t||isTokenExpired(t))})
+    return ()=>{active=false}
+  },[expire,token,echec])
+  if (!token || echec) return <Navigate to="/login" replace />;
+  if (expire) return <p role="status">Vérification de la session…</p>
   if (!hasRole(token, role)) return <Navigate to="/login" replace />;
   return children;
 }

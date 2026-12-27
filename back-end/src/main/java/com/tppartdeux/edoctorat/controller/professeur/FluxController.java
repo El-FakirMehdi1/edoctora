@@ -107,6 +107,7 @@ public class FluxController {
         if (auth.getAuthorities().stream().noneMatch(a -> droit.equals(a.getAuthority()))) throw interdit();
         var prof = users.findByUsername(auth.getName()).flatMap(profs::findByUser).orElse(null);
         if ("professeur".equals(role) && prof == null) throw interdit();
+        if ("labo".equals(role) && (prof==null || labos.findByDirecteur(prof).isEmpty())) throw interdit();
         return new Acces(role,auth.getName(),prof);
     }
 
@@ -213,6 +214,7 @@ public class FluxController {
                 default -> throw interdit();
             }
         }
+        em.flush();
         return Map.of("total",groupe.size());
     }
 
@@ -233,7 +235,7 @@ public class FluxController {
                                        Authentication auth) {
         var a = acces("pole", auth);
         periodes.exiger("LA".equals(code) ? "LA" : "LP");
-        verifier(!ids.isEmpty() && !ids.stream().anyMatch(java.util.Objects::isNull), "Sélection vide ou invalide");
+        verifier(ids!=null && !ids.isEmpty() && !ids.stream().anyMatch(java.util.Objects::isNull), "Sélection vide ou invalide");
         var lignes = examens.verrouillerResultats(ids);
         verifier(lignes.size()==ids.size(),"Évaluation inconnue");
         int publies = 0;
@@ -241,6 +243,7 @@ public class FluxController {
             var c = e.getCommission();
             var s = e.getSujet();
             if (!autorise(a,c,s)) throw interdit();
+            verifier(service.sujets(c,examens.findByCommission(c)).stream().anyMatch(t -> t.getId().equals(s.getId())), "Sujet hors commission");
             verifier(liste(code,e.getDecision()),"Décision hors liste");
             if (Boolean.TRUE.equals(e.getPublier())) continue;
             verifier(ligne(c,s,e).eligible(), "Résultat non validé");
@@ -251,6 +254,7 @@ public class FluxController {
             publierResultat(e);
             publies++;
         }
+        em.flush();
         return Map.of("nombrePublies",publies,"ignores",ids.size()-publies);
     }
 
@@ -260,7 +264,7 @@ public class FluxController {
     public ResponseEntity<byte[]> document(@PathVariable String role,@PathVariable String type,
                                             @RequestBody Set<Long> ids,Authentication auth) throws java.io.IOException {
         var a = acces(role,auth);
-        verifier(!ids.isEmpty() && !ids.stream().anyMatch(java.util.Objects::isNull),"Aucune ligne");
+        verifier(ids!=null && !ids.isEmpty() && !ids.stream().anyMatch(java.util.Objects::isNull),"Aucune ligne");
         var resultats = examens.selection(ids).stream().sorted(Comparator.comparing((Examiner e)->e.getCommission().getId())
                 .thenComparing(e->e.getSujet().getId()).thenComparing(e->e.getCandidat().getId()).thenComparing(Examiner::getId)).toList();
         verifier(ids.size()==resultats.size(),"Sélection introuvable");
