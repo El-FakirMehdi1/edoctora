@@ -1,14 +1,12 @@
 package com.tppartdeux.edoctorat.service.candidat;
 
 import com.tppartdeux.edoctorat.dto.professeur.CandidatPostulerDTO;
-import com.tppartdeux.edoctorat.dto.professeur.PostulerJoinedResponse;  // Add this import
+import com.tppartdeux.edoctorat.dto.professeur.PostulerJoinedResponse;
 import com.tppartdeux.edoctorat.model.candidat.Candidat;
 import com.tppartdeux.edoctorat.model.candidat.Postuler;
 import com.tppartdeux.edoctorat.model.professeur.Sujet;
 import com.tppartdeux.edoctorat.repository.candidat.PostulerRepository;
 import lombok.RequiredArgsConstructor;
-
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,13 +21,10 @@ public class PostulerService {
 
     private final PostulerRepository postulerRepository;
 
-    //CRUD Functions
-    // Create
     public Postuler create(Postuler postuler) {
         return postulerRepository.save(postuler);
     }
 
-    // Read
     public List<Postuler> findAll() {
         return postulerRepository.findAll();
     }
@@ -40,15 +35,11 @@ public class PostulerService {
 
     public List<PostulerJoinedResponse> getCandidatsJoinedData() {
         List<PostulerJoinedResponse> result = postulerRepository.findAll().stream().map(postuler -> {
-            // Get candidat info
             String cne = postuler.getCandidat().getCne();
             String nom = (postuler.getCandidat().getUser() != null) ? postuler.getCandidat().getUser().getLastName() : null;
             String prenom = (postuler.getCandidat().getUser() != null) ? postuler.getCandidat().getUser().getFirstName() : null;
-            
-            // Get sujet info
             String sujetTitre = postuler.getSujet().getTitre();
             
-            // Get directeur info
             String directeurNom = null;
             String directeurPrenom = null;
             if (postuler.getSujet().getProfesseur() != null && postuler.getSujet().getProfesseur().getUser() != null) {
@@ -56,7 +47,6 @@ public class PostulerService {
                 directeurPrenom = postuler.getSujet().getProfesseur().getUser().getFirstName();
             }
             
-            // Get co-directeur info
             String codirecteurNom = null;
             String codirecteurPrenom = null;
             if (postuler.getSujet().getCoDirecteur() != null && postuler.getSujet().getCoDirecteur().getUser() != null) {
@@ -64,10 +54,8 @@ public class PostulerService {
                 codirecteurPrenom = postuler.getSujet().getCoDirecteur().getUser().getFirstName();
             }
             
-            // Get formation doctorale info
             String formationDoctorale = postuler.getSujet().getFormationDoctorale() != null
-                ? postuler.getSujet().getFormationDoctorale().getTitre()
-                : null;
+                ? postuler.getSujet().getFormationDoctorale().getTitre() : null;
 
             return PostulerJoinedResponse.builder()
                 .id(postuler.getId())
@@ -103,7 +91,7 @@ public class PostulerService {
         return postulerRepository.findByCandidat_Cne(cne);
     }
 
-    // Update
+    // ⚠️ CORRECTION ICI : On ajoute setSelected et setConfirmed
     public Postuler update(Long id, Postuler postulerDetails) {
         Postuler postuler = postulerRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Postuler not found with id: " + id));
@@ -111,11 +99,12 @@ public class PostulerService {
         postuler.setPathFile(postulerDetails.getPathFile());
         postuler.setCandidat(postulerDetails.getCandidat());
         postuler.setSujet(postulerDetails.getSujet());
+        postuler.setSelected(postulerDetails.getSelected());   // <-- AJOUTÉ
+        postuler.setConfirmed(postulerDetails.getConfirmed()); // <-- AJOUTÉ
         
         return postulerRepository.save(postuler);
     }
 
-    // Delete
     public void delete(Long id) {
         if (!postulerRepository.existsById(id)) {
             throw new RuntimeException("Postuler not found with id: " + id);

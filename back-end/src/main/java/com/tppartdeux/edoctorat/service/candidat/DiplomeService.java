@@ -1,15 +1,21 @@
 package com.tppartdeux.edoctorat.service.candidat;
 
+import com.tppartdeux.edoctorat.dto.candidat.DiplomeRequest;
+import com.tppartdeux.edoctorat.model.auth.User;
 import com.tppartdeux.edoctorat.model.candidat.Candidat;
 import com.tppartdeux.edoctorat.model.candidat.Diplome;
+import com.tppartdeux.edoctorat.repository.candidat.CandidatRepository;
 import com.tppartdeux.edoctorat.repository.candidat.DiplomeRepository;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.tppartdeux.edoctorat.security.JwtTokenService;
+import com.tppartdeux.edoctorat.service.auth.UserService;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 @Service
@@ -19,6 +25,9 @@ public class DiplomeService {
 
     @Autowired
     private final DiplomeRepository diplomeRepository;
+    private final CandidatRepository candidatRepository;
+    private final UserService userService;
+    private final JwtTokenService jwtTokenService;
 
     //CRUD Functions
     // Create
@@ -37,6 +46,33 @@ public class DiplomeService {
 
     public List<Diplome> findByCandidat(Candidat candidat) {
         return diplomeRepository.findByCandidat(candidat);
+    }
+
+    public List<Diplome> findByCurrentCandidat(String token) {
+        return diplomeRepository.findByCandidat(getCurrentCandidat(token));
+    }
+
+    public Diplome findOwnedByCurrentCandidat(String token, Long diplomeId) {
+        Candidat candidat = getCurrentCandidat(token);
+        return diplomeRepository.findByIdAndCandidat(diplomeId, candidat)
+                .orElseThrow(() -> new NoSuchElementException("Diplome not found"));
+    }
+
+    public Diplome createForCurrentCandidat(String token, DiplomeRequest request) {
+        Diplome diplome = createDiplome(request);
+        diplome.setCandidat(getCurrentCandidat(token));
+        return diplomeRepository.save(diplome);
+    }
+
+    public Diplome updateForCurrentCandidat(String token, Long diplomeId, DiplomeRequest request) {
+        Diplome diplome = findOwnedByCurrentCandidat(token, diplomeId);
+        applyRequest(diplome, request);
+        return diplomeRepository.save(diplome);
+    }
+
+    public void deleteForCurrentCandidat(String token, Long diplomeId) {
+        Diplome diplome = findOwnedByCurrentCandidat(token, diplomeId);
+        diplomeRepository.delete(diplome);
     }
 
     public List<Diplome> findByType(String type) {
@@ -81,5 +117,32 @@ public class DiplomeService {
 
     public long count() {
         return diplomeRepository.count();
+    }
+
+    private Candidat getCurrentCandidat(String token) {
+        String username = jwtTokenService.getUsernameFromToken(token);
+        User user = userService.findByUsername(username)
+                .orElseThrow(() -> new NoSuchElementException("User not found"));
+        return candidatRepository.findByUser(user)
+                .orElseThrow(() -> new NoSuchElementException("Candidat profile not found"));
+    }
+
+    private Diplome createDiplome(DiplomeRequest request) {
+        Diplome diplome = new Diplome();
+        applyRequest(diplome, request);
+        return diplome;
+    }
+
+    private void applyRequest(Diplome diplome, DiplomeRequest request) {
+        diplome.setIntitule(request.getIntitule());
+        diplome.setType(request.getType());
+        diplome.setDateCommission(request.getDateCommission());
+        diplome.setMention(request.getMention());
+        diplome.setPays(request.getPays());
+        diplome.setEtablissement(request.getEtablissement());
+        diplome.setSpecialite(request.getSpecialite());
+        diplome.setVille(request.getVille());
+        diplome.setProvince(request.getProvince());
+        diplome.setMoyenGenerale(request.getMoyenGenerale());
     }
 }
