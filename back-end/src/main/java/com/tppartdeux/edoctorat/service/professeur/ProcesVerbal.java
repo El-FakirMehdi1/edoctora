@@ -81,7 +81,40 @@ public final class ProcesVerbal {
         return resume;
     }
 
+    public static byte[] liste(String code,List<String> valeurs,boolean officielle) throws IOException {
+        try (PDDocument doc = new PDDocument(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            List<String> lignes = valeurs.stream().flatMap(v -> couper(v,88).stream()).toList();
+            String titre = switch(code) {
+                case "LP" -> "Liste principale";
+                case "LA" -> "Liste d'attente";
+                default -> "Autres décisions";
+            };
+            for(int debut=0;debut<lignes.size();debut+=40) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                doc.addPage(page);
+                try (PDPageContentStream out = new PDPageContentStream(doc,page)) {
+                    ligne(out,"eDoctorat  /  Cycle doctoral",36,805,true);
+                    ligne(out,titre+"  |  "+(officielle?"OFFICIELLE":"PROVISOIRE"),36,778,true);
+                    ligne(out,"Sélection filtrée · "+valeurs.size()+" résultats · "+java.time.ZonedDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE),36,753,false);
+                    ligne(out,"Référence / Liste / CED / Laboratoire / Formation / Sujet · Ordre technique sans classement",36,730,true);
+                    int y=708;
+                    for(String ligne:lignes.subList(debut,Math.min(debut+40,lignes.size()))) {
+                        ligne(out,ligne,36,y,false);
+                        y-=16;
+                    }
+                    ligne(out,"Page "+doc.getNumberOfPages(),482,30,false);
+                }
+            }
+            doc.save(bytes);
+            return bytes.toByteArray();
+        }
+    }
+
     public static byte[] generer(List<Section> sections, Laboratoire labo) throws IOException {
+        return generer(sections,labo,null);
+    }
+
+    public static byte[] generer(List<Section> sections, Laboratoire labo,String titre) throws IOException {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
             if (labo != null) {
                 PDPage page = new PDPage(PDRectangle.A4);
@@ -104,6 +137,11 @@ public final class ProcesVerbal {
                 Commission c = section.commission();
                 Sujet s = section.sujet();
                 List<String> entete = new ArrayList<>();
+                if (titre!=null) entete.add(titre);
+                entete.add("Édité le "+java.time.ZonedDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE));
+                entete.add("État : "+(section.examens().isEmpty() ? "Sans évaluation" :
+                        section.examens().stream().allMatch(e -> Boolean.TRUE.equals(e.getPublier())) ? "Publié" :
+                        section.examens().stream().allMatch(e -> e.getTransmisProf()!=null) ? "Transmis" : "Provisoire"));
                 entete.add("Laboratoire : " + c.getLabo().getNomLaboratoire());
                 entete.add("Formation : " + (s.getFormationDoctorale() == null ? "-" : s.getFormationDoctorale().getTitre()));
                 entete.add("Sujet : " + s.getTitre());

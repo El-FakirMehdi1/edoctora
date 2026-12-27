@@ -1,3 +1,4 @@
+import Listes from '@/components/Listes';
 import Campagne from '@/components/Campagne';
 import Publication from '@/components/Publication';
 import React, { useState, useEffect } from 'react';
@@ -21,7 +22,6 @@ import {
   CandidatsTab,
   CandidatureDetailsDialog,
   CommissionsTab,
-  CommuniquerTab,
   InscriptionTab,
   ActiveTab
 } from './components';
@@ -130,46 +130,6 @@ const DirecteurPole: React.FC = () => {
     fetchAllData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const handlePublierListePrincipale = async () => {
-    setLoading(true);
-    try {
-      const response = await directeurPoleService.publierListePrincipale();
-      toast({
-        title: "Succès",
-        description: response.message || "La liste principale a été publiée avec succès",
-      });
-    } catch (error) {
-      console.error('Error publishing liste principale:', error);
-      toast({
-        title: "Erreur",
-        description: "Erreur lors de la publication de la liste principale",
-        variant: "destructive"
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handlePublierListeAttente = async () => {
-    setLoading(true);
-    try {
-      const response = await directeurPoleService.publierListeAttente();
-      toast({
-        title: "Succès",
-        description: response.message || "La liste d'attente a été publiée avec succès",
-      });
-    } catch (error) {
-      console.error('Error publishing liste attente:', error);
-      toast({
-        title: "Erreur",
-        description: "Erreur lors de la publication de la liste d'attente",
-        variant: "destructive"
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleViewCandidatureDetails = (candidature: Postuler) => {
     setSelectedCandidature(candidature);
@@ -335,11 +295,7 @@ const DirecteurPole: React.FC = () => {
                   <Campagne />
                 )}
                 {activeTab === 'communiquer' && (
-                  <CommuniquerTab
-                    onPublierListePrincipale={handlePublierListePrincipale}
-                    onPublierListeAttente={handlePublierListeAttente}
-                    loading={loading}
-                  />
+                  <Listes />
                 )}
                 {activeTab === 'inscription' && <InscriptionTab />}
               </div>

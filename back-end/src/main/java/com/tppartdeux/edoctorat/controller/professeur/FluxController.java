@@ -1,6 +1,7 @@
 package com.tppartdeux.edoctorat.controller.professeur;
 
 import com.tppartdeux.edoctorat.model.professeur.*;
+import org.springframework.http.ResponseEntity;
 import com.tppartdeux.edoctorat.repository.professeur.*;
 import com.tppartdeux.edoctorat.service.professeur.*;
 import com.tppartdeux.edoctorat.service.auth.UserService;
@@ -22,6 +23,20 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FluxController {
+    private final com.tppartdeux.edoctorat.service.candidat.NotificationService notificationService;
+    private void publierResultat(Examiner examen) {
+        String type = "RESULTAT_" + examen.getDecision();
+        examen.setPublier(true);
+        examen.setDatePublication(Instant.now());
+        boolean existe = notificationService.findByCandidat(examen.getCandidat()).stream()
+                .anyMatch(n -> type.equals(n.getType()) && n.getSujet() != null && n.getCommission() != null
+                        && n.getSujet().getId().equals(examen.getSujet().getId())
+                        && n.getCommission().getId().equals(examen.getCommission().getId()));
+        if (!existe) notificationService.create(com.tppartdeux.edoctorat.model.candidat.Notification.builder()
+                .candidat(examen.getCandidat()).sujet(examen.getSujet()).commission(examen.getCommission())
+                .type(type).build());
+    }
+
     private final UserService users;
     private final ProfesseurRepository profs;
     private final LaboratoireRepository labos;
@@ -168,4 +183,87 @@ public class FluxController {
 
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager em;
+
+    private boolean liste(String code, String decision) {
+        return switch(code) {
+            case "LP","LA" -> code.equals(decision);
+            case "AUTRES" -> decision!=null && List.of("NOT_ADMIS","REJECT","ABSENT").contains(decision);
+            default -> false;
+        };
+    }
+
+    @PostMapping("/publication/{code}")
+    @Transactional
+    public Map<String,Integer> publier(@PathVariable String code, @RequestBody Set<Long> ids,
+                                       Authentication auth) {
+        var a = acces("pole", auth);
+        periodes.exiger("LA".equals(code) ? "LA" : "LP");
+        verifier(!ids.isEmpty() && !ids.contains(null), "Sélection vide ou invalide");
+        var lignes = examens.verrouillerResultats(ids);
+        verifier(lignes.size()==ids.size(),"Évaluation inconnue");
+        int publies = 0;
+        for (var e : lignes) {
+            var c = e.getCommission();
+            var s = e.getSujet();
+            if (!autorise(a,c,s)) throw interdit();
+            verifier(liste(code,e.getDecision()),"Décision hors liste");
+            if (Boolean.TRUE.equals(e.getPublier())) continue;
+            verifier(ligne(c,s,e).eligible(), "Résultat non validé");
+            verifier(examens.findByCommissionAndSujet(c,s).stream().allMatch(x ->
+                    Boolean.TRUE.equals(x.getPublier()) || ligne(c,s,x).eligible()), "Section incomplète");
+            verifier(demandes.findByCandidatAndSujet(e.getCandidat(),s).filter(p ->
+                    Boolean.TRUE.equals(p.getConfirmed())).isPresent(), "Candidature non confirmée");
+            publierResultat(e);
+            publies++;
+        }
+        return Map.of("nombrePublies",publies,"ignores",ids.size()-publies);
+    }
+
+    private final com.tppartdeux.edoctorat.service.candidat.PostulerService demandes;
+
+    @PostMapping("/{role}/document/{type}")
+    public ResponseEntity<byte[]> document(@PathVariable String role,@PathVariable String type,
+                                            @RequestBody Set<Long> ids,Authentication auth) throws java.io.IOException {
+        var a = acces(role,auth);
+        verifier(!ids.isEmpty() && !ids.contains(null),"Aucune ligne");
+        var resultats = examens.findAllById(ids).stream().sorted(Comparator.comparing((Examiner e)->e.getCommission().getId())
+                .thenComparing(e->e.getSujet().getId()).thenComparing(e->e.getCandidat().getId()).thenComparing(Examiner::getId)).toList();
+        verifier(ids.size()==resultats.size(),"Sélection introuvable");
+        var groupes = new LinkedHashMap<String,List<Examiner>>();
+        List<String> lignes = new ArrayList<>();
+        var stats = new TreeMap<String,Integer>();
+        boolean officiel = true;
+        for (var e : resultats) {
+            var s = e.getSujet();
+            var c = e.getCommission();
+            if (!autorise(a,c,s)) throw interdit();
+            var r = ligne(c,s,e);
+            officiel &= r.publie();
+            stats.merge(Objects.toString(e.getDecision(),"En attente"),1,Integer::sum);
+            groupes.computeIfAbsent(c.getId()+"/"+s.getId(), k -> new ArrayList<>()).add(e);
+            if (!"PV".equals(type)) {
+                if (!"pole".equals(role)) throw interdit();
+                verifier(liste(type,e.getDecision()) && (r.publie() || r.eligible()),"Décision non éligible");
+                // Identifiants de candidature uniquement, sans nom, CNE, coordonnées ni notes.
+                lignes.add("Réf. " + e.getId()+"  |  "+type+"  |  "+r.sujet().ced()+" / "+r.sujet().laboratoire()
+                        +"  |  "+r.sujet().formation()+"  |  "+s.getTitre());
+            }
+        }
+        byte[] pdf;
+        if ("PV".equals(type)) {
+            var sections = groupes.values().stream().map(groupe -> {
+                var e = groupe.getFirst();
+                return new ProcesVerbal.Section(e.getCommission(),e.getSujet(),membres.findByCommission(e.getCommission())
+                        .stream().map(CommissionProfesseurs::getProfesseur).toList(),groupe);
+            }).toList();
+            pdf = ProcesVerbal.generer(sections,null,"PV interne · "+role+" · "+stats+" · Total "+ids.size());
+        } else {
+            verifier(officiel || resultats.stream().noneMatch(e -> Boolean.TRUE.equals(e.getPublier())),
+                    "Séparer les listes provisoires et officielles");
+            pdf = ProcesVerbal.liste(type,lignes,officiel);
+        }
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore())
+                .header("Content-Disposition","attachment; filename="+type+".pdf").body(pdf);
+    }
+
 }

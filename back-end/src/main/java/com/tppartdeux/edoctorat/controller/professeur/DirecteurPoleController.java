@@ -43,21 +43,7 @@ public class DirecteurPoleController {
     private final PostulerService postulerService;
 
     private final ExaminerService examinerService;
-    private final com.tppartdeux.edoctorat.repository.professeur.ExaminerRepository publicationRepository;
-    private final com.tppartdeux.edoctorat.service.candidat.NotificationService notificationService;
     private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission periodes;
-
-    private void publierResultat(Examiner examen) {
-        String type = "RESULTAT_" + examen.getDecision();
-        examen.setPublier(true);
-        boolean existe = notificationService.findByCandidat(examen.getCandidat()).stream()
-                .anyMatch(n -> type.equals(n.getType()) && n.getSujet() != null && n.getCommission() != null
-                        && n.getSujet().getId().equals(examen.getSujet().getId())
-                        && n.getCommission().getId().equals(examen.getCommission().getId()));
-        if (!existe) notificationService.create(com.tppartdeux.edoctorat.model.candidat.Notification.builder()
-                .candidat(examen.getCandidat()).sujet(examen.getSujet()).commission(examen.getCommission())
-                .type(type).build());
-    }
 
     private final DtoMapperService dtoMapper;
 
@@ -357,97 +343,16 @@ public class DirecteurPoleController {
     // 7. PUBLIER LA LISTE PRINCIPALE (LP)
     // =========================================
 
+    private final FluxController flux;
+
     @PostMapping({"/publier-liste-principale/", "/publier-liste-principale"})
-    @Transactional
-    public ResponseEntity<?> publierListePrincipale(
-            Authentication authentication) {
-
-        verifierDirecteurPole(authentication);
-        if (!periodes.publication("LP")) {
-            return ResponseEntity.status(409).body(java.util.Map.of("message", "Publication hors calendrier"));
-        }
-        
-
-
-        int nombre = 0;
-
-        List<Examiner> resultats = publicationRepository.verrouillerResultats();
-
-        for (Examiner examiner : resultats) {
-
-            String decision = examiner.getDecision();
-
-            boolean listePrincipale =
-                    "LP".equalsIgnoreCase(decision)
-                            || "accepte".equalsIgnoreCase(decision);
-
-            if (listePrincipale
-                    && Boolean.TRUE.equals(examiner.getValider())
-                    && !Boolean.TRUE.equals(examiner.getPublier())) {
-
-                publierResultat(examiner);
-
-                nombre++;
-            }
-        }
-
-        return ResponseEntity.ok(
-                Map.of(
-                        "message",
-                        nombre + " résultat(s) de la liste principale publié(s)",
-                        "nombrePublies",
-                        nombre
-                )
-        );
+    public Map<String,Integer> publierListePrincipale(@RequestBody java.util.Set<Long> ids, Authentication auth) {
+        return flux.publier("LP",ids,auth);
     }
 
-
-    // =========================================
-    // 8. PUBLIER LA LISTE D'ATTENTE (LA)
-    // =========================================
-
     @PostMapping("/publier-liste-attente/")
-    @Transactional
-    public ResponseEntity<?> publierListeAttente(
-            Authentication authentication) {
-
-        verifierDirecteurPole(authentication);
-        if (!periodes.publication("LA")) {
-            return ResponseEntity.status(409).body(java.util.Map.of("message", "Publication hors calendrier"));
-        }
-        
-
-
-        int nombre = 0;
-
-        List<Examiner> resultats = publicationRepository.verrouillerResultats();
-
-        for (Examiner examiner : resultats) {
-
-            String decision = examiner.getDecision();
-
-            boolean listeAttente =
-                    "LA".equalsIgnoreCase(decision)
-                            || "attente".equalsIgnoreCase(decision);
-
-            if (listeAttente
-                    && Boolean.TRUE.equals(examiner.getValider())
-                    && !Boolean.TRUE.equals(examiner.getPublier())) {
-
-                publierResultat(examiner);
-
-                nombre++;
-            }
-        }
-
-        return ResponseEntity.ok(
-                Map.of(
-                        "message",
-                        nombre + " résultat(s) de la liste d'attente publié(s)",
-                        "nombrePublies",
-                        nombre
-                )
-        );
+    public Map<String,Integer> publierListeAttente(@RequestBody java.util.Set<Long> ids, Authentication auth) {
+        return flux.publier("LA",ids,auth);
     }
 
 

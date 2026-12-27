@@ -69,7 +69,7 @@ public class SecurityConfig {
                                 "/api/createCandidat", "/api/test-registration", "/api/debug-user/**",
                                 "/uploads/**", "/api/uploads/**").denyAll()
                         .requestMatchers("/api/flux/**").authenticated()
-                        .requestMatchers("/api/pole/**", "/api/publication/**").hasRole("DIRECTEUR_POLE")
+                        .requestMatchers("/api/pole/**", "/api/publier-liste-principale", "/api/publication/**").hasRole("DIRECTEUR_POLE")
                         .requestMatchers("/api/campagne").authenticated()
                         .requestMatchers("/api/candidat/**").hasRole("CANDIDAT")
                         .requestMatchers("/api/scolarite/**").hasRole("SCOLARITE")
