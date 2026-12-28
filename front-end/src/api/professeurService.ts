@@ -38,9 +38,9 @@ export interface NotificationResponse {
 }
 // Données envoyées pour enregistrer une évaluation
 export interface EvaluationRequest {
-  noteDossier: number;
-  noteEntretien: number;
-  decision: 'REJECT' | 'NOT_ADMIS' | 'LP' | 'LA' | 'ABSENT';
+  noteDossier: number | null;
+  noteEntretien: number | null;
+  decision: 'REJECT' | 'NOT_ADMIS' | 'LP' | 'LA' | 'ABSENT' | null;
 }
 
 export const ProfesseurService = {

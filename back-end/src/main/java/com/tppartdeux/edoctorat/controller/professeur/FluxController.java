@@ -128,32 +128,20 @@ public class FluxController {
                 && membres.findByCommission(c).stream().anyMatch(m -> a.responsable(m.getProfesseur()));
     }
 
-    private boolean complet(Examiner e) {
-        return e.getCommission().getStatut()==StatutCommission.VALIDEE
-                && Boolean.TRUE.equals(e.getSujet().getPublier())
-                && e.getDecision()!=null && List.of(
-                    "REJECT", "NOT_ADMIS", "LP", "LA", "ABSENT"
-            ).contains(e.getDecision())
-                && e.getNoteDossier()!=null && Float.isFinite(e.getNoteDossier()) && e.getNoteDossier()>=0 && e.getNoteDossier()<=20
-                && e.getNoteEntretien()!=null && e.getNoteEntretien()>=0 && e.getNoteEntretien()<=20;
-    }
-
     private String etat(Examiner e) {
         if (Boolean.TRUE.equals(e.getPublier())) return "Publié";
-        if (!complet(e)) return "Incomplet";
-        if (e.getTransmisCed()!=null) return "Validé CED";
+        if (!e.complet()) return "Incomplet";
         if (Boolean.TRUE.equals(e.getValider())) return "Validé labo";
         return e.getTransmisProf()!=null ? "Transmis" : "En saisie";
     }
 
     private Ligne ligne(Commission c, Sujet s, Examiner e) {
         var fiche = FicheSujet.of(s);
-        if (e == null) return new Ligne(null,fiche,c.getId(),null,null,null,null,null,"Sans évaluation",false,false,null);
         var candidat = e.getCandidat();
         var u = candidat.getUser();
         return new Ligne(e.getId(),fiche,c.getId(),u.getFirstName()+" "+u.getLastName(),candidat.getId(),
                 e.getNoteDossier(),e.getNoteEntretien(),e.getDecision(),etat(e),Boolean.TRUE.equals(e.getPublier()),
-                e.getTransmisCed()!=null && Boolean.TRUE.equals(e.getValider()) && complet(e)
+                e.valideLabo()
                     && !Boolean.TRUE.equals(e.getPublier()),e.getDatePublication());
     }
 
@@ -169,8 +157,12 @@ public class FluxController {
                 if (!autorise(a,c,s)) continue;
                 catalogue.add(FicheSujet.of(s));
                 var groupe = evaluations.stream().filter(e -> s.getId().equals(e.getSujet().getId())).toList();
-                if (groupe.isEmpty()) lignes.add(ligne(c,s,null));
-                for (var e : groupe) lignes.add(ligne(c,s,e));
+                if (groupe.isEmpty()) continue;
+                for (var e : groupe) {
+                    if (role.equals("professeur") || (role.equals("labo") ? e.transmis() : e.valideLabo())) {
+                        lignes.add(ligne(c,s,e));
+                    }
+                }
             }
         }
         lignes.sort(Comparator.comparing(Ligne::commission).thenComparing(r -> r.sujet().id())
@@ -186,7 +178,7 @@ public class FluxController {
     public Map<String,Integer> transmettre(@PathVariable String role,@PathVariable Long commission,
                                             @PathVariable Long sujet, Authentication auth) {
         var a = acces(role,auth);
-        if (role.equals("pole")) throw interdit();
+        if (role.equals("pole") || role.equals("ced")) throw interdit();
         var c = commissions.verrouiller(commission).orElseThrow(this::interdit);
         var tous = examens.findByCommission(c);
         var s = service.sujets(c,tous).stream().filter(x -> x.getId().equals(sujet)).findFirst().orElseThrow(this::interdit);
@@ -197,7 +189,7 @@ public class FluxController {
         var date = Instant.now();
         for (var e : groupe) {
             em.refresh(e,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-            verifier(complet(e) && !Boolean.TRUE.equals(e.getPublier()),"Notes ou décision manquantes, sujet non publié ou section verrouillée");
+            verifier(e.complet() && !Boolean.TRUE.equals(e.getPublier()),"Notes ou décision manquantes, sujet non publié ou section verrouillée");
             switch (role) {
                 case "professeur" -> {
                     verifier(!Boolean.TRUE.equals(e.getValider()), "Déjà validé");
@@ -206,10 +198,6 @@ public class FluxController {
                 case "labo" -> {
                     verifier(e.getTransmisProf()!=null,"Transmission du professeur manquante");
                     e.setValider(true);
-                }
-                case "ced" -> {
-                    verifier(Boolean.TRUE.equals(e.getValider()),"Validation du laboratoire manquante");
-                    if (e.getTransmisCed()==null) e.setTransmisCed(date);
                 }
                 default -> throw interdit();
             }
@@ -251,6 +239,10 @@ public class FluxController {
                     Boolean.TRUE.equals(x.getPublier()) || ligne(c,s,x).eligible()), "Section incomplète");
             verifier(demandes.findByCandidatAndSujet(e.getCandidat(),s).filter(p ->
                     Boolean.TRUE.equals(p.getConfirmed())).isPresent(), "Candidature non confirmée");
+            verifier(examens.findBySujet(s).stream().noneMatch(x -> !x.getId().equals(e.getId())
+                    && x.getCandidat().getId().equals(e.getCandidat().getId()) && x.decisionFinale()
+                    && (!Objects.equals(x.getDecision(),e.getDecision()) || Boolean.TRUE.equals(x.getPublier()))),
+                    "Plusieurs décisions pour cette candidature, vérification requise");
             publierResultat(e);
             publies++;
         }
@@ -265,7 +257,13 @@ public class FluxController {
                                             @RequestBody Set<Long> ids,Authentication auth) throws java.io.IOException {
         var a = acces(role,auth);
         verifier(ids!=null && !ids.isEmpty() && !ids.stream().anyMatch(java.util.Objects::isNull),"Aucune ligne");
-        var resultats = examens.selection(ids).stream().sorted(Comparator.comparing((Examiner e)->e.getCommission().getId())
+        if (!Set.of("pole","labo").contains(role)) throw interdit();
+        var resultats = examens.selection(ids).stream().sorted(Comparator
+                .comparing((Examiner e) -> FicheSujet.of(e.getSujet()).ced(), Comparator.nullsLast(String::compareTo))
+                .thenComparing(e -> e.getCommission().getLabo().getId())
+                .thenComparing(e -> e.getSujet().getProfesseur().getId())
+                .thenComparing(e -> e.getSujet().getId())
+                .thenComparing(e -> e.getCommission().getId())
                 .thenComparing(e->e.getSujet().getId()).thenComparing(e->e.getCandidat().getId()).thenComparing(Examiner::getId)).toList();
         verifier(ids.size()==resultats.size(),"Sélection introuvable");
         var groupes = new LinkedHashMap<String,List<Examiner>>();
@@ -276,6 +274,7 @@ public class FluxController {
             var s = e.getSujet();
             var c = e.getCommission();
             if (!autorise(a,c,s)) throw interdit();
+            verifier(e.valideLabo(), "Validation du laboratoire requise");
             var r = ligne(c,s,e);
             officiel &= r.publie();
             stats.merge(Objects.toString(e.getDecision(),"En attente"),1,Integer::sum);
@@ -295,7 +294,7 @@ public class FluxController {
                 return new ProcesVerbal.Section(e.getCommission(),e.getSujet(),membres.findByCommission(e.getCommission())
                         .stream().map(CommissionProfesseurs::getProfesseur).toList(),groupe);
             }).toList();
-            pdf = ProcesVerbal.generer(sections,null,"PV interne · "+role+" · "+stats+" · Total "+ids.size());
+            pdf = ProcesVerbal.generer(sections,null,"Université Sidi Mohamed Ben Abdellah · PV interne · "+role+" · "+stats+" · Total "+ids.size());
         } else {
             verifier(officiel || resultats.stream().noneMatch(e -> Boolean.TRUE.equals(e.getPublier())),
                     "Séparer les listes provisoires et officielles");

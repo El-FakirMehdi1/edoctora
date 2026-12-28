@@ -110,9 +110,10 @@ public class ExaminerService {
 
         if (examiner.getTransmisProf() != null || Boolean.TRUE.equals(examiner.getValider()) || Boolean.TRUE.equals(examiner.getPublier()))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT);
-        examiner.setNotesEnAttente(false);
-        examiner.setNoteDossier(noteDossier);
-        examiner.setNoteEntretien(noteEntretien);
+        // Les colonnes historiques sont obligatoires. Le drapeau masque les valeurs absentes.
+        examiner.setNotesEnAttente(noteDossier == null);
+        examiner.setNoteDossier(noteDossier == null ? 0f : noteDossier);
+        examiner.setNoteEntretien(noteEntretien == null ? 0 : noteEntretien);
         examiner.setDecision(decision);
 
         return examinerRepository.save(examiner);

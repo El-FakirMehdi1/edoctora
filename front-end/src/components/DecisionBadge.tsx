@@ -7,17 +7,17 @@ export function decisionAdmission(valeur?: string | null) {
     case 'ACCEPTE': case 'ACCEPT': case 'ADMIS': case 'LP':
       return { code: 'LP', libelle: 'Liste principale', couleur: 'bg-emerald-700' };
     case 'LA': case 'ATTENTE': case 'LISTE_ATTENTE':
-      return { code: 'LA', libelle: "Liste d?attente", couleur: 'bg-amber-700' };
+      return { code: 'LA', libelle: "Liste d’attente", couleur: 'bg-amber-700' };
     case 'REJECT': case 'REFUSE': case 'REJETE':
-      return { code: 'REJECT', libelle: 'Refus?', couleur: 'bg-red-700' };
+      return { code: 'REJECT', libelle: 'Refusé', couleur: 'bg-red-700' };
     case 'NOT_ADMIS': case 'NON_ADMIS':
       return { code: 'NOT_ADMIS', libelle: 'Non admis', couleur: 'bg-red-700' };
     case 'ABSENT': case 'ABSENCE':
       return { code: 'ABSENT', libelle: 'Absent', couleur: 'bg-slate-700' };
     case undefined: case '': case 'EN_ATTENTE': case 'PENDING':
-      return { code: 'EN_ATTENTE', libelle: 'En attente', couleur: 'bg-slate-500' };
+      return { code: 'EN_ATTENTE', libelle: 'En cours', couleur: 'bg-slate-500' };
     default:
-      return { code, libelle: valeur ?? 'En attente', couleur: 'bg-slate-600' };
+      return { code, libelle: valeur ?? 'En cours', couleur: 'bg-slate-600' };
   }
 }
 

@@ -104,6 +104,7 @@ public class DirecteurCedService {
         return directeurCedRepository
                 .findResultatsByCedId(cedId)
                 .stream()
+                .filter(e -> e.valideLabo())
                 .map(e -> new ResultatCedResponse(
                         e.getCandidat().getId(),
                         e.getCandidat().getUser().getLastName(),

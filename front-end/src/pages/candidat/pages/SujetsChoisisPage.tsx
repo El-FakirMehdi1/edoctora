@@ -262,7 +262,7 @@ const SujetsChoisisPage: React.FC = () => {
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    {ouvert("MODIFICATION") && ouvert("CANDIDATURES") && (
+                    {ouvert("CANDIDATURES") && (
                       <>
                         
                         <Button

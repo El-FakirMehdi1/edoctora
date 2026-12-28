@@ -319,25 +319,53 @@ class EDoctoratApplicationTests {
             assertEquals(0, pole.publierSujets(cible).get("nombrePublies"));
             contexte.setAuthentication(auth);
             var saisie = new com.tppartdeux.edoctorat.dto.professeur.EvaluationRequest();
-            saisie.setDecision("LP");
-            saisie.setNoteDossier(16f);
-            saisie.setNoteEntretien(12);
+            saisie.setDecision("ABSENT");
+
             // Le jour du test, l'entretien vient de se terminer.
             em.find(Commission.class,commission.getId()).setDateCommission(java.time.LocalDate.now().minusDays(1));
             em.flush();
             assertEquals(200,professeurApi.updateEvaluation(commission.getId(),sujet.getId(),exam.getId(),saisie,bearer)
                     .getStatusCode().value());
             em.flush();
+            assertNull(exam.getNoteDossier());
+            assertTrue(exam.complet());
+            saisie.setDecision(null);
+            saisie.setNoteDossier(0f);
+            saisie.setNoteEntretien(12);
+            assertEquals(200,professeurApi.updateEvaluation(commission.getId(),sujet.getId(),exam.getId(),saisie,bearer)
+                    .getStatusCode().value());
+            em.flush();
+            assertEquals(0f,exam.getNoteDossier());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> flux.transmettre("professeur",commission.getId(),sujet.getId(),auth));
+            saisie.setDecision("LP");
+            saisie.setNoteDossier(16f);
+            assertEquals(200,professeurApi.updateEvaluation(commission.getId(),sujet.getId(),exam.getId(),saisie,bearer)
+                    .getStatusCode().value());
+            em.flush();
             assertEquals(16f,exam.getNoteDossier());
+            contexte.setAuthentication(connexion(user.getUsername(),"DIRECTEUR_LABO"));
+            assertTrue(((java.util.List<?>)flux.bilan("labo",connexion(user.getUsername(),"DIRECTEUR_LABO")).get("lignes")).isEmpty());
+            contexte.setAuthentication(auth);
             assertEquals(1, flux.transmettre("professeur",commission.getId(),sujet.getId(),auth).get("total"));
             saisie.setNoteEntretien(20);
             assertEquals(409,professeurApi.updateEvaluation(commission.getId(),sujet.getId(),exam.getId(),saisie,bearer)
                     .getStatusCode().value());
             assertEquals(12,exam.getNoteEntretien());
             var directionLabo = connexion(user.getUsername(),"DIRECTEUR_LABO");
+            contexte.setAuthentication(direction);
+            assertTrue(((java.util.List<?>)flux.bilan("pole",direction).get("lignes")).isEmpty());
+            contexte.setAuthentication(directionLabo);
             assertEquals(1, flux.transmettre("labo",commission.getId(),sujet.getId(),directionLabo).get("total"));
+            contexte.setAuthentication(direction);
+            assertEquals(1, ((java.util.List<?>)flux.bilan("pole",direction).get("lignes")).size());
+            verifierTexte(flux.document("pole","PV",selection,direction).getBody(),"Sans évaluation","LP");
             var directionCed = connexion(user.getUsername(),"DIRECTEUR_CED");
-            assertEquals(1, flux.transmettre("ced",commission.getId(),sujet.getId(),directionCed).get("total"));
+            contexte.setAuthentication(directionCed);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> flux.transmettre("ced",commission.getId(),sujet.getId(),directionCed));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> flux.document("ced","PV",selection,directionCed));
             contexte.setAuthentication(direction);
             assertThrows(org.springframework.web.server.ResponseStatusException.class,
                     () -> flux.publier("LA",selection,direction));
@@ -358,6 +386,37 @@ class EDoctoratApplicationTests {
             assertEquals(datePublication, exam.getDatePublication());
             assertEquals(1,notifications.findByCandidat(candidat).stream().filter(n -> n.getType().equals("RESULTAT_LP")).count());
             verifierTexte(flux.document("pole","LP",selection,direction).getBody(),"PROVISOIRE","OFFICIELLE");
+            contexte.setAuthentication(auth);
+            User second = new User();
+            second.setUsername("attente-test");
+            second.setEmail("attente@example.invalid");
+            second.setPassword("fixture");
+            second.setDateJoined(java.time.LocalDateTime.now());
+            second.setIsSuperuser(false);
+            second.setIsStaff(false);
+            second.setIsActive(true);
+            em.persist(second);
+            var attente = new com.tppartdeux.edoctorat.model.candidat.Candidat();
+            attente.setUser(second);
+            attente.setPays(pays);
+            attente.setCne("TESTLA");
+            attente.setCin("TESTLA");
+            attente.setVilleDeNaissance("Test");
+            attente.setVille("Test");
+            attente.setDateDeNaissance(java.time.LocalDate.of(2001,1,1));
+            attente.setFonctionaire(false);
+            em.persist(attente);
+            em.persist(com.tppartdeux.edoctorat.model.candidat.Postuler.builder().candidat(attente)
+                    .sujet(exam.getSujet()).confirmed(true).selected(false).build());
+            var la = Examiner.builder().commission(exam.getCommission()).sujet(exam.getSujet()).candidat(attente)
+                    .decision("LA").noteDossier(12f).noteEntretien(11).publier(false).valider(true)
+                    .transmisProf(java.time.Instant.now()).build();
+            em.persist(la);
+            em.flush();
+            contexte.setAuthentication(direction);
+            assertEquals(1,flux.publier("LA",java.util.Set.of(la.getId()),direction).get("nombrePublies"));
+            assertEquals(0,flux.publier("LA",java.util.Set.of(la.getId()),direction).get("nombrePublies"));
+            assertEquals(1,notifications.findByCandidat(attente).stream().filter(n -> "RESULTAT_LA".equals(n.getType())).count());
             contexte.setAuthentication(auth);
             verifierProcesVerbaux(auth, prof, commission, sujet, candidat, centre, formation);
 
@@ -536,7 +595,7 @@ class EDoctoratApplicationTests {
             em.remove(em.createQuery("select p from DirecteurPoleCalendrier p where p.action='MODIFICATION'",
                     DirecteurPoleCalendrier.class).getSingleResult());
             em.flush();
-            assertEquals(403, espace.deletePostuler(demande.getId(),candidatAuth).getStatusCode().value());
+            assertEquals(409, espace.deletePostuler(demande.getId(),candidatAuth).getStatusCode().value());
             assertEquals(3, em.createQuery("select count(p) from Postuler p", Long.class).getSingleResult());
             resultat.setPublier(true);
             for (int repetition = 0; repetition < 2; repetition++) {
@@ -642,7 +701,7 @@ class EDoctoratApplicationTests {
         var monCed = connexion(professeurConnecte.getName(),"DIRECTEUR_CED");
         assertFalse(flux.bilan("ced",monCed).toString().contains("HORS_LABO"));
         var autreCentre = connexion(autreUser.getUsername(),"DIRECTEUR_CED");
-        assertTrue(flux.bilan("ced",autreCentre).toString().contains("HORS_LABO"));
+        assertFalse(flux.bilan("ced",autreCentre).toString().contains("HORS_LABO"));
         assertFalse(flux.bilan("ced",autreCentre).toString().contains("Sujet sans examen"));
         var tiers = connexion("direction-inconnue", "DIRECTEUR_CED");
         assertTrue(((java.util.List<?>)flux.bilan("ced",tiers).get("lignes")).isEmpty());
@@ -660,13 +719,12 @@ class EDoctoratApplicationTests {
             assertEquals(403, directionApi.pvGlobal(directeur, externe.getId()).getStatusCode().value());
             var global = directionApi.pvGlobal(directeur, null);
             assertEquals(200, global.getStatusCode().value());
-            verifierTexte(global.getBody(), "HORS_LABO", "ABSENT", "REJECT", "Evaluations : 91", "Candidats distincts : 1");
+            verifierTexte(global.getBody(), "HORS_LABO", "Evaluations : 2", "LP");
             var autreDirecteur = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
                     autreUser.getUsername(), null, java.util.List.of(responsable));
             contexte.setAuthentication(autreDirecteur);
             var autrePv = directionApi.pvGlobal(autreDirecteur, externe.getId());
-            assertEquals(200, autrePv.getStatusCode().value());
-            verifierTexte(autrePv.getBody(), "NOT_ADMIS", "HORS_LABO", "Evaluations : 1");
+            assertEquals(204, autrePv.getStatusCode().value());
         } finally {
             contexte.setAuthentication(professeurConnecte);
         }

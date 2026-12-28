@@ -546,26 +546,17 @@ public class ProfesseurController {
             }
 
             // 5. Vérifier la requête
-            if (request == null
-                    || request.getNoteDossier() == null
-                    || request.getNoteEntretien() == null
-                    || request.getDecision() == null) {
+            if (request == null) return ResponseEntity.badRequest().build();
+            String decision = request.getDecision();
+            if (decision != null && !List.of("REJECT", "NOT_ADMIS", "LP", "LA", "ABSENT").contains(decision)) {
                 return ResponseEntity.badRequest().build();
             }
-
-            if (!Float.isFinite(request.getNoteDossier())
-                    || request.getNoteDossier() < 0
-                    || request.getNoteDossier() > 20
-                    || request.getNoteEntretien() < 0
-                    || request.getNoteEntretien() > 20) {
-                return ResponseEntity.badRequest().build();
-            }
-
-            List<String> decisions = List.of(
-                    "REJECT", "NOT_ADMIS", "LP", "LA", "ABSENT"
-            );
-
-            if (!decisions.contains(request.getDecision())) {
+            Float dossier = request.getNoteDossier();
+            Integer entretien = request.getNoteEntretien();
+            boolean sansNotes = dossier == null && entretien == null;
+            if (sansNotes && !"ABSENT".equals(decision) || !sansNotes &&
+                    (dossier == null || entretien == null || !Float.isFinite(dossier)
+                    || dossier < 0 || dossier > 20 || entretien < 0 || entretien > 20)) {
                 return ResponseEntity.badRequest().build();
             }
 

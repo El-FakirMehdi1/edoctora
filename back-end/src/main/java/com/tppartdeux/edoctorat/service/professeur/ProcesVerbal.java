@@ -141,7 +141,9 @@ public final class ProcesVerbal {
                 entete.add("Édité le "+java.time.ZonedDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE));
                 entete.add("État : "+(section.examens().isEmpty() ? "Sans évaluation" :
                         section.examens().stream().allMatch(e -> Boolean.TRUE.equals(e.getPublier())) ? "Publié" :
-                        section.examens().stream().allMatch(e -> e.getTransmisProf()!=null) ? "Transmis" : "Provisoire"));
+                        section.examens().stream().allMatch(e -> e.getTransmisProf()!=null && e.decisionFinale()) ? "Définitif - Transmis" : "Provisoire"));
+                if (s.getFormationDoctorale()!=null && s.getFormationDoctorale().getCed()!=null)
+                    entete.add("CED : "+s.getFormationDoctorale().getCed().getTitre());
                 entete.add("Laboratoire : " + c.getLabo().getNomLaboratoire());
                 entete.add("Formation : " + (s.getFormationDoctorale() == null ? "-" : s.getFormationDoctorale().getTitre()));
                 entete.add("Sujet : " + s.getTitre());

@@ -48,7 +48,7 @@ import { ExaminerResponse } from '@/models/ExaminerResponse';
 type EvaluationDraft = {
   noteDossier: number;
   noteEntretien: number;
-  decision: EvaluationRequest['decision'] | '';
+  decision: NonNullable<EvaluationRequest['decision']> | '';
 };
 
 const CommissionsPage: React.FC = () => {
@@ -278,7 +278,7 @@ const CommissionsPage: React.FC = () => {
           noteDossier: examiner.noteDossier ?? Number.NaN,
           noteEntretien: examiner.noteEntretien ?? Number.NaN,
           decision: allowedDecisions.includes(examiner.decision)
-            ? examiner.decision as EvaluationRequest['decision']
+            ? examiner.decision as NonNullable<EvaluationRequest['decision']>
             : '',
         };
       });
@@ -316,10 +316,8 @@ const CommissionsPage: React.FC = () => {
 
     const draft = evaluationDrafts[examiner.id];
 
-    if (!draft || draft.decision === '') {
-      alert('Veuillez sélectionner une décision.');
-      return;
-    }
+    if (!draft) return;
+    const absenceSansNotes = draft.decision === 'ABSENT' && Number.isNaN(draft.noteDossier) && Number.isNaN(draft.noteEntretien);
 
     if (
       draft.noteDossier < 0 ||
@@ -332,8 +330,8 @@ const CommissionsPage: React.FC = () => {
     }
 
     if (
-      !Number.isFinite(draft.noteDossier) ||
-      !Number.isFinite(draft.noteEntretien)
+      !absenceSansNotes && (!Number.isFinite(draft.noteDossier) ||
+      !Number.isFinite(draft.noteEntretien))
     ) {
       alert('Veuillez saisir des notes valides.');
       return;
@@ -343,9 +341,9 @@ const CommissionsPage: React.FC = () => {
 
     try {
       const evaluation: EvaluationRequest = {
-        noteDossier: draft.noteDossier,
-        noteEntretien: draft.noteEntretien,
-        decision: draft.decision,
+        noteDossier: absenceSansNotes ? null : draft.noteDossier,
+        noteEntretien: absenceSansNotes ? null : draft.noteEntretien,
+        decision: draft.decision || null,
       };
 
       const updated = await ProfesseurService.updateEvaluation(
@@ -862,11 +860,11 @@ const CommissionsPage: React.FC = () => {
                             )
                           }
                         >
-                          <option value="">-- Choisir une décision --</option>
-                          <option value="REJECT">Reject</option>
+                          <option value="">En cours (brouillon)</option>
+                          <option value="REJECT">Refusé</option>
                           <option value="NOT_ADMIS">Non admis</option>
                           <option value="LP">Liste principale (LP)</option>
-                          <option value="LA">Liste d'attente (LA)</option>
+                          <option value="LA">Liste d’attente (LA)</option>
                           <option value="ABSENT">Absent</option>
                         </select>
                       </div>
@@ -881,7 +879,7 @@ const CommissionsPage: React.FC = () => {
 
                           {savingExaminerId === examiner.id
                             ? 'Enregistrement...'
-                            : 'Enregistrer'}
+                            : 'Enregistrer le brouillon'}
                         </Button>
                       </div>
                     </CardContent>

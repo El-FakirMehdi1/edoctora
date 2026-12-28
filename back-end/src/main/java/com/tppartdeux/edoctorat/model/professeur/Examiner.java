@@ -19,6 +19,25 @@ public class Examiner {
 
     private String decision;
 
+    public boolean decisionFinale() {
+        return decision != null && java.util.Set.of("LP", "LA", "ABSENT", "REJECT", "NOT_ADMIS").contains(decision);
+    }
+
+    public boolean complet() {
+        return commission.getStatut() == StatutCommission.VALIDEE && Boolean.TRUE.equals(sujet.getPublier())
+                && decisionFinale() && ("ABSENT".equals(decision) ||
+                getNoteDossier() != null && Float.isFinite(noteDossier) && noteDossier >= 0 && noteDossier <= 20
+                && getNoteEntretien() != null && noteEntretien >= 0 && noteEntretien <= 20);
+    }
+
+    public boolean transmis() {
+        return transmisProf != null && complet();
+    }
+
+    public boolean valideLabo() {
+        return transmis() && Boolean.TRUE.equals(valider);
+    }
+
     @Column(name = "transmis_prof")
     private java.time.Instant transmisProf;
 

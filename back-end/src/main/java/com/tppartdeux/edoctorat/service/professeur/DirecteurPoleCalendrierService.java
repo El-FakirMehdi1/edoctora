@@ -35,11 +35,8 @@ public class DirecteurPoleCalendrierService {
             java.util.Map.entry("INSCRIPTION", List.of("LP","CHOIX")));
 
     public void diffuser() {
-        var lignes = findAll().stream().filter(p -> reconnue(p.getAction())).toList();
+        var lignes = findAll().stream().filter(p -> reconnue(p.getAction()) && !"MODIFICATION".equals(p.getAction())).toList();
         if (lignes.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Calendrier vide");
-        if (lignes.stream().anyMatch(p -> "MODIFICATION".equals(p.getAction()))
-                && lignes.stream().noneMatch(p -> "CANDIDATURES".equals(p.getAction())))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Définissez la fenêtre de candidature avant diffusion");
         lignes.forEach(this::verifierCalendrier);
         lignes.forEach(p -> p.setDiffuse(true));
     }
@@ -57,16 +54,11 @@ public class DirecteurPoleCalendrierService {
         for (var autre : findAll()) {
             if (java.util.Objects.equals(autre.getId(), p.getId())) continue;
             String a = autre.getAction(), b = p.getAction();
+            if ("MODIFICATION".equals(a)) continue;
             if (a.equals(b)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Période déjà renseignée : " + a);
             if (APRES.getOrDefault(b,List.of()).contains(a) && p.debut().isBefore(autre.fin())
                     || APRES.getOrDefault(a,List.of()).contains(b) && autre.debut().isBefore(p.fin()))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Chevauchement interdit : " + a + " / " + b);
-            if (a.equals("MODIFICATION") && b.equals("CANDIDATURES") || b.equals("MODIFICATION") && a.equals("CANDIDATURES")) {
-                var modif = a.equals("MODIFICATION") ? autre : p;
-                var depot = a.equals("MODIFICATION") ? p : autre;
-                if (modif.debut().isBefore(depot.debut()) || modif.fin().isAfter(depot.fin()))
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Modification hors candidatures");
-            }
         }
     }
 

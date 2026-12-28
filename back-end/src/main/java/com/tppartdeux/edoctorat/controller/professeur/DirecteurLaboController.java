@@ -526,9 +526,11 @@ public class DirecteurLaboController {
                 var examens = examinerService.findByCommission(commission);
                 for (Sujet sujet : commissionService.sujets(commission, examens)) {
                     if (!dirige(directeur, sujet.getProfesseur().getLabo())) continue;
+                    if (examens.stream().noneMatch(e -> sujet.getId().equals(e.getSujet().getId()) && e.valideLabo())) continue;
                     sections.add(new com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.Section(commission, sujet, membres,
                             examens.stream().filter(e -> e.getCommission() != null && commission.getId().equals(e.getCommission().getId()))
                                     .filter(e -> e.getSujet() != null && sujet.getId().equals(e.getSujet().getId()))
+                                    .filter(Examiner::valideLabo)
                                     .filter(e -> inclus.add(e.getId())).toList()));
                 }
             }
@@ -542,6 +544,7 @@ public class DirecteurLaboController {
         return laboratoireService.findByDirecteur(directeur).stream()
                 .flatMap(labo -> commissionService.findByLabo(labo).stream())
                 .flatMap(commission -> examinerService.findByCommission(commission).stream())
+                .filter(Examiner::transmis)
                 .filter(examen -> examen.getSujet() != null && examen.getSujet().getProfesseur() != null
                         && dirige(directeur, examen.getSujet().getProfesseur().getLabo()))
                 .toList();

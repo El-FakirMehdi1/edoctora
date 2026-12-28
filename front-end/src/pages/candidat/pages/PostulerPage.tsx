@@ -306,7 +306,7 @@ const PostulerPage: React.FC = () => {
               <TableBody>
                 {filteredSujets.map((sujet) => {
                   const selected = isSelected(sujet.id);
-                  const disabled = !ouvert || (selected && !periodes?.some(p=>p.action==="MODIFICATION"&&p.etat==="Ouverte")) || selectedSujets.length >= maxSujets && !selected;
+                  const disabled = !ouvert || selectedSujets.length >= maxSujets && !selected;
                   
                   return (
                     <TableRow

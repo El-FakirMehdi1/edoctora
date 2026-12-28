@@ -119,7 +119,7 @@ public class DirecteurPoleController {
         List<ResultatCedResponse> resultats =
                 examinerService.findAll()
                         .stream()
-                        .filter(e -> e.getTransmisCed()!=null || Boolean.TRUE.equals(e.getPublier()))
+                        .filter(e -> e.valideLabo())
                         .map(e -> new ResultatCedResponse(
 
                                 e.getCandidat().getId(),
