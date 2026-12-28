@@ -1,4 +1,3 @@
-import ParcoursFlux from '@/components/ParcoursFlux';
 import Bilan from '@/components/Bilan';
 import { clearSession } from '@/utils/session';
 import DocumentsCandidat from '@/components/DocumentsCandidat';
@@ -443,7 +442,6 @@ const DirecteurLaboInterface: React.FC = () => {
           </div>
         </section>
       <div className="container mx-auto px-4 lg:px-8 py-8">
-        <ParcoursFlux role="labo" />
         <Card className="mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

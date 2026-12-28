@@ -1,5 +1,4 @@
 import { useLocation as useRouteLocation } from 'react-router-dom';
-import ParcoursFlux from '@/components/ParcoursFlux'
 import { clearSession } from '@/utils/session';
 import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
@@ -120,7 +119,6 @@ const DirecteurPoleLayout: React.FC = () => {
         </div>
 
         {/* Page Content */}
-        {!location.pathname.endsWith('/inscription') && <ParcoursFlux role="pole" />}
         <Outlet />
       </div>
     </div>
