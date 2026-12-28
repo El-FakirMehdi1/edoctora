@@ -273,7 +273,7 @@ const PostulerPage: React.FC = () => {
               <Input
                 placeholder="Rechercher par sujet..."
                 value={searchSujet}
-                onChange={(e) => {setSearchSujet(e.target.value);reset();reset()}}
+                onChange={(e) => {setSearchSujet(e.target.value);reset()}}
                 className="pl-10"
               />
             </div>
@@ -326,6 +326,7 @@ const PostulerPage: React.FC = () => {
                     >
                       <TableCell>
                         <Checkbox
+                          aria-label={"Choisir "+sujet.titre}
                           checked={selected}
                           disabled={disabled}
                           onCheckedChange={(checked) => handleSelectSujet(sujet, checked as boolean)}

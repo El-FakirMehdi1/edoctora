@@ -360,7 +360,8 @@ public class CandidatController {
             if (sujet == null) return ResponseEntity.notFound().build();
 
             candidat = candidats.verrouiller(candidat.getId()).orElseThrow();
-            if (!Boolean.TRUE.equals(sujet.getPublier()) || !periodes.peutPostuler()) return ResponseEntity.status(403).build();
+            if (!Boolean.TRUE.equals(sujet.getPublier()) || !periodes.peutPostuler()
+                    || !diplomeService.parcoursComplet(candidat)) return ResponseEntity.status(403).build();
             List<Postuler> existantes = postulerService.findByCandidat(candidat);
             if (existantes.size() >= 3 || existantes.stream().anyMatch(p -> sujetId.equals(p.getSujet().getId())
                     || Boolean.TRUE.equals(p.getSelected()))) return ResponseEntity.status(409).build();
@@ -433,7 +434,9 @@ public class CandidatController {
             if (candidat == null) return ResponseEntity.notFound().build();
 
             Candidat titulaire = candidats.verrouiller(candidat.getId()).orElseThrow();
-            if (!periodes.peutPostuler()) return ResponseEntity.status(403).build();
+            if (!periodes.peutPostuler() || !diplomeService.parcoursComplet(titulaire)) {
+                return ResponseEntity.status(403).build();
+            }
             if (!(body.get("postulationIds") instanceof List<?> demandes) || demandes.isEmpty()
                     || demandes.size() > 3) return ResponseEntity.badRequest().build();
             List<Long> ids = demandes.stream().map(v -> Long.valueOf(v.toString())).distinct().toList();

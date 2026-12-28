@@ -263,17 +263,15 @@ const SujetsChoisisPage: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-2">
                     {ouvert("CANDIDATURES") && (
-                      <>
-                        
                         <Button
                           variant="ghost"
                           size="sm"
                           className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          aria-label={"Retirer la candidature à "+sujet.titre}
                           onClick={() => handleRemoveSujet(sujet.id)}
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
-                      </>
                     )}
                   </div>
                 </div>
@@ -291,7 +289,7 @@ const SujetsChoisisPage: React.FC = () => {
                     <div>
                       <p className="font-medium text-gray-900">Confirmez vos choix</p>
                       <p className="text-sm text-gray-600">
-                        Une fois confirmés, vos choix de sujets seront envoyés aux professeurs concernés. 
+                        Après confirmation, vos choix sont transmis aux professeurs concernés.
                         Vous pouvez retirer ou remplacer vos choix jusqu’à la clôture des candidatures.
                       </p>
                     </div>
@@ -345,7 +343,7 @@ const SujetsChoisisPage: React.FC = () => {
             <DialogTitle>Confirmer vos choix de sujets</DialogTitle>
             <DialogDescription>
               Vous êtes sur le point de confirmer vos choix de sujets de thèse. 
-              Chaque nouveau choix doit être confirmé avant la clôture.
+              Vous pouvez retirer un sujet confirmé et le remplacer avant la clôture. Confirmez aussi le nouveau sujet.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
@@ -365,7 +363,7 @@ const SujetsChoisisPage: React.FC = () => {
             </Button>
             <Button onClick={handleConfirmSelection} className="gap-2">
               <Send className="w-4 h-4" />
-              Confirmer définitivement
+              Confirmer les candidatures
             </Button>
           </DialogFooter>
         </DialogContent>

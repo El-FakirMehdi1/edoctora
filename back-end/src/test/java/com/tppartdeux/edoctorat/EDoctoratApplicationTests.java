@@ -279,9 +279,38 @@ class EDoctoratApplicationTests {
             em.flush();
             assertThrows(org.springframework.web.server.ResponseStatusException.class,
                     () -> dossiersApi.pieces(candidat.getCne(), auth));
-            var candidature = com.tppartdeux.edoctorat.model.candidat.Postuler.builder().candidat(candidat)
-                    .sujet(em.getReference(Sujet.class, sujet.getId())).confirmed(true).selected(false).build();
-            em.persist(candidature);
+            // Le même dossier passe chronologiquement de la publication du sujet au choix final.
+            var jour = java.time.LocalDate.now(DirecteurPoleCalendrier.ZONE);
+            var phaseSujets = DirecteurPoleCalendrier.builder().action("SUJETS").diffuse(true).pour("Tous")
+                    .dateDebut(jour.minusDays(1)).dateFin(jour.plusDays(1)).build();
+            em.persist(phaseSujets);
+            var direction = connexion(user.getUsername(), "DIRECTEUR_POLE");
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> pole.publierSujets(java.util.Set.of(sujet.getId(),-1L)));
+            assertFalse(em.find(Sujet.class,sujet.getId()).getPublier());
+            var cible = java.util.Set.of(sujet.getId());
+            assertEquals(1, pole.publierSujets(cible).get("nombrePublies"));
+            em.flush();
+            assertEquals(0, pole.publierSujets(cible).get("nombrePublies"));
+            phaseSujets.setDateFin(jour.minusDays(1));
+            var fenetre = DirecteurPoleCalendrier.builder().action("CANDIDATURES").diffuse(true).pour("Tous")
+                    .dateDebut(jour.minusDays(1)).dateFin(jour.plusDays(1)).build();
+            em.persist(fenetre);
+            var authCandidat = connexion(user.getUsername(),"CANDIDAT");
+            contexte.setAuthentication(authCandidat);
+            String jetonCandidat = "Bearer " + jwt.generateAccessToken(user.getUsername(), java.util.List.of("candidat"));
+            var candidatureSujet = java.util.Map.<String,Object>of("sujet",sujet.getId());
+            ajouterDiplome(candidat,"BAC",jour);
+            assertEquals(403, espace.postuler(jetonCandidat,candidatureSujet).getStatusCode().value());
+            ajouterDiplome(candidat,"INGENIEUR",jour);
+            assertEquals(201, espace.postuler(jetonCandidat,candidatureSujet).getStatusCode().value());
+            var candidature = em.createQuery("select p from Postuler p where p.candidat=:c",
+                    com.tppartdeux.edoctorat.model.candidat.Postuler.class)
+                    .setParameter("c",candidat).getSingleResult();
+            var confirmation = java.util.Map.<String,Object>of("postulationIds", java.util.List.of(candidature.getId()));
+            assertEquals(200, espace.confirmPostulations(jetonCandidat,confirmation).getStatusCode().value());
+            fenetre.setDateFin(jour.minusDays(1));
+            contexte.setAuthentication(auth);
             em.flush();
             for (String phase : java.util.List.of("CONVOCATIONS", "ENTRETIENS"))
                 em.persist(DirecteurPoleCalendrier.builder().action(phase).diffuse(true).pour("Professeur")
@@ -301,24 +330,17 @@ class EDoctoratApplicationTests {
             assertEquals(1, notifications.findByCandidat(candidat).size());
             assertEquals(1, examens.findByCandidat(candidat).size());
             assertNull(examens.findByCandidat(candidat).getFirst().getNoteDossier());
-            for (String code : java.util.List.of("NOTES","LP","LA","SUJETS"))
+            for (String code : java.util.List.of("NOTES","LP","LA"))
                 em.persist(DirecteurPoleCalendrier.builder().action(code).diffuse(true).pour("Tous")
                         .dateDebut(java.time.LocalDate.now().minusDays(1)).dateFin(java.time.LocalDate.now().plusDays(1)).build());
             var exam = examens.findByCandidat(candidat).getFirst();
 
             var selection = java.util.Set.of(exam.getId());
-            var direction = connexion(user.getUsername(), "DIRECTEUR_POLE");
-            assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                    () -> pole.publierSujets(java.util.Set.of(sujet.getId(),-1L)));
-            assertFalse(em.find(Sujet.class,sujet.getId()).getPublier());
+            contexte.setAuthentication(direction);
             var refusPublication = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
                     flux.publier("LP",selection,direction));
             assertEquals(409,refusPublication.getStatusCode().value());
             assertFalse(exam.getPublier());
-            var cible = java.util.Set.of(sujet.getId());
-            assertEquals(1, pole.publierSujets(cible).get("nombrePublies"));
-            em.flush();
-            assertEquals(0, pole.publierSujets(cible).get("nombrePublies"));
             contexte.setAuthentication(auth);
             var saisie = new com.tppartdeux.edoctorat.dto.professeur.EvaluationRequest();
             saisie.setDecision("ABSENT");
@@ -432,9 +454,20 @@ class EDoctoratApplicationTests {
             assertEquals(1, importSujets.importer(prof, contenu, true).importes());
             assertEquals(1, importSujets.importer(prof, contenu, true).rejetes());
             assertTrue(dossiersApi.pieces(candidat.getCne(), auth).isEmpty());
-            var inscription = Inscription.builder().valider(true).candidat(candidat)
-                    .sujet(em.getReference(Sujet.class, sujet.getId())).build();
-            em.persist(inscription);
+            contexte.setAuthentication(authCandidat);
+            em.persist(DirecteurPoleCalendrier.builder().action("CHOIX").diffuse(true).pour("Tous")
+                    .dateDebut(jour.minusDays(1)).dateFin(jour.plusDays(1)).build());
+            var suivi = espace.suivi(authCandidat);
+            assertEquals(1,((java.util.List<?>)suivi.get("convocations")).size());
+            assertEquals(1,((java.util.List<?>)suivi.get("resultats")).size());
+            var admission = java.util.Map.<String,Object>of("postulationId", candidature.getId());
+            assertEquals(200, espace.chooseFinalSujet(jetonCandidat,admission).getStatusCode().value());
+            var inscription = em.createQuery("select i from Inscription i where i.candidat.id=:id",
+                    Inscription.class).setParameter("id",candidat.getId()).getSingleResult();
+            assertFalse(inscription.getValider());
+            assertEquals(sujet.getId(),inscription.getSujet().getId());
+            assertEquals("En attente de dépôt",espace.suivi(authCandidat).get("inscription"));
+            inscription.setValider(true);
             em.flush();
             em.clear();
             var autorite = new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_COORDONNATEUR");
@@ -462,6 +495,14 @@ class EDoctoratApplicationTests {
     @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.controller.condidat.CandidatController espace;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.web.context.WebApplicationContext web;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.security.web.FilterChainProxy filtre;
+
+    private void ajouterDiplome(com.tppartdeux.edoctorat.model.candidat.Candidat candidat, String type,
+                                java.time.LocalDate date) {
+        em.persist(com.tppartdeux.edoctorat.model.candidat.Diplome.builder()
+                .candidat(em.getReference(com.tppartdeux.edoctorat.model.candidat.Candidat.class,candidat.getId()))
+                .type(type).intitule(type).dateCommission(date.minusYears(1))
+                .mention("Test").pays("Test").etablissement("Test").ville("Test").province("Test").build());
+    }
 
     @Test
     @org.springframework.transaction.annotation.Transactional
@@ -555,6 +596,16 @@ class EDoctoratApplicationTests {
                 em.persist(publie);
                 sujets.add(publie);
                 var demande = java.util.Map.<String,Object>of("sujet", publie.getId());
+                if (i == 0) {
+                    // Sujet publié et candidatures ouvertes. Le jeton seul ne suffit pas.
+                    assertEquals(403, espace.postuler(bearer, demande).getStatusCode().value());
+                    for (String type : java.util.List.of("BAC","BAC+2","LICENCE","MASTER")) {
+                        if ("MASTER".equals(type)) {
+                            assertEquals(403, espace.postuler(bearer, demande).getStatusCode().value());
+                        }
+                        ajouterDiplome(candidat,type,date);
+                    }
+                }
                 assertEquals(i == 3 ? 409 : 201, espace.postuler(bearer, demande).getStatusCode().value());
                 assertEquals(409, espace.postuler(bearer, demande).getStatusCode().value());
             }

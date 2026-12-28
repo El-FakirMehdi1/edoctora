@@ -127,72 +127,23 @@ const CanPostuler = ({
   children: JSX.Element
 }) => {
 
-  const [isAllowed, setIsAllowed] =
-      useState<boolean | null>(null);
+  const [isAllowed, setIsAllowed] = useState<boolean | null>(null)
+  const [erreur, setErreur] = useState(false)
 
   useEffect(() => {
+    let actif = true
+    getCandidatParcours().then(({ results }) => {
+      if (!actif) return
+      const types = new Set(results.map(d => d.type))
+      const universitaire = ['BAC+2', 'LICENCE', 'MASTER'].every(t => types.has(t))
+      setIsAllowed(types.has('BAC') && (universitaire || types.has('INGENIEUR')))
+    }).catch(() => {
+      if (actif) setErreur(true)
+    })
+    return () => { actif = false }
+  }, [])
 
-    const checkParcours = async () => {
-
-      const type = localStorage.getItem('parcoursType');
-
-      if (!type) {
-        return setIsAllowed(false);
-      }
-
-      try {
-
-        const res = await getCandidatParcours();
-
-        const diplomes = res.results || [];
-
-        const hasBac = diplomes.some(
-            d => d.type === 'BAC'
-        );
-
-        if (type === 'UNIVERSITAIRE') {
-
-          const hasBac2 = diplomes.some(
-              d => d.type === 'BAC+2'
-          );
-
-          const hasLicence = diplomes.some(
-              d => d.type === 'LICENCE'
-          );
-
-          const hasMaster = diplomes.some(
-              d => d.type === 'MASTER'
-          );
-
-          setIsAllowed(
-              hasBac && hasBac2 && hasLicence && hasMaster
-          );
-
-        } else if (type === 'INGENIEUR') {
-
-          const hasIngenieur = diplomes.some(
-              d => d.type === 'INGENIEUR'
-          );
-
-          setIsAllowed(
-              hasBac && hasIngenieur
-          );
-
-        } else {
-
-          setIsAllowed(false);
-        }
-
-      } catch {
-
-        setIsAllowed(false);
-      }
-    };
-
-    checkParcours();
-
-  }, []);
-
+  if (erreur) return <p role="alert">Le parcours est indisponible. Actualisez la page pour réessayer.</p>
   if (isAllowed === null) {
 
     return (
