@@ -38,10 +38,10 @@ export default function Suivi(){
       }}>Déclarer la remise du dossier</button>}
     <p role="status">{msg}</p>
     {data.convocations.map(n=><p key={[n.sujet,n.jour,n.heure,n.lieu].join('|')}>Entretien · {n.sujet} · {n.jour} à {n.heure} · {n.lieu}</p>)}
-    {data.resultats.map(r=><p className="font-medium" key={r.reference}>Réf. {r.reference} · {r.sujet} · {({LP:'Liste principale',LA:"Liste d’attente",NOT_ADMIS:'Non admis',ABSENT:'Absent',REJECT:'Refusé'} as Record<string,string>)[r.decision]||r.decision}</p>)}
-    <details open><summary className="cursor-pointer text-primary">Échéances · Casablanca</summary>
+    {data.resultats.map(r=><p className="font-medium" key={r.reference}>Réf. {r.reference} · {r.sujet} · {({LP:'Liste principale (LP)',LA:"Liste d’attente (LA)",NOT_ADMIS:'Non admis',ABSENT:'Absent',REJECT:'Refusé'} as Record<string,string>)[r.decision]||r.decision}</p>)}
+    <details><summary className="cursor-pointer text-primary">Mes échéances (heure du Maroc)</summary>
       {calendrier.error?'Calendrier indisponible':calendrier.isLoading?'Chargement…':!calendrier.data?.length?'Aucune période diffusée':null}
-      {calendrier.data?.filter(x=>x.etat!=='Terminée').sort((a,b)=>a.dateDebut.localeCompare(b.dateDebut)).map(x=>
+      {calendrier.data?.filter(x=>x.action!=='MODIFICATION' && x.etat!=='Terminée').sort((a,b)=>a.dateDebut.localeCompare(b.dateDebut)).map(x=>
         <p key={x.id}>{etapes[x.action]||x.action} · {x.etat} · {x.dateDebut} {x.heureDebut} → {x.dateFin} {x.heureFin}</p>)}
     </details>
   </section>

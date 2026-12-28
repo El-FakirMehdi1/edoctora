@@ -1,3 +1,4 @@
+import { CascadeFilters, correspond, usePagination, type AcademicSubject } from '@/components/CascadeFilters'
 import { usePeriodes } from '@/components/Campagne';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
@@ -36,6 +37,7 @@ import {
 } from '@/api/candidatService';
 
 interface Sujet {
+  fiche: AcademicSubject;
   description?: string;
   id: number;
   titre: string;
@@ -52,7 +54,7 @@ interface Sujet {
   laboratoire: string;
 }
 
-interface SelectedSujet extends Sujet {
+interface SelectedSujet extends Omit<Sujet,"fiche"> {
   postulerId?: number;
 }
 
@@ -94,6 +96,13 @@ const PostulerPage: React.FC = () => {
           publishedSujets.push(...suite.results)
         }
         const mappedSujets: Sujet[] = publishedSujets.map((s: SujetResponse) => ({
+          fiche: {
+            // Conserver les identifiants même lorsque deux intitulés sont identiques.
+            id:s.id, titre:s.titre || s.intitule || '', cedId:s.cedId, ced:s.cedTitre || s.formationDoctorale?.ced?.titre || '',
+            laboId:s.laboId, laboratoire:s.laboratoireTitre || s.laboratoire || '', profId:s.professeur?.id,
+            professeur:[s.professeurPrenom || s.professeur?.prenom,s.professeurNom || s.professeur?.nom].join(' '),
+            formationId:s.formationDoctorale?.id, formation:s.formationDoctoraleTitre || s.formationDoctorale?.titre || ''
+          },
           id: s.id,
           description: s.description,
           titre: s.titre || s.intitule || '',
@@ -179,15 +188,15 @@ const PostulerPage: React.FC = () => {
 
   const {data: periodes} = usePeriodes()
   const ouvert = periodes?.some(p=>p.action==='CANDIDATURES' && p.etat==='Ouverte')
-  const [ced,setCed]=React.useState('')
-  const [prof,setProf]=React.useState('')
+  const [path,change]=useState({})
   const filteredSujets = sujets.filter(s => {
     const matchLabo = s.laboratoire.toLowerCase().includes(searchLabo.toLowerCase());
     const matchSujet = s.titre.toLowerCase().includes(searchSujet.toLowerCase());
     const matchFormation = s.formationDoctorale.titre.toLowerCase().includes(searchFormation.toLowerCase());
-    return (!ced||s.formationDoctorale.ced.titre===ced) && (!prof||prof===s.professeur.prenom+" "+s.professeur.nom) && matchLabo && matchSujet && matchFormation;
+    return correspond({sujet:s.fiche},path) && matchLabo && matchSujet && matchFormation;
   });
 
+  const {pageRows,pagination,reset}=usePagination(filteredSujets)
   const isSelected = (id: number) => selectedSujets.some(s => s.id === id);
 
   if (isLoading) {
@@ -225,10 +234,7 @@ const PostulerPage: React.FC = () => {
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <select aria-label="CED" className="rounded border p-2" value={ced} onChange={e=>setCed(e.target.value)}><option value="">Tous les CED</option>
-          {[...new Set(sujets.map(s=>s.formationDoctorale.ced.titre))].map(c=><option key={c}>{c}</option>)}</select>
-        <select aria-label="Professeur" className="rounded border p-2" value={prof} onChange={e=>setProf(e.target.value)}><option value="">Tous les professeurs</option>
-          {[...new Set(sujets.map(s=>s.professeur.prenom+' '+s.professeur.nom))].map(c=><option key={c}>{c}</option>)}</select>
+        <CascadeFilters rows={sujets.map(s=>({sujet:s.fiche}))} value={path} change={v=>{change(v);reset()}}/>
         {!ouvert && <p>Candidatures fermées · consultation uniquement</p>}
       </div>
       {/* Instructions */}
@@ -256,7 +262,7 @@ const PostulerPage: React.FC = () => {
               <Input
                 placeholder="Rechercher par laboratoire..."
                 value={searchLabo}
-                onChange={(e) => setSearchLabo(e.target.value)}
+                onChange={(e) => {setSearchLabo(e.target.value);reset()}}
                 className="pl-10"
               />
             </div>
@@ -265,7 +271,7 @@ const PostulerPage: React.FC = () => {
               <Input
                 placeholder="Rechercher par sujet..."
                 value={searchSujet}
-                onChange={(e) => setSearchSujet(e.target.value)}
+                onChange={(e) => {setSearchSujet(e.target.value);reset();reset()}}
                 className="pl-10"
               />
             </div>
@@ -274,7 +280,7 @@ const PostulerPage: React.FC = () => {
               <Input
                 placeholder="Rechercher par formation..."
                 value={searchFormation}
-                onChange={(e) => setSearchFormation(e.target.value)}
+                onChange={(e) => {setSearchFormation(e.target.value);reset()}}
                 className="pl-10"
               />
             </div>
@@ -304,7 +310,7 @@ const PostulerPage: React.FC = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredSujets.map((sujet) => {
+                {pageRows.map((sujet) => {
                   const selected = isSelected(sujet.id);
                   const disabled = !ouvert || selectedSujets.length >= maxSujets && !selected;
                   
@@ -358,6 +364,7 @@ const PostulerPage: React.FC = () => {
             </Table>
           </div>
 
+          {pagination}
           {filteredSujets.length === 0 && (
             <div className="text-center py-12">
               <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />

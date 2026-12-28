@@ -61,7 +61,7 @@ interface Resultat {
   id: number;
   sujet: { titre: string };
   selected: boolean;
-  status: "accepted" | "pending" | "rejected";
+  status: "accepted" | "pending" | "rejected" | "waiting" | "absent" | "conflict";
 }
 
 // ================= COMPONENT =================
@@ -121,15 +121,22 @@ const NotificationsPage: React.FC = () => {
           postulationsResponse?.results ?? [];
 
         const formattedResultats: Resultat[] = postulations.map((p) => {
-          let status: "accepted" | "pending" | "rejected" = "pending";
-
-          const admission = notifData.some(n => n.sujet?.id === p.sujet?.id && n.sujet?.id != null &&
-            ['RESULTAT_LP', 'RESULTAT_ACCEPTE'].includes(n.type?.toUpperCase() ?? ''));
-          if (admission) {
-            status = "accepted";
-          } else if (notifData.some(n=>n.sujet?.id===p.sujet?.id && ['RESULTAT_NOT_ADMIS','RESULTAT_REJECT','RESULTAT_ABSENT'].includes(n.type||''))) {
-            status = "rejected";
+          let status: "accepted" | "pending" | "rejected" | "waiting" | "absent" | "conflict" = "pending";
+          const decisions = new Set<string>()
+          for (const n of notifData) {
+            if (!p.sujet?.id || n.sujet?.id !== p.sujet.id) continue
+            switch (n.type?.toUpperCase()) {
+              case 'RESULTAT_LP': case 'RESULTAT_ACCEPTE': decisions.add('accepted'); break
+              case 'RESULTAT_LA': case 'RESULTAT_ATTENTE': decisions.add('waiting'); break
+              case 'RESULTAT_ABSENT': decisions.add('absent'); break
+              case 'RESULTAT_REJECT': case 'RESULTAT_NOT_ADMIS': decisions.add('rejected'); break
+            }
           }
+          if (decisions.size > 1) status='conflict'
+          else if (decisions.has('accepted')) status='accepted'
+          else if (decisions.has('waiting')) status='waiting'
+          else if (decisions.has('absent')) status='absent'
+          else if (decisions.has('rejected')) status='rejected'
 
           return {
             id: p.id,
@@ -348,7 +355,7 @@ const NotificationsPage: React.FC = () => {
             Résultats
           </CardTitle>
           <CardDescription>
-            Veuillez confirmer votre choix de sujet parmi les propositions
+            Consultez vos décisions et confirmez votre choix parmi les admissions
             acceptées
           </CardDescription>
         </CardHeader>
@@ -379,19 +386,23 @@ const NotificationsPage: React.FC = () => {
                           {resultat.sujet.titre}
                         </h4>
 
-                        {resultat.status === "accepted" && (
+                        {resultat.selected && <Badge>Choix final confirmé</Badge>}
+                        {resultat.status === "accepted" && !resultat.selected && (
                           <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
                             <CheckCircle className="w-3 h-3 mr-1" />
-                            Accepté
+                            Liste principale (LP)
                           </Badge>
                         )}
 
-                        {resultat.status === "pending" && (
+                        {resultat.status === "conflict" && <Badge variant="destructive">Décisions à vérifier</Badge>}
+                        {resultat.status === "waiting" && <Badge variant="outline">Liste d’attente (LA)</Badge>}
+                        {resultat.status === "absent" && <Badge variant="outline">Absent</Badge>}
+                        {resultat.status === "pending" && !resultat.selected && (
                           <Badge
                             variant="outline"
                             className="border-orange-300 text-orange-700"
                           >
-                            En attente
+                            Résultat en cours
                           </Badge>
                         )}
 

@@ -292,7 +292,7 @@ const SujetsChoisisPage: React.FC = () => {
                       <p className="font-medium text-gray-900">Confirmez vos choix</p>
                       <p className="text-sm text-gray-600">
                         Une fois confirmés, vos choix de sujets seront envoyés aux professeurs concernés. 
-                        Les retraits restent possibles pendant la période de modification.
+                        Vous pouvez retirer ou remplacer vos choix jusqu’à la clôture des candidatures.
                       </p>
                     </div>
                   </div>
