@@ -213,9 +213,11 @@ class EDoctoratApplicationTests {
         sujet.setPublier(false);
         sujet.setProfesseur(prof);
         sujet.setFormationDoctorale(formation);
-        var debutDepot = java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var debutDepot = java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         em.persist(sujet);
         em.flush();
+        // Le schéma historique peut stocker les dates à la seconde.
+        em.refresh(sujet);
         var depot = sujet.getDateDepot();
         assertNotNull(depot);
         assertFalse(depot.isBefore(debutDepot));
@@ -559,8 +561,19 @@ class EDoctoratApplicationTests {
             var dossiers = em.createQuery("select p from Postuler p order by p.id", com.tppartdeux.edoctorat.model.candidat.Postuler.class)
                     .getResultList();
             assertEquals(3, dossiers.size());
+            var cloture=em.createQuery("select p from DirecteurPoleCalendrier p where p.action='CANDIDATURES'",
+                    DirecteurPoleCalendrier.class).getSingleResult();
+            var fin=cloture.getDateFin();
+            cloture.setDateFin(date.minusDays(1));
+            assertEquals(403,espace.deletePostuler(dossiers.getLast().getId(),candidatAuth).getStatusCode().value());
+            assertEquals(403,espace.postuler(bearer,java.util.Map.of("sujet",sujets.getLast().getId())).getStatusCode().value());
+            cloture.setDateFin(fin);
             var aRemplacer = dossiers.getLast();
             var idSujet = aRemplacer.getSujet().getId();
+            em.remove(em.createQuery("select p from DirecteurPoleCalendrier p where p.action='MODIFICATION'",
+                    DirecteurPoleCalendrier.class).getSingleResult());
+            aRemplacer.setConfirmed(true);
+            em.flush();
             assertEquals(204,espace.deletePostuler(aRemplacer.getId(),candidatAuth).getStatusCode().value());
             em.flush();
             assertEquals(201,espace.postuler(bearer,java.util.Map.of("sujet",idSujet)).getStatusCode().value());
@@ -591,9 +604,6 @@ class EDoctoratApplicationTests {
             em.persist(Examiner.builder().commission(commission).candidat(demande.getCandidat())
                     .sujet(autreDemande.getSujet()).valider(true).publier(true).decision("LP")
                     .noteDossier(15f).noteEntretien(14).build());
-            em.flush();
-            em.remove(em.createQuery("select p from DirecteurPoleCalendrier p where p.action='MODIFICATION'",
-                    DirecteurPoleCalendrier.class).getSingleResult());
             em.flush();
             assertEquals(409, espace.deletePostuler(demande.getId(),candidatAuth).getStatusCode().value());
             assertEquals(3, em.createQuery("select count(p) from Postuler p", Long.class).getSingleResult());
@@ -699,11 +709,43 @@ class EDoctoratApplicationTests {
         var evaluationExterne = em.createQuery("select e from Examiner e where e.commission.id = :cid",Examiner.class)
                 .setParameter("cid",seconde.getId()).getSingleResult();
         var monCed = connexion(professeurConnecte.getName(),"DIRECTEUR_CED");
+        contexte.setAuthentication(monCed);
+        assertEquals(2,((java.util.List<?>)flux.bilan("ced",monCed).get("lignes")).size());
         assertFalse(flux.bilan("ced",monCed).toString().contains("HORS_LABO"));
         var autreCentre = connexion(autreUser.getUsername(),"DIRECTEUR_CED");
+        contexte.setAuthentication(autreCentre);
         assertFalse(flux.bilan("ced",autreCentre).toString().contains("HORS_LABO"));
+        horsLabo.setPublier(true);
+        seconde.setStatut(StatutCommission.VALIDEE);
+        evaluationExterne.setDecision("ABSENT");
+        evaluationExterne.setTransmisProf(java.time.Instant.now());
+        evaluationExterne.setValider(true);
+        em.flush();
+        contexte.setAuthentication(autreCentre);
+        assertTrue(flux.bilan("ced",autreCentre).toString().contains("Sujet laboratoire externe"));
+        contexte.setAuthentication(monCed);
+        assertFalse(flux.bilan("ced",monCed).toString().contains("Sujet laboratoire externe"));
+        contexte.setAuthentication(autreCentre);
         assertFalse(flux.bilan("ced",autreCentre).toString().contains("Sujet sans examen"));
-        var tiers = connexion("direction-inconnue", "DIRECTEUR_CED");
+        var directeurTiers = new User();
+        directeurTiers.setUsername("test-ced-trois");
+        directeurTiers.setEmail("ced3@example.invalid");
+        directeurTiers.setPassword("fixture");
+        directeurTiers.setDateJoined(java.time.LocalDateTime.now());
+        directeurTiers.setIsSuperuser(false);
+        directeurTiers.setIsStaff(false);
+        directeurTiers.setIsActive(true);
+        em.persist(directeurTiers);
+        var president = new Professeur();
+        president.setUser(directeurTiers);
+        president.setEtablissementId("TEST");
+        president.setNombreEncadrer(0);
+        president.setNombreProposer(0);
+        em.persist(president);
+        troisieme.setDirecteur(president);
+        em.flush();
+        var tiers = connexion(directeurTiers.getUsername(), "DIRECTEUR_CED");
+        contexte.setAuthentication(tiers);
         assertTrue(((java.util.List<?>)flux.bilan("ced",tiers).get("lignes")).isEmpty());
         contexte.setAuthentication(directeur);
         assertTrue(((java.util.List<?>)flux.bilan("labo",directeur).get("lignes")).stream()
@@ -724,7 +766,8 @@ class EDoctoratApplicationTests {
                     autreUser.getUsername(), null, java.util.List.of(responsable));
             contexte.setAuthentication(autreDirecteur);
             var autrePv = directionApi.pvGlobal(autreDirecteur, externe.getId());
-            assertEquals(204, autrePv.getStatusCode().value());
+            assertEquals(200, autrePv.getStatusCode().value());
+            verifierTexte(autrePv.getBody(), "NOT_ADMIS", "ABSENT", "Evaluations : 1");
         } finally {
             contexte.setAuthentication(professeurConnecte);
         }

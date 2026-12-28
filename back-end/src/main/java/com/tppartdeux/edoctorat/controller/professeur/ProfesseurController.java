@@ -554,9 +554,9 @@ public class ProfesseurController {
             Float dossier = request.getNoteDossier();
             Integer entretien = request.getNoteEntretien();
             boolean sansNotes = dossier == null && entretien == null;
-            if (sansNotes && !"ABSENT".equals(decision) || !sansNotes &&
+            if ((sansNotes && !"ABSENT".equals(decision)) || (!sansNotes &&
                     (dossier == null || entretien == null || !Float.isFinite(dossier)
-                    || dossier < 0 || dossier > 20 || entretien < 0 || entretien > 20)) {
+                    || dossier < 0 || dossier > 20 || entretien < 0 || entretien > 20))) {
                 return ResponseEntity.badRequest().build();
             }
 

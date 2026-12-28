@@ -51,16 +51,23 @@ public class FluxController {
 
     record Parcours(FicheSujet sujet,Long candidatId,String candidat,Boolean confirme,Boolean inscrit) {}
 
-    @GetMapping("/{role}/parcours")
-    public List<Parcours> parcours(@PathVariable String role,Authentication auth) {
+    // Une fiche par sujet pour les sélecteurs, sans charger les dossiers des candidats.
+    @GetMapping("/{role}/catalogue")
+    public List<FicheSujet> catalogue(@PathVariable String role, Authentication auth) {
         var a = acces(role,auth);
-        var catalogue = sujets.findAll().stream().filter(s -> {
+        return sujets.findAll().stream().filter(s -> {
             var p = s.getProfesseur();
             if (p==null || !a.autorise(p.getLabo())) return false;
             if ("professeur".equals(role) && !a.responsable(p)) return false;
             var f = s.getFormationDoctorale();
             return !"ced".equals(role) || f!=null && f.getCed()!=null && a.responsable(f.getCed().getDirecteur());
-        }).collect(Collectors.toMap(Sujet::getId,FicheSujet::of));
+        }).map(FicheSujet::of).toList();
+    }
+
+    @GetMapping("/{role}/parcours")
+    public List<Parcours> parcours(@PathVariable String role,Authentication auth) {
+        var catalogue = catalogue(role,auth).stream()
+                .collect(Collectors.toMap(FicheSujet::id,java.util.function.Function.identity()));
         var valides = inscriptions.findByValider(true).stream()
                 .map(i -> i.getSujet().getId()+"/"+i.getCandidat().getId()).collect(Collectors.toSet());
         List<Parcours> lignes = new ArrayList<>();
@@ -149,13 +156,14 @@ public class FluxController {
     public Map<String,Object> bilan(@PathVariable String role, Authentication auth) {
         var a = acces(role,auth);
         List<Ligne> lignes = new ArrayList<>();
-        List<FicheSujet> catalogue = new ArrayList<>();
         for (var c : commissions.findAll()) {
             if (!a.autorise(c.getLabo())) continue;
+            if ("professeur".equals(role) && membres.findByCommission(c).stream()
+                    .noneMatch(m -> a.responsable(m.getProfesseur()))) continue;
             var evaluations = examens.findByCommission(c);
             for (var s : service.sujets(c, evaluations)) {
                 if (!autorise(a,c,s)) continue;
-                catalogue.add(FicheSujet.of(s));
+
                 var groupe = evaluations.stream().filter(e -> s.getId().equals(e.getSujet().getId())).toList();
                 if (groupe.isEmpty()) continue;
                 for (var e : groupe) {
@@ -167,10 +175,7 @@ public class FluxController {
         }
         lignes.sort(Comparator.comparing(Ligne::commission).thenComparing(r -> r.sujet().id())
                 .thenComparing(Ligne::candidatId, Comparator.nullsLast(Long::compareTo)));
-        var perimetre = labos.findAll().stream().filter(a::autorise)
-                .filter(l -> !"professeur".equals(role) || catalogue.stream().anyMatch(f -> l.getId().equals(f.laboId())))
-                .map(l -> Map.of("id",l.getId(),"nom",l.getNomLaboratoire(),"ced",l.getCed()==null?"—":l.getCed().getTitre())).toList();
-        return Map.of("lignes", lignes, "laboratoires",perimetre);
+        return Map.of("lignes", lignes);
     }
 
     @PostMapping("/{role}/transmettre/{commission}/{sujet}")
@@ -178,7 +183,7 @@ public class FluxController {
     public Map<String,Integer> transmettre(@PathVariable String role,@PathVariable Long commission,
                                             @PathVariable Long sujet, Authentication auth) {
         var a = acces(role,auth);
-        if (role.equals("pole") || role.equals("ced")) throw interdit();
+        if (!Set.of("professeur","labo").contains(role)) throw interdit();
         var c = commissions.verrouiller(commission).orElseThrow(this::interdit);
         var tous = examens.findByCommission(c);
         var s = service.sujets(c,tous).stream().filter(x -> x.getId().equals(sujet)).findFirst().orElseThrow(this::interdit);
@@ -196,7 +201,7 @@ public class FluxController {
                     if (e.getTransmisProf()==null) e.setTransmisProf(date);
                 }
                 case "labo" -> {
-                    verifier(e.getTransmisProf()!=null,"Transmission du professeur manquante");
+                    verifier(e.transmis(),"Transmission du professeur manquante");
                     e.setValider(true);
                 }
                 default -> throw interdit();
@@ -222,6 +227,7 @@ public class FluxController {
     public Map<String,Integer> publier(@PathVariable String code, @RequestBody Set<Long> ids,
                                        Authentication auth) {
         var a = acces("pole", auth);
+        verifier(Set.of("LP","LA","AUTRES").contains(code),"Liste inconnue");
         periodes.exiger("LA".equals(code) ? "LA" : "LP");
         verifier(ids!=null && !ids.isEmpty() && !ids.stream().anyMatch(java.util.Objects::isNull), "Sélection vide ou invalide");
         var lignes = examens.verrouillerResultats(ids);
@@ -253,6 +259,7 @@ public class FluxController {
     private final com.tppartdeux.edoctorat.service.candidat.PostulerService demandes;
 
     @PostMapping("/{role}/document/{type}")
+    @Transactional(readOnly = true)
     public ResponseEntity<byte[]> document(@PathVariable String role,@PathVariable String type,
                                             @RequestBody Set<Long> ids,Authentication auth) throws java.io.IOException {
         var a = acces(role,auth);
@@ -264,19 +271,26 @@ public class FluxController {
                 .thenComparing(e -> e.getSujet().getProfesseur().getId())
                 .thenComparing(e -> e.getSujet().getId())
                 .thenComparing(e -> e.getCommission().getId())
-                .thenComparing(e->e.getSujet().getId()).thenComparing(e->e.getCandidat().getId()).thenComparing(Examiner::getId)).toList();
+                .thenComparing(e->e.getCandidat().getId()).thenComparing(Examiner::getId)).toList();
         verifier(ids.size()==resultats.size(),"Sélection introuvable");
         var groupes = new LinkedHashMap<String,List<Examiner>>();
         List<String> lignes = new ArrayList<>();
         var stats = new TreeMap<String,Integer>();
+        var affectations = new HashSet<String>();
+        var personnes = new HashSet<Long>();
         boolean officiel = true;
         for (var e : resultats) {
             var s = e.getSujet();
             var c = e.getCommission();
             if (!autorise(a,c,s)) throw interdit();
             verifier(e.valideLabo(), "Validation du laboratoire requise");
+            if (affectations.add(c.getId()+"/"+s.getId())) {
+                verifier(service.sujets(c,examens.findByCommission(c)).stream().anyMatch(t -> t.getId().equals(s.getId())),
+                        "Sujet hors commission");
+            }
             var r = ligne(c,s,e);
             officiel &= r.publie();
+            personnes.add(e.getCandidat().getId());
             stats.merge(Objects.toString(e.getDecision(),"En attente"),1,Integer::sum);
             groupes.computeIfAbsent(c.getId()+"/"+s.getId(), k -> new ArrayList<>()).add(e);
             if (!"PV".equals(type)) {
@@ -294,7 +308,9 @@ public class FluxController {
                 return new ProcesVerbal.Section(e.getCommission(),e.getSujet(),membres.findByCommission(e.getCommission())
                         .stream().map(CommissionProfesseurs::getProfesseur).toList(),groupe);
             }).toList();
-            pdf = ProcesVerbal.generer(sections,null,"Université Sidi Mohamed Ben Abdellah · PV interne · "+role+" · "+stats+" · Total "+ids.size());
+            pdf = ProcesVerbal.generer(sections,null,
+                    "Université Sidi Mohamed Ben Abdellah · PV interne · " + role
+                    + " · " + personnes.size() + " candidats · " + ids.size() + " évaluations · " + stats);
         } else {
             verifier(officiel || resultats.stream().noneMatch(e -> Boolean.TRUE.equals(e.getPublier())),
                     "Séparer les listes provisoires et officielles");

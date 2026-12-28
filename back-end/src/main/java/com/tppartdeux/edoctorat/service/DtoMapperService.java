@@ -107,6 +107,8 @@ public class DtoMapperService {
         if (sujet == null) return null;
         var labo = sujet.getProfesseur() == null ? null : sujet.getProfesseur().getLabo();
         return SujetResponse.builder()
+                .laboId(labo == null ? null : labo.getId())
+                .cedId(labo == null || labo.getCed() == null ? null : labo.getCed().getId())
                 .laboratoire(labo == null ? null : labo.getNomLaboratoire())
                 .cedTitre(labo == null || labo.getCed() == null ? null : labo.getCed().getTitre())
                 .dateDepot(sujet.getDateDepot())
@@ -230,6 +232,7 @@ public class DtoMapperService {
                 .commission(examiner.getCommission() != null ? examiner.getCommission().getId() : null)
                 .candidat(toCandidatResponse(examiner.getCandidat()))
                 .valider(examiner.getValider())
+                .transmis(examiner.getTransmisProf()!=null)
                 .publier(examiner.getPublier())
                 .build();
     }

@@ -1,4 +1,5 @@
-import { AcademicTree, correspond } from './AcademicTree'
+import { CascadeFilters, correspond, usePagination } from './CascadeFilters'
+import DecisionBadge from './DecisionBadge'
 import { useState } from 'react'
 import api from '@/api/api'
 import { Button } from '@/components/ui/button'
@@ -15,21 +16,29 @@ export function erreur(e:unknown){
   return r?.data?.message || (r?.status===403?'Accès refusé.':'Opération impossible. Vérifiez les droits et le calendrier.')
 }
 
-export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()=>void; liste?:string; extra?:(rows:Ligne[],selection:Ligne[])=>React.ReactNode}){
-  const [path,change]=useState<string[]>([])
+export function Tableau({rows, refresh, liste, extra, historique=rows}: {rows:Ligne[]; historique?:Ligne[]; refresh:()=>void; liste?:string; extra?:(rows:Ligne[],selection:Ligne[])=>React.ReactNode}){
+  const [path,change]=useState({})
   const [q,search]=useState('')
-  const [filters,filter]=useState<Record<string,string>>({})
   const [ids,select]=useState<number[]>([])
   const [preview,show]=useState(false)
   const [busy,setBusy]=useState(false)
   const [message,msg]=useState('')
-  const fields=['ced','laboratoire','professeur','formation','titre'] as const
-  const visible=rows.filter(r=>correspond(r,path)&&fields.every(k=>!filters[k]||filters[k]===String(r.sujet[k]))
-    && (!filters.status||filters.status===(r.publie?'Publié':r.eligible?'Éligible':'Incomplet'))
-    && [r.candidat,r.candidatId,r.sujet.titre,r.sujet.professeur].join(' ').toLowerCase().includes(q.toLowerCase()))
-  const allowed=visible.filter(r=>r.eligible&&!r.publie)
+  const [statut,setStatut]=useState("")
+  const visible=rows.filter(r=>correspond(r,path)
+    && (!statut || (r.publie?"publie":r.eligible?"eligible":"incomplet")===statut)
+    && [r.candidat,r.candidatId,r.sujet.titre,r.sujet.professeur,r.sujet.laboratoire,r.sujet.ced,r.sujet.formation].join(' ').toLowerCase().includes(q.toLowerCase()))
+  const dossiers=new Map<string,Set<string>>()
+  for (const r of historique) {
+    if(!r.decision) continue
+    const k=r.candidatId+'/'+r.sujet.id
+    if(!dossiers.has(k)) dossiers.set(k,new Set())
+    dossiers.get(k)?.add(r.decision)
+  }
+  const conflit=(r:Ligne)=>(dossiers.get(r.candidatId+'/'+r.sujet.id)?.size||0)>1
+  const allowed=visible.filter(r=>r.eligible&&!r.publie&&!conflit(r))
   const checked=new Set(ids)
   const selected=allowed.filter(r=>checked.has(r.id))
+  const {pageRows,pagination,reset}=usePagination(visible)
   const publish=async()=>{
     if(busy||!selected.length)return
     if(!window.confirm('Confirmer la publication de '+selected.length+' élément(s) ?'))return
@@ -43,34 +52,38 @@ export function Tableau({rows, refresh, liste, extra}: {rows:Ligne[]; refresh:()
     }catch(e){msg(erreur(e))}finally{setBusy(false)}
   }
   return <section className="space-y-4 p-3">
-    {!preview && <AcademicTree rows={rows} path={path} change={change}/>}
     {!preview && <div className="flex flex-wrap gap-2">
-      <input className="rounded-md border p-2" placeholder="Titre, professeur, candidat…" value={q} onChange={e=>search(e.target.value)}/>
-      {[...fields,'status' as const].map((k,i)=><select key={k} className="max-w-full rounded-md border bg-background p-2" value={filters[k]||''} onChange={e=>filter({...filters,[k]:e.target.value})}>
-        <option value="">{['Tous les CED','Laboratoires','Professeurs','Formations','Sujets','Statuts'][i]}</option>
-        {[...new Set(k==='status'?['Publié','Éligible','Incomplet']:rows.map(r=>r.sujet[k]).filter(Boolean))].sort().map(x=><option key={x}>{x}</option>)}
-      </select>)}
-      <Button variant="ghost" onClick={()=>{change([]);filter({});search('');select([])}}>Réinitialiser</Button>
+      <input type="search" name="recherche" aria-label="Recherche" className="min-w-0 flex-1 rounded-md border p-2" placeholder="Titre, professeur, candidat…" value={q} onChange={e=>{search(e.target.value);reset();select([])}}/>
+      <CascadeFilters rows={rows} value={path} change={v=>{change(v);reset();select([]);setStatut('')}}/>
+      <select aria-label="Statut de publication" className="rounded-md border bg-background p-2" value={statut}
+        onChange={e=>{setStatut(e.target.value);reset();select([])}}>
+        <option value="">Tous les statuts</option>
+        <option value="publie">Publié</option>
+        <option value="eligible">Éligible</option>
+        <option value="incomplet">Inéligible</option>
+      </select>
     </div>}
     <div className="flex flex-wrap items-center gap-3">
       {preview?<><Button variant="outline" onClick={()=>show(false)}>Retour</Button>
       <Button disabled={busy||!selected.length} onClick={publish}>Publier {liste||'les sujets sélectionnés'} ({selected.length})</Button></>:<>
-      <Button variant="outline" onClick={()=>select(allowed.map(r=>r.id))}>Sélectionner les {allowed.length} éligibles</Button>
+      <Button variant="outline" onClick={()=>select(allowed.map(r=>r.id))}>Sélectionner les {allowed.length} éligibles (toutes les pages filtrées)</Button>
       <Button variant="ghost" onClick={()=>select([])}>Désélectionner</Button>
       <Button disabled={!selected.length} onClick={()=>show(true)}>Aperçu avant publication ({selected.length})</Button></>}
     </div>
-    <p role="status">{message}</p>
+    {visible.some(conflit)&&<p role="alert">Les dossiers aux décisions contradictoires nécessitent une vérification.</p>}
+    <p role="status">{message || (visible.length+" résultat(s) · "+selected.length+" sélectionné(s)") }</p>
     {extra?.(preview?selected:visible,selected)}
     <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead className="bg-muted"><tr>{['Choix',...(liste?['Candidat','Dossier / entretien','Décision']:[]),'Sujet','Professeur','Laboratoire','CED','Formation','Dépôt','Statut'].map(t=><th key={t} className="p-3">{t}</th>)}</tr></thead>
-      <tbody>{(preview?selected:visible).map(({sujet:s,...r})=><tr className="border-b" key={r.id}>
-        <td className="p-3"><input type="checkbox" aria-label={'Sélectionner '+s.titre+' '+r.id} checked={r.publie?false:checked.has(r.id)} disabled={preview||!r.eligible||r.publie} onChange={e=>select(e.target.checked?[...ids,r.id]:ids.filter(x=>x!==r.id))}/></td>
-        {liste&&<><td>{r.candidat} · {r.candidatId}</td><td>{r.dossier??'-'} / {r.entretien??'-'}</td><td>{r.decision}</td></>}
+      <thead className="bg-muted"><tr>{['Choix',...(liste?['Candidat','Dossier / entretien','Décision','Commission']:[]),'Sujet','Professeur','Laboratoire','CED','Formation','Dépôt','Statut'].map(t=><th key={t} className="p-3">{t}</th>)}</tr></thead>
+      <tbody>{(preview?selected:pageRows).map(({sujet:s,...r})=><tr className="border-b" key={r.id}>
+        <td className="p-3"><input type="checkbox" aria-label={'Sélectionner '+s.titre+' '+r.id} checked={r.publie?false:checked.has(r.id)} disabled={preview||!r.eligible||r.publie||conflit({...r,sujet:s})} onChange={e=>select(e.target.checked?[...ids,r.id]:ids.filter(x=>x!==r.id))}/></td>
+        {liste&&<><td>{r.candidat} · {r.candidatId}</td><td>{r.dossier??'-'} / {r.entretien??'-'}</td><td><DecisionBadge decision={r.decision}/></td><td>#{r.commission}</td></>}
         <td className="min-w-48 p-3"><details><summary className="cursor-pointer text-primary">{s.titre} · #{s.id}</summary>{s.description||'Description indisponible'}</details></td>
         {[s.professeur,s.laboratoire,s.ced,s.formation,s.dateDepot?.slice(0,16).replace('T',' ')].map((x,i)=><td className="p-2" key={i}>{x||'—'}</td>)}
-        <td><span className="rounded bg-muted px-2 py-1">{r.publie?'Publié':r.eligible?'Éligible':r.etat||'Incomplet'}</span> {r.datePublication&&new Date(r.datePublication).toLocaleString('fr-FR',{timeZone:'Africa/Casablanca'})}</td>
+        <td className="min-w-36"><span className="rounded bg-muted px-2 py-1">{r.publie?'Publié':conflit({...r,sujet:s})?'Décisions en conflit':r.eligible?'Éligible':r.etat||(!s.titre?.trim()?'Titre manquant':!s.formationId?'Formation manquante':!s.cedId?'CED manquant':'Vérifier le professeur et la formation du CED')}</span> {r.datePublication&&new Date(r.datePublication).toLocaleString('fr-FR',{timeZone:'Africa/Casablanca'})}</td>
       </tr>)}</tbody>
     </table></div>
+    {!preview && pagination}
     {!visible.length&&<p>Aucun élément correspondant.</p>}
   </section>
 }

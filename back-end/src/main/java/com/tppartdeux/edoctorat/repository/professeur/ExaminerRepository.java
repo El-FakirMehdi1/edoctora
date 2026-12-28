@@ -38,6 +38,7 @@ public interface ExaminerRepository extends JpaRepository<Examiner, Long> {
             "    c.cne," +
             "    COALESCE(c.nomCandidatAr, '')," +
             "    COALESCE(c.prenomCandidatAr, '')," +
+            "    s.id," +
             "    COALESCE(s.titre, '')," +
             "    COALESCE(profDirecteur.user.lastName, '')," +
             "    COALESCE(profDirecteur.user.firstName, '')," +

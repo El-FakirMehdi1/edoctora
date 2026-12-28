@@ -73,6 +73,7 @@ public class PostulerService {
                     .cne(cne)
                     .nom(nom)
                     .prenom(prenom)
+                    .sujetId(postuler.getSujet().getId())
                     .sujetPostule(sujetTitre)
                     .directeurNom(directeurNom)
                     .directeurPrenom(directeurPrenom)

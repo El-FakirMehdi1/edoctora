@@ -1,3 +1,4 @@
+import { usePerimetre } from '@/components/usePerimetre'
 import React, { useState, useEffect } from 'react';
 import { UserCheck, Search, BookOpen, Calendar, CheckCircle, XCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,12 +39,13 @@ const InscritsPage: React.FC = () => {
     }
   };
 
-  const filteredInscrits = inscrits.filter(inscrit =>
+  const perimetre = usePerimetre('professeur')
+  const filteredInscrits = inscrits.filter(inscrit => perimetre.sujet(inscrit.sujet?.id) && (
     inscrit.candidat?.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     inscrit.candidat?.prenom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     inscrit.sujet?.titre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     inscrit.candidat?.cne?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  ));
 
   const getValidationBadge = (valider: boolean) => {
     return valider ? (
@@ -110,6 +112,7 @@ const InscritsPage: React.FC = () => {
           />
         </div>
 
+        {perimetre.filtres}
         {filteredInscrits.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <UserCheck className="w-12 h-12 mx-auto mb-4 opacity-50" />

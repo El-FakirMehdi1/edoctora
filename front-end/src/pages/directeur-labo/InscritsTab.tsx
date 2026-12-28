@@ -1,3 +1,5 @@
+import {usePagination} from '@/components/CascadeFilters'
+import { usePerimetre } from '@/components/usePerimetre'
 import { useEffect, useState } from 'react';
 import api from '@/api/api';
 import type { Inscription } from '@/models/Inscription';
@@ -5,8 +7,7 @@ import type { Inscription } from '@/models/Inscription';
 export default function InscritsTab({ searchTerm }: { searchTerm: string }) {
   const [rows, setRows] = useState<Inscription[]>();
   const [error, setError] = useState(false);
-  const [etat, setEtat] = useState('');
-  const [formation, setFormation] = useState('');
+  const perimetre = usePerimetre('labo');
   useEffect(() => {
     let active = true;
     api.get<Inscription[]>('/api/directeur-labo/inscrits/')
@@ -14,28 +15,24 @@ export default function InscritsTab({ searchTerm }: { searchTerm: string }) {
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
   }, []);
-  if (error) return <p role="alert">Impossible de charger les inscriptions.</p>;
-  if (!rows) return <p>Chargement des inscriptions...</p>;
-  const donnees = rows.filter(i => i.valider).map(i => [i.candidat?.cne, i.candidat?.nom, i.candidat?.prenom, i.sujet?.titre,
+  const donnees = (rows||[]).filter(i => i.valider && perimetre.sujet(i.sujet?.id)).map(i => [i.candidat?.cne, i.candidat?.nom, i.candidat?.prenom, i.sujet?.titre,
     [i.sujet?.professeur?.prenom, i.sujet?.professeur?.nom].filter(Boolean).join(' '),
-    i.sujet?.formationDoctorale?.titre, i.dateDiposeDossier, i.valider ? 'Validée' : 'En attente']);
-  const visibles = donnees.filter(row => (!etat || row[7] === etat) && (!formation || row[5] === formation)
-    && row.join(' ').toLowerCase().includes(searchTerm.trim().toLowerCase()));
+    i.sujet?.formationDoctorale?.titre, i.dateDiposeDossier, 'Validée']);
+  const visibles = donnees.filter(row => row.join(' ').toLowerCase().includes(searchTerm.trim().toLowerCase()));
+  const {pageRows,pagination}=usePagination(visibles)
+  if(error)return <p role="alert">Chargement des inscriptions impossible.</p>
+  if(!rows)return <p>Chargement…</p>
   return <>
+    <p>{visibles.length} inscriptions validées</p>
+    {pagination}
     <div className="my-4 flex flex-wrap gap-4">
-      <select className="rounded border p-2" aria-label="État du dossier" onChange={e => setEtat(e.target.value)}>
-        <option value="">Tous les États</option><option>Validée</option><option>En attente</option>
-      </select>
-      <select className="rounded border p-2" aria-label="Formation" onChange={e => setFormation(e.target.value)}>
-        <option value="">Toutes les formations</option>
-        {[...new Set(donnees.map(r => r[5]).filter(Boolean))].map(t => <option key={t}>{t}</option>)}
-      </select>
+      {perimetre.filtres}
     </div>
     {!visibles.length ? <p>Aucune inscription trouvée.</p> :
       <table className="w-full text-left text-sm">
         <thead><tr>{['CNE','Nom','Prénom','Sujet','Responsable','Formation','Dépôt du dossier','Validation'].map(t =>
           <th className="p-3" key={t}>{t}</th>)}</tr></thead>
-        <tbody>{visibles.map((row, index) => <tr className="border-t" key={index}>
+        <tbody>{pageRows.map((row, index) => <tr className="border-t" key={index}>
           {row.map((v, i) => <td key={i} className="p-3">{v || '-'}</td>)}
         </tr>)}</tbody>
       </table>}

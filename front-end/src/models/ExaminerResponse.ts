@@ -11,4 +11,6 @@ export interface ExaminerResponse {
   commission: number;
   candidat: Candidat;
   publier: boolean;
+  transmis?: boolean;
+  valider?: boolean;
 }

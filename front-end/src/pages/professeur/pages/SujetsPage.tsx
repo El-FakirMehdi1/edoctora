@@ -1,3 +1,4 @@
+import { usePerimetre } from '@/components/usePerimetre'
 import React, { useState, useEffect } from 'react';
 import { BookOpen, Search, Plus, Edit, Trash2, Eye } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -166,11 +167,12 @@ const SujetsPage: React.FC = () => {
 };
 
 
-  const filteredSujets = sujets.filter(sujet =>
+  const perimetre = usePerimetre('professeur')
+  const filteredSujets = sujets.filter(sujet => perimetre.sujet(sujet.id) && (
     sujet.titre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     sujet.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     sujet.motsCles?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  ));
 
   const getStatusBadge = (publier: boolean) => {
     return publier ? (
@@ -227,6 +229,7 @@ const SujetsPage: React.FC = () => {
           />
         </div>
 
+        {perimetre.filtres}
         {filteredSujets.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <BookOpen className="w-12 h-12 mx-auto mb-4 opacity-50" />

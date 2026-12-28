@@ -5,5 +5,6 @@ public record InscritCedResponse(
         String prenom,
         String sujet,
         String laboratoire,
+        Long sujetId,
         String formationDoctorale
 ) {}

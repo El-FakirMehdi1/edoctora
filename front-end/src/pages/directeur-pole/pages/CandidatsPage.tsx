@@ -1,3 +1,5 @@
+import { usePagination } from '@/components/CascadeFilters'
+import { usePerimetre } from '@/components/usePerimetre'
 import React, { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -46,12 +48,14 @@ const CandidatsPage: React.FC = () => {
     setIsCandidateDetailDialogOpen(true);
   };
 
-  const filteredCandidatures = candidatures.filter(candidature =>
+  const perimetre = usePerimetre('pole')
+  const filteredCandidatures = candidatures.filter(candidature => perimetre.sujet(candidature.sujet?.id) && (
     candidature.candidat.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
     candidature.candidat.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
     candidature.candidat.cne.toLowerCase().includes(searchTerm.toLowerCase()) ||
     candidature.sujet.titre.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  ));
+  const {pageRows,pagination}=usePagination(filteredCandidatures)
 
   return (
     <>
@@ -67,6 +71,8 @@ const CandidatsPage: React.FC = () => {
             />
           </div>
 
+          {perimetre.filtres}
+          {pagination}
           {loading ? (
             <div className="flex justify-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
@@ -74,7 +80,7 @@ const CandidatsPage: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <CandidatsTab
-                candidatures={filteredCandidatures}
+                candidatures={pageRows}
                 onViewDetails={handleViewCandidatureDetails}
               />
             </div>

@@ -1,4 +1,4 @@
-import ParcoursFlux from '@/components/ParcoursFlux'
+import InscritsPole from '@/components/InscritsPole'
 import api from '@/api/api'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,6 @@ export function InscriptionTab() {
   return <section className="space-y-4">
     <Button onClick={rapport}>Rapport global des inscrits validés (CSV)</Button>
     <p role="status">{msg}</p>
-    <ParcoursFlux role="pole" initial="inscrits"/>
+    <InscritsPole/>
   </section>
 }

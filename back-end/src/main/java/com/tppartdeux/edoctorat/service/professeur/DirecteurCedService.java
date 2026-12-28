@@ -134,6 +134,7 @@ public class DirecteurCedService {
                         i.getCandidat().getUser().getFirstName(),
                         i.getSujet().getTitre(),
                         getNomLaboratoire(i.getSujet()),
+                        i.getSujet().getId(),
                         i.getSujet()
                                 .getFormationDoctorale()
                                 .getTitre()

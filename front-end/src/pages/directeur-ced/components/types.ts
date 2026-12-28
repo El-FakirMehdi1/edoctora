@@ -19,3 +19,6 @@ export interface Inscription {
   valider: boolean;
   pathFile: string;
 }
+
+export type CandidatCed = {id:number;nom:string;prenom:string;email:string}
+export type InscritCed = {id:number;nom:string;prenom:string;sujetId:number;sujet:string;laboratoire:string;formationDoctorale:string}

@@ -1,3 +1,5 @@
+import { usePagination } from '@/components/CascadeFilters'
+import { usePerimetre } from '@/components/usePerimetre'
 import React, { useState, useEffect, ChangeEvent } from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -73,10 +75,12 @@ const SubjectsTab: React.FC<SubjectsTabProps> = ({
         fetchSujets();
     }, []);
 
-    const filteredSujets = sujets.filter(sujet =>
+  const perimetre = usePerimetre('labo')
+  const filteredSujets = sujets.filter(sujet => perimetre.sujet(sujet.id) && (
         sujet.titre.toLowerCase().includes(searchTerm.toLowerCase()) ||
         sujet.description.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    ));
+  const {pageRows,pagination}=usePagination(filteredSujets)
     
     // Handle edit button click
     const handleEditClick = (sujet: Sujet) => {
@@ -206,6 +210,8 @@ const SubjectsTab: React.FC<SubjectsTabProps> = ({
                 transition={{ duration: 0.3 }}
                 className="space-y-6"
             >
+                {perimetre.filtres}
+                {pagination}
                 <DataTable>
                     <TableHeader>
                         <TableRow>
@@ -218,7 +224,7 @@ const SubjectsTab: React.FC<SubjectsTabProps> = ({
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {filteredSujets.map((sujet) => (
+                        {pageRows.map((sujet) => (
                             <TableRow key={sujet.id}>
                                 <TableCell className="font-medium">{sujet.titre}</TableCell>
                                 <TableCell>{sujet.professeur.prenom} {sujet.professeur.nom}</TableCell>

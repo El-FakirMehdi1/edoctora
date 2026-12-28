@@ -1,3 +1,4 @@
+import { usePerimetre } from '@/components/usePerimetre'
 import DocumentsCandidat from '@/components/DocumentsCandidat';
 import React, { useState, useEffect } from 'react';
 import { Users, Search, BookOpen, Mail, Phone, MapPin, FileText, Eye } from 'lucide-react';
@@ -49,13 +50,14 @@ const MesCandidatsPage: React.FC = () => {
     }
   };
 
-  const filteredCandidats = candidats.filter(postuler =>
+  const perimetre = usePerimetre('professeur')
+  const filteredCandidats = candidats.filter(postuler => perimetre.sujet(postuler.sujet?.id) && (
     postuler.candidat?.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     postuler.candidat?.prenom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     postuler.sujet?.titre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     postuler.candidat?.cne?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     postuler.candidat?.email?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  ));
 
   // Group candidats by sujet
   const candidatsBySujet = filteredCandidats.reduce((acc, postuler) => {
@@ -104,6 +106,7 @@ const MesCandidatsPage: React.FC = () => {
           />
         </div>
 
+        {perimetre.filtres}
         {filteredCandidats.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <Users className="w-12 h-12 mx-auto mb-4 opacity-50" />
