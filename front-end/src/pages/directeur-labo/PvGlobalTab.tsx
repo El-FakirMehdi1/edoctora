@@ -21,7 +21,7 @@ export default function PvGlobalTab() {
     <Card>
       <CardContent className="space-y-3 p-6">
         <h3 className="font-semibold">Procès-verbal du laboratoire</h3>
-        <p className="text-sm text-muted-foreground">Toutes les commissions, par sujet, avec les notes et les décisions enregistrées.</p>
+        <p className="text-sm text-muted-foreground">Résultats transmis et validés par le laboratoire, par professeur, sujet et commission.</p>
         {erreur && <p role="alert">Laboratoires indisponibles ou accès refusé.</p>}
         {!erreur && !labos.length && <p>Chargement des laboratoires...</p>}
         {labos.length > 1 && <select aria-label="Laboratoire" className="rounded border p-2"

@@ -24,9 +24,10 @@ export function CascadeFilters({rows, value, change, start=0}: {
   start?: number
 }) {
   const [open, toggle] = useState(false)
+  const actif = Object.values(value).some(Boolean)
   return <>
     <Button type="button" variant="outline" aria-expanded={open} onClick={()=>toggle(!open)}>
-      Filtres{Object.values(value).some(Boolean) ? ' actifs' : ''}
+      Filtres{actif ? ' actifs' : ''}
     </Button>
     {open && <div className="flex w-full flex-wrap items-end gap-3 border-y bg-muted/30 py-3">
       {niveaux.slice(start).map(([id,label,titre], i) => {
@@ -38,7 +39,7 @@ export function CascadeFilters({rows, value, change, start=0}: {
           }
         }
         if (id==='formationId' && options.size<2 && !value[id]) return null
-        return <label key={id} className="grid min-w-40 max-w-full flex-1 gap-1 text-sm font-medium">
+        return <label key={id} className="grid min-w-0 max-w-full flex-1 basis-40 gap-1 text-sm font-medium">
           {titre}
           <select name={id} aria-label={titre} className="min-w-0 rounded-md border bg-background p-2" value={value[id] || ''} onChange={e=>{
             const next:Choix = {}
@@ -60,7 +61,7 @@ export function CascadeFilters({rows, value, change, start=0}: {
 export function usePagination<T>(rows:T[], taille=15) {
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(rows.length)
-  if(total!==rows.length){
+  if (total !== rows.length) {
     setTotal(rows.length)
     setPage(1)
   }

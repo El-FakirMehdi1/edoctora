@@ -40,7 +40,7 @@ export function Tableau({rows, refresh, liste, extra, historique=rows}: {rows:Li
   const selected=allowed.filter(r=>checked.has(r.id))
   const {pageRows,pagination,reset}=usePagination(visible)
   const publish=async()=>{
-    if(busy||!selected.length)return
+    if (busy || !selected.length) return
     if(!window.confirm('Confirmer la publication de '+selected.length+' élément(s) ?'))return
     setBusy(true)
     try{
@@ -48,7 +48,9 @@ export function Tableau({rows, refresh, liste, extra, historique=rows}: {rows:Li
       const res=liste?await api.post('/api/flux/publication/'+liste,body):await api.patch('/api/publier-sujets/',body)
       const bilan=res.data as {nombrePublies:number; ignores:number}
       msg(bilan.nombrePublies+' publication(s) effectuée(s), '+bilan.ignores+' déjà publiée(s).')
-      select([]);show(false);refresh()
+      select([])
+      show(false)
+      refresh()
     }catch(e){msg(erreur(e))}finally{setBusy(false)}
   }
   return <section className="space-y-4 p-3">
@@ -71,7 +73,7 @@ export function Tableau({rows, refresh, liste, extra, historique=rows}: {rows:Li
       <Button disabled={!selected.length} onClick={()=>show(true)}>Aperçu avant publication ({selected.length})</Button></>}
     </div>
     {visible.some(conflit)&&<p role="alert">Les dossiers aux décisions contradictoires nécessitent une vérification.</p>}
-    <p role="status">{message || (visible.length+" résultat(s) · "+selected.length+" sélectionné(s)") }</p>
+    <p role="status">{message || (visible.length+" résultat(s) · "+selected.length+" sélectionné(s)")}</p>
     {extra?.(preview?selected:visible,selected)}
     <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead className="bg-muted"><tr>{['Choix',...(liste?['Candidat','Dossier / entretien','Décision','Commission']:[]),'Sujet','Professeur','Laboratoire','CED','Formation','Dépôt','Statut'].map(t=><th key={t} className="p-3">{t}</th>)}</tr></thead>

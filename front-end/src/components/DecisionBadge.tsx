@@ -14,7 +14,7 @@ export function decisionAdmission(valeur?: string | null) {
       return { code: 'NOT_ADMIS', libelle: 'Non admis', couleur: 'bg-red-700' };
     case 'ABSENT': case 'ABSENCE':
       return { code: 'ABSENT', libelle: 'Absent', couleur: 'bg-slate-700' };
-    case undefined: case '': case 'EN_ATTENTE': case 'PENDING':
+    case undefined: case '': case 'EN_ATTENTE': case 'EN_COURS': case 'PENDING':
       return { code: 'EN_ATTENTE', libelle: 'En cours', couleur: 'bg-slate-500' };
     default:
       return { code, libelle: valeur ?? 'En cours', couleur: 'bg-slate-600' };

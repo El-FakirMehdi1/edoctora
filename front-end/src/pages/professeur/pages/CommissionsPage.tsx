@@ -1,3 +1,4 @@
+import { usePerimetre } from '@/components/usePerimetre'
 import DownloadPV from '@/components/DownloadPV';
 
 import React, { useState, useEffect } from 'react';
@@ -115,10 +116,11 @@ const CommissionsPage: React.FC = () => {
     }
   };
 
-  const filteredCommissions = commissions.filter(commission =>
+  const perimetre = usePerimetre('professeur')
+  const filteredCommissions = commissions.filter(commission => (perimetre.tous || commission.sujets?.some(s=>perimetre.sujet(s.id))) && (
     commission.lieu?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     commission.dateCommission?.includes(searchTerm)
-  );
+  ));
 
   const getStatusBadge = (valider: boolean) => {
     return valider ? (
@@ -317,7 +319,9 @@ const CommissionsPage: React.FC = () => {
     const draft = evaluationDrafts[examiner.id];
 
     if (!draft) return;
-    const absenceSansNotes = draft.decision === 'ABSENT' && Number.isNaN(draft.noteDossier) && Number.isNaN(draft.noteEntretien);
+    const absenceSansNotes = draft.decision === 'ABSENT'
+      && Number.isNaN(draft.noteDossier)
+      && Number.isNaN(draft.noteEntretien);
 
     if (
       draft.noteDossier < 0 ||
@@ -412,7 +416,8 @@ const CommissionsPage: React.FC = () => {
             />
           </div>
 
-          {filteredCommissions.length === 0 ? (
+          {perimetre.filtres}
+        {filteredCommissions.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Calendar className="w-12 h-12 mx-auto mb-4 opacity-50" />
               <p>Aucune commission trouvée</p>
@@ -468,7 +473,7 @@ const CommissionsPage: React.FC = () => {
 
                       <TableCell>
                         {commission.sujets?.length || 0} sujet(s)
-                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id)).map(s => (
+                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id) && perimetre.sujet(s.id)).map(s => (
                           <DownloadPV key={s.id} label={'PV ? ' + s.titre}
                             path={`/api/commissions/${commission.id}/sujets/${s.id}/pv/`} />
                         ))}
@@ -540,7 +545,7 @@ const CommissionsPage: React.FC = () => {
 
                     <div>
                       {commission.sujets?.length || 0} sujet(s)
-                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id)).map(s => (
+                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id) && perimetre.sujet(s.id)).map(s => (
                           <DownloadPV key={s.id} label={'PV ? ' + s.titre}
                             path={`/api/commissions/${commission.id}/sujets/${s.id}/pv/`} />
                         ))}
@@ -769,10 +774,12 @@ const CommissionsPage: React.FC = () => {
                 2. Évaluer les candidats
               </h3>
 
+              <p className="text-sm">Après enregistrement, transmettez la section depuis Résultats. Pour une absence, vous pouvez laisser les deux notes vides.</p>
               {examiners.map(examiner => {
                 const draft = evaluationDrafts[examiner.id];
 
                 if (!draft) return null;
+                const verrouille = examiner.transmis || examiner.valider || examiner.publier;
 
                 return (
                   <Card key={examiner.id}>
@@ -793,7 +800,9 @@ const CommissionsPage: React.FC = () => {
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {verrouille && <p>Évaluation transmise au laboratoire · lecture seule</p>}
+                      <fieldset disabled={verrouille} className="space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* Note dossier */}
                         <div className="space-y-2">
                           <label className="text-sm font-medium">
@@ -801,6 +810,7 @@ const CommissionsPage: React.FC = () => {
                           </label>
 
                           <Input
+                            aria-label="Note dossier sur 20"
                             type="number"
                             min="0"
                             max="20"
@@ -825,6 +835,7 @@ const CommissionsPage: React.FC = () => {
                           </label>
 
                           <Input
+                            aria-label="Note entretien sur 20"
                             type="number"
                             min="0"
                             max="20"
@@ -850,6 +861,7 @@ const CommissionsPage: React.FC = () => {
                         </label>
 
                         <select
+                          aria-label="Décision du candidat"
                           className="w-full border rounded-md p-2 bg-background"
                           value={draft.decision}
                           onChange={e =>
@@ -882,6 +894,7 @@ const CommissionsPage: React.FC = () => {
                             : 'Enregistrer le brouillon'}
                         </Button>
                       </div>
+                      </fieldset>
                     </CardContent>
                   </Card>
                 );

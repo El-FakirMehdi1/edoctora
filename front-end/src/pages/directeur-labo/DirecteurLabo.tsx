@@ -43,7 +43,6 @@ import {
 import CandidatesTab from './CandidatesTab';
 import SubjectsTab from './SubjectsTab';
 import CommissionsTab from './CommissionsTab';
-import ResultsTab from './ResultsTab';
 import PvGlobalTab from './PvGlobalTab';
 import CreateCommissionWizard from './CreateCommissionWizard';
 import Header from '../../components/layout/Header';
@@ -52,7 +51,6 @@ import Header from '../../components/layout/Header';
 import { Candidat, JoinedCandidate } from '@/models/Candidat';
 import { Sujet } from '@/models/Sujet';
 import { FormationDoctorale } from '@/models/FormationDoctorale';
-import { Examiner } from '@/models/Examiner';
 import { Professeur } from '@/models/Professeur';
 import { DirecteurLabo } from '@/models/DirecteurLabo';
 import { Diplome } from '@/models/Diplome';
@@ -75,9 +73,6 @@ const DirecteurLaboInterface: React.FC = () => {
   const [sujets, setSujets] = useState<Sujet[]>([]);
   const [commissionRevision, setCommissionRevision] = useState(0);
   const [formations, setFormations] = useState<FormationDoctorale[]>([]);
-  const [results, setResults] = useState<Examiner[] | null>(null);
-  const [revision, setRevision] = useState(0);
-  const [resultsError, setResultsError] = useState(false);
   const [professeurs, setProfesseurs] = useState<Professeur[]>([]);
  
   // Dialog states
@@ -248,16 +243,7 @@ const DirecteurLaboInterface: React.FC = () => {
       setProfesseurs([]);
     }
   };
-  useEffect(() => {
-    if (activeTab !== 'resultats') return;
-    let active = true;
-    setResults(null);
-    setResultsError(false);
-    DirecteurLaboService.getLaboCandidats()
-      .then(response => { if (active) setResults(response.results); })
-      .catch(() => { if (active) setResultsError(true); });
-    return () => { active = false; };
-  }, [activeTab, revision]);
+
 
   const fetchJoinedCandidats = async () => {
     try {
@@ -450,7 +436,7 @@ const DirecteurLaboInterface: React.FC = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6 mb-6">
               <Button
                 variant={activeTab === 'candidats' ? 'default' : 'outline'}
                 onClick={() => setActiveTab('candidats')}
@@ -497,7 +483,7 @@ const DirecteurLaboInterface: React.FC = () => {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4 mb-6">
-              <div className="relative flex-1">
+              {activeTab !== 'resultats' && activeTab !== 'pv' && <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   placeholder="Rechercher..."
@@ -505,7 +491,7 @@ const DirecteurLaboInterface: React.FC = () => {
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="pl-10"
                 />
-              </div>
+              </div>}
               {activeTab === 'sujets' && (
                 <Button onClick={() => setIsSujetDialogOpen(true)} className="flex items-center gap-2">
                   <Plus className="w-4 h-4" />
@@ -530,7 +516,6 @@ const DirecteurLaboInterface: React.FC = () => {
               <div className="overflow-x-auto">
                 {activeTab === 'candidats' && (
                   <CandidatesTab 
-                    // candidats={candidats}
                     searchTerm={searchTerm}
                     onViewCandidateDetails={handleViewCandidateDetails}
                   />
@@ -557,19 +542,6 @@ const DirecteurLaboInterface: React.FC = () => {
 
 
                 {activeTab === 'resultats' && <Bilan role="labo" />}
-
-
-                {activeTab === 'resultats' && (resultsError ? (
-                  <p role="alert">Impossible de charger les résultats.</p>
-                ) : results === null ? <p>Chargement des résultats...</p> : (
-                  <ResultsTab 
-                    results={results}
-                    onReload={() => setRevision(n => n + 1)}
-                    searchTerm={searchTerm}
-                    onViewCandidateDetails={handleViewCandidateDetails}
-                  />
-                ))}
-
                 {activeTab === 'inscrits' && <InscritsTab searchTerm={searchTerm} />}
                 {activeTab === 'pv' && (
                   <PvGlobalTab />
