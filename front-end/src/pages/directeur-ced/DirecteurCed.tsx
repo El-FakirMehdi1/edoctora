@@ -1,4 +1,3 @@
-
 import Bilan from '@/components/Bilan';
 import DecisionBadge from '@/components/DecisionBadge';
 import { useState, useEffect } from 'react';

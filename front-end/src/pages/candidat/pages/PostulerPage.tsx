@@ -1,4 +1,6 @@
-import { CascadeFilters, correspond, usePagination, type AcademicSubject } from '@/components/CascadeFilters'
+import { CascadeFilters } from '@/components/CascadeFilters'
+import { correspond, type AcademicSubject } from '@/components/perimetre'
+import { usePagination } from '@/components/usePagination'
 import { usePeriodes } from '@/components/Campagne';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';

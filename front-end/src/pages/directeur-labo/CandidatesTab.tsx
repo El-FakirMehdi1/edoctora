@@ -1,4 +1,4 @@
-import { usePagination } from '@/components/CascadeFilters'
+import { usePagination } from '@/components/usePagination'
 import { usePerimetre } from '@/components/usePerimetre'
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';

@@ -1,4 +1,6 @@
-import { CascadeFilters, correspond, usePagination } from './CascadeFilters'
+import { CascadeFilters } from './CascadeFilters'
+import { correspond } from './perimetre'
+import { usePagination } from './usePagination'
 import {DocumentFlux} from './DocumentFlux'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'

@@ -1,4 +1,6 @@
-import { CascadeFilters, correspond, usePagination } from './CascadeFilters'
+import { CascadeFilters } from './CascadeFilters'
+import { correspond } from './perimetre'
+import { usePagination } from './usePagination'
 import DecisionBadge from './DecisionBadge'
 import { useState } from 'react'
 import api from '@/api/api'

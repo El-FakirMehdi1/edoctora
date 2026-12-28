@@ -1,4 +1,4 @@
-import {usePagination} from '@/components/CascadeFilters'
+import { usePagination } from '@/components/usePagination'
 import { usePerimetre } from '@/components/usePerimetre'
 import { useEffect, useState } from 'react';
 import api from '@/api/api';

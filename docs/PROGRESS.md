@@ -1,7 +1,13 @@
 # Suivi eDoctorat
-- En cours : parties 8 et 9, contrôle des dates, candidature et choix.
-- Terminé : circuit professeur → labo → Pôle, CED consultatif, PV filtrés, brouillons, absence, candidature jusqu’à clôture et contrôle des décisions concurrentes. retrait manuel des parcours (20a3e80).
-- Fichiers : FluxController, Examiner, directeur CED, CandidatController, Bilan, Listes, CascadeFilters, Campagne, PostulerPage.
-- Tests : 16 réussites Maven H2, 6 tests Spring réussis sur MariaDB éphémère, PDFBox et isolation de trois CED. Tests Playwright sur 108 sujets simulés, build Vite et type-check réussis.
-- Fait : tableaux de publication et résultats, cascade et calendrier. Reste : recette navigateur, vérifications finales et documentation.
-- Suite : contrôler le build et la recette de navigation après consolidation des décisions.
+
+Branche feature/edoctorat-finalisation · neuf parties traitées et vérifiées par scénarios · recette continue en attente.
+
+- 20a3e80 — intégration des cinq retraits manuels de ParcoursFlux.
+- e82052b — flux professeur → laboratoire → Pôle, CED en consultation, évaluations et PV, clôture des choix.
+- 770bb46 — catalogue autorisé, identifiants réels, tableaux filtrés et inscrits.
+- 84f3f15 — Bilan, Listes, Publication, tableaux par rôle et contrôle des conflits.
+- f03bc2f — Campagne, calendrier public, candidature et notifications.
+- Fichiers de recette : EDoctoratApplicationTests.java, front-end/tests/flux.cjs, docs/WORKFLOW.md.
+- Vérifications : 16 tests H2 et 6 tests Spring sur MariaDB isolée, TypeScript, ESLint (15 avertissements), build Vite et Chrome Playwright sur API simulée. Scénarios et endpoints dans WORKFLOW.md.
+- Reste : parcours continu sur serveur de recette, Google et courriel réels, revue du modèle de PV et des historiques contradictoires.
+- Prochaine action : recette manuelle avec des comptes distincts puis validation du responsable. Aucun push ni merge.

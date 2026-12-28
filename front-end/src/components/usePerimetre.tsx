@@ -1,7 +1,8 @@
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import api from '@/api/api'
-import { CascadeFilters, correspond } from './CascadeFilters'
+import { CascadeFilters } from './CascadeFilters'
+import { correspond } from './perimetre'
 import type { Fiche } from './Publication'
 import type { Role } from './Bilan'
 

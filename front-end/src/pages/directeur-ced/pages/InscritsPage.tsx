@@ -1,4 +1,4 @@
-import { usePagination } from '@/components/CascadeFilters'
+import { usePagination } from '@/components/usePagination'
 import { usePerimetre } from '@/components/usePerimetre'
 import React, { useState, useEffect } from 'react';
 import { Search, Download } from 'lucide-react';

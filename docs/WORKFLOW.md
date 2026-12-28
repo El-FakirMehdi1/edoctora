@@ -1,15 +1,32 @@
-# Campagne doctorale — recette du 27 décembre 2026
+# Campagne doctorale — circuit de sélection et recette
 
-Branche feature/edoctorat-finalisation. Phase partielle. Les contrôles automatisés utilisent des scénarios distincts. Une recette continue avec les trois CED reste à réaliser.
+Branche feature/edoctorat-finalisation. Ce document décrit le circuit après les corrections de recette. Les résultats des campagnes antérieures sont consignés plus bas à titre historique.
+
+## Qui intervient sur les décisions ?
+
+| Acteur | Action | Contrôle serveur |
+| --- | --- | --- |
+| Professeur | Convoquer, enregistrer un brouillon, transmettre par commission et sujet, télécharger le PV individuel | Propriétaire du sujet et membre de la commission. La transmission verrouille les évaluations du groupe. |
+| Direction du laboratoire | Valider les décisions transmises et consulter le PV global du laboratoire | Laboratoire rattaché à la direction connectée. Une validation n’écrit ni note ni décision. |
+| Direction du CED | Consulter les décisions validées de ses laboratoires et télécharger le rapport des inscrits | Le laboratoire et la formation doivent relever du CED du compte. Consultation seule. |
+| Direction du Pôle | Consolider, consulter les PV, sélectionner et publier les listes | La validation labo rend la décision consultable sans transmission du CED. Le serveur recontrôle périmètre, période, section et confirmation avant publication. |
+
+Les clés historiques de transmission CED sont conservées. Aucune migration supplémentaire pour cette correction. Les API conservent les codes existants. Une décision vide reste en saisie. Le zéro est une note. Une absence peut être enregistrée sans notes. Les autres décisions utilisent les deux notes existantes. La liste d’attente constitue une décision finale. Aucun changement automatique de liste.
+
+La page Résultats utilise un seul tableau. Déplier une ligne pour consulter son périmètre. L’action porte sur le couple commission–sujet complet, y compris les candidats écartés de l’affichage par la recherche. Le professeur peut exporter le PV individuel pendant la saisie. Le PV global du laboratoire rassemble les validations du laboratoire connecté. Le Pôle peut filtrer son PV par CED et laboratoire. Un CED consulte les résultats et dispose du rapport d’inscription.
+
+Au Pôle, ouvrir **Publication** puis choisir LP, LA ou les autres décisions. Sélectionner les lignes individuellement ou toutes les lignes éligibles du filtre avant de confirmer l’aperçu. Les conflits candidat–sujet restent visibles et doivent être examinés avant publication. L’ordre des références est technique. La diffusion des autres décisions conserve la fenêtre LP historique. Le choix final suit le droit d’admission existant, sans promotion automatique de LA.
+
+Les filtres utilisent les identifiants CED, laboratoire, professeur et sujet. La formation apparaît si les données permettent de la distinguer. Le changement d’un parent efface les descendants. La portée des exports filtrés englobe toutes les pages. Les rapports globaux d’inscription restent accessibles séparément.
 
 ## Configurer la première campagne
 
-Le calendrier local contient zéro ligne. Se connecter comme Directeur du Pôle, ouvrir Calendrier et saisir chaque période depuis le formulaire. Utiliser le code métier correspondant, les dates de début et de fin et les deux heures en heure civile de Casablanca. Faire valider les dates institutionnelles avant diffusion. Enregistrer chaque ligne, relire le tableau, corriger les conflits puis utiliser Diffuser et confirmer. Contrôler la page publique puis le suivi candidat après actualisation. Après une modification, rediffuser la période modifiée. Vérifier le statut côté API si une action reste fermée.
+Le Directeur du Pôle ouvre Calendrier doctoral. Déplier les cinq étapes et planifier les sous-périodes. Enregistrer les brouillons, vérifier l’aperçu puis diffuser. Toute période modifiée repasse au brouillon. L’année affichée se déduit du début de la proposition et reste indicative. Le modèle conserve un calendrier unique. Les heures sont exprimées en heure civile du Maroc.
 
 Ordre conseillé pour une campagne complète
 
 1. PROPOSITION pour les professeurs puis SUJETS pour la mise en ligne.
-2. CANDIDATURES pour postuler. Inclure MODIFICATION dans cette fenêtre pour permettre de revenir sur les choix confirmés.
+2. CANDIDATURES couvre le dépôt, le retrait, le remplacement et la confirmation jusqu’à la clôture. Les anciennes lignes MODIFICATION restent en base. Un dossier déjà évalué reste protégé.
 3. CONVOCATIONS après clôture des candidatures puis ENTRETIENS. Prévoir NOTES après les convocations et tenir compte de l'heure de chaque commission.
 4. LP et LA après les entretiens et la saisie des notes. Les deux publications sont indépendantes.
 5. CHOIX après LP puis DEPOT et INSCRIPTION. Prévoir le temps de contrôle de la scolarité après le choix.
@@ -29,17 +46,17 @@ Chaque ligne indique l'état du développement observé et l'action de recette �
 | Candidatures | Terminée | Ajouter, refuser un doublon, confirmer, retirer en période autorisée, essayer un quatrième choix et une modification tardive. |
 | Labo, commissions | Partielle | Constituer le jury, associer les sujets, valider et contrôler les sujets sans note. Refaire avec plusieurs laboratoires dans Chrome. |
 | Professeur, convocations et notes | Partielle | Convoquer deux fois, contrôler une notification, saisir présence, notes et décision. Livraison du courrier externe à vérifier. |
-| Professeur → Labo → CED → Pôle | Terminée | Transmettre une section complète, vérifier le verrouillage puis transmettre depuis le labo et le CED. Contrôler le refus hors périmètre. |
+| Professeur → Labo → Pôle | Testée sur base isolée | Transmettre au laboratoire puis valider. Consulter depuis le CED et le Pôle, refuser toute transmission ou publication par le CED. |
 | PV individuel, consolidé et global | Partielle | Exporter aux trois niveaux, comparer les sections et totaux, relire les sauts de page et faire valider le modèle officiel. |
-| Publication LP par CED | Terminée | Sélectionner le CED, vérifier les références et le statut provisoire, publier puis contrôler le PDF officiel et l'unicité de la notification. |
-| LA par CED | Partielle | Même circuit pour une liste non vide. Le refus hors période a été testé. Publication positive en navigateur à vérifier. |
+| LP publiée par le Pôle | Testée sur base isolée | Sélectionner par CED, exporter, publier puis rejouer le même lot et vérifier la notification unique. |
+| LA publiée par le Pôle | Testée sur base isolée | Un deuxième candidat porte une décision LA. Contrôler la diffusion, le rejeu et le maintien en attente. |
 | Notifications et choix | Partielle | Consulter uniquement ses décisions publiées, choisir entre deux LP, tenter un second choix et vérifier la persistance. Parcours visuel à rejouer. |
-| Arbres Labo, CED et Pôle | Partielle | Déplier les branches, filtrer puis comparer effectifs et exports avec plusieurs laboratoires et trois CED peuplés. |
+| Filtres en cascade | Testés dans Chrome sur API simulée | Trois CED, six laboratoires, douze professeurs, 108 sujets. Tester également sur données de recette avec les comptes institutionnels. |
 | Scolarité | Terminée | Déclarer le dépôt candidat, refuser puis valider le dossier et relire son état en base de test. |
 | Coordonnateur | Terminée | Vérifier les seuls inscrits validés de sa formation et essayer un compte sans affectation. |
 | Permissions | Partielle | Rejouer les accès directs aux documents, mutations, exports et listes avec un autre laboratoire et chaque CED. Couverture non exhaustive. |
 | Interfaces et API | Partielle | Vérifier les états vides, contrôles mobiles, expiration de session et changement de rôle pour chaque espace. |
-| Recette continue des 19 étapes | Manquante | Enchaîner les lignes avec un seul dossier de test jusqu'à son apparition chez le coordonnateur. |
+| Recette continue | À rejouer | Enchaîner le parcours avec des comptes de test distincts, du profil activé au choix final après une publication réelle sur serveur isolé. |
 
 ## Endpoints ajoutés ou adaptés
 
@@ -47,7 +64,12 @@ Sous /api, consulter les annotations des contrôleurs pour les contrats détaill
 
 - GET publication/sujets et PATCH publier-sujets/ pour la sélection explicite.
 - GET public/campagne, campagne et pole/periodes, POST pole/periodes/diffuser, création et édition via professeur/calendrier.
-- GET flux/{role}/parcours et flux/{role}/resultats, POST flux/{role}/transmettre/{commission}/{sujet}, flux/{role}/document/{type} et flux/publication/{code}.
+- GET flux/{role}/catalogue, flux/{role}/parcours et flux/{role}/resultats. Le catalogue renvoie une fiche par sujet autorisé. Les évaluations respectent le périmètre du rôle actif.
+- POST flux/{role}/transmettre/{commission}/{sujet} admet seulement professeur et labo. Le CED ne peut transmettre, valider ou publier.
+- POST flux/{role}/document/{type} pour les PV du laboratoire ou du Pôle. Export du Pôle en LP et LA. GET commissions/{commission}/sujets/{sujet}/pv/ pour le professeur, GET labo/pv/?laboId=… pour les résultats validés du laboratoire.
+- POST flux/publication/{code} au Pôle : LP, LA ou AUTRES. Conserver le lot explicite d’identifiants d’évaluation. Les réponses précisent le nombre publié et le nombre ignoré.
+- GET get-ced-inscriptions/ renvoie également sujetId. GET get-ced-candidats/ renvoie les champs plats du candidat. GET download-registration-report reste disponible pour le CED.
+- Le catalogue candidat utilise les identifiants académiques de SujetResponse. Le contrôle de CANDIDATURES s’applique aux ajouts, retraits et confirmations. Le choix final verrouille le candidat, contrôle la période et les résultats publiés et refuse un choix différent si un dossier existe.
 - Candidat, suivi, candidatures, confirmation, retrait, accès privé aux fichiers et POST candidat/depot. PATCH scolarite/{id}/ et GET coordonnateur/inscrits/ pour la fin du circuit.
 - Renouvellement via token/refresh/ avec la session existante. Le serveur contrôle le rôle, le rattachement et les identifiants du lot. Tester notamment une référence étrangère dans une sélection valide, le rejeu et les requêtes après échéance.
 
@@ -55,7 +77,15 @@ Sous /api, consulter les annotations des contrôleurs pour les contrats détaill
 
 Contrôler information_schema.columns et les clés étrangères avant installation. Vérifier les prérequis de schema-additif.sql (association commission et sujet, notes en attente et coordonnateur). Sur MariaDB, appliquer workflow.sql en cas de colonnes absentes après sauvegarde. Les sept ajouts nullables couvrent les deux heures, la diffusion, deux transmissions, la publication et la date de dépôt du sujet. Aucun remplissage historique. En local les colonnes sont présentes, aucune écriture de recette sur cette base. Sur la copie isolée, la validation Hibernate a révélé date_depot manquant. Après ajout, démarrage réussi et réexécution du script sans erreur.
 
-## Résultats
+## Vérifications du circuit corrigé
+
+- Depuis back-end, lancer mvn.cmd -o test avec un cache Maven complet. Les 16 tests passent sur H2 isolé. Les contrôles de permissions incluent le refus du CED en transmission et en téléchargement de PV, le rejet des accès interlaboratoires et trois CED représentés en base. Les scénarios Spring vérifient notamment absence, zéro, refus d’un brouillon, verrouillage, publication LP et LA, notifications, inscription, permissions et extraction du texte des PV multipages.
+- Les six tests Spring ont aussi été rejoués sur MariaDB 10.11, instance temporaire vierge sur 127.0.0.1. Les seules adaptations du test concernent le nom de classe, les paramètres de connexion, le dialecte et la garde sur l’URL de recette. Hibernate a géré le schéma sur cette instance jetable, arrêtée après les tests. Les migrations sur données historiques nécessitent une recette distincte.
+- Depuis front-end, lancer node_modules/.bin/tsc.cmd --noEmit -p tsconfig.app.json, npm.cmd run lint et npm.cmd run build. TypeScript et Vite réussissent. ESLint rapporte 15 avertissements et aucune erreur. Vite avertit de la taille d’un bundle et de la base Browserslist.
+- Après compilation, lancer node tests/flux.cjs depuis front-end avec le module Playwright résolu par Node et Chrome installé. Le test lance Vite en boucle locale sur le port 3171 et intercepte les données. Les fixtures restent en mémoire. Le scénario vérifie la cascade, la sélection directe d’un sujet, la pagination, la recherche, la publication de 36 sujets filtrés, la sélection LA, la saisie d’un brouillon de calendrier et les contrôles visibles par rôle. Les droits serveur sont contrôlés séparément par Spring.
+- À compléter sur environnement de recette : parcours continu authentifié, pièces justificatives, changements de rôle, simultanéité du choix depuis deux sessions, contrôle visuel et institutionnel des PDF et vérification de la réception des messages. Aucun envoi SMTP ou OAuth Google réel pendant ces vérifications.
+
+## Résultats antérieurs à la correction du circuit
 
 - back-end, mvn.cmd -o test, 16 réussites, zéro échec, erreur ou test ignoré. Commission 3, application 6, import 2, JWT 1, périodes 3 et PV 1. Spring/H2 couvre notamment les transmissions, le rejet hors périmètre, le PDF multipage, LP, les notifications et l'inscription. Google et courriel simulés.
 - front-end, tsc --noEmit -p tsconfig.app.json réussit. npm run lint donne 0 erreur et 16 avertissements. npm run build réussit avec avertissement de taille de bundle.
