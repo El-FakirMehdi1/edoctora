@@ -180,6 +180,10 @@ public class SujetService {
         return sujetRepository.findAll();
     }
 
+    public Optional<Sujet> verrouillerPourCandidature(Long id) {
+        return sujetRepository.pourPublication(java.util.Set.of(id)).stream().findFirst();
+    }
+
     public Optional<Sujet> findById(Long id) {
         return sujetRepository.findById(id);
     }

@@ -1,7 +1,3 @@
-
-
 export default class UserToken {
-
-   token = ''
-
+  token: string = '';
 }

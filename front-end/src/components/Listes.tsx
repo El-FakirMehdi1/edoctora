@@ -1,3 +1,4 @@
+import CommuniquerPage from '@/pages/directeur-pole/pages/CommuniquerPage'
 import { DocumentFlux } from './DocumentFlux'
 import {useState} from 'react'
 import { Button } from '@/components/ui/button'
@@ -11,10 +12,10 @@ export default function Listes(){
   const rows=q.data?.lignes.filter(r=>r.id&&(mode==='AUTRES'?['REJECT','NOT_ADMIS','ABSENT'].includes(r.decision||''):r.decision===mode))||[]
   return <section className="space-y-4">
     <nav className="flex flex-wrap gap-2">
-      {Object.entries({PV:'Tous les résultats',...noms}).map(([id,t])=>
+      {Object.entries({PV:'Tous les résultats',...noms,FORMATION:'Publication par formation'}).map(([id,t])=>
         <Button key={id} variant={id===mode?'default':'outline'} onClick={()=>set(id)}>{t}</Button>)}
     </nav>
-    {mode==='PV'?<Bilan role="pole"/>:q.error?<p>{erreur(q.error)}</p>:q.isLoading?<p>Chargement…</p>:<>
+    {mode==='FORMATION'?<CommuniquerPage/>:mode==='PV'?<Bilan role="pole"/>:q.error?<p>{erreur(q.error)}</p>:q.isLoading?<p>Chargement…</p>:<>
       <p className="text-sm">Décisions validées par les laboratoires. Affichage sans classement.</p>
       <Tableau key={mode} rows={rows} historique={q.data?.lignes} liste={mode} refresh={()=>q.refetch()} extra={(visible,selection)=><>
         <Stats rows={visible}/>

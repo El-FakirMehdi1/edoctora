@@ -28,11 +28,12 @@ public class PeriodesAdmission {
     public boolean contient(String code, java.time.LocalDate jour, java.time.LocalTime heure) {
         if (jour == null || heure == null) return false;
         var instant = jour.atTime(heure).atZone(DirecteurPoleCalendrier.ZONE);
-        return periode(code).filter(p -> !instant.isBefore(p.debut()) && instant.isBefore(p.fin())).isPresent();
+        return periode(code).filter(p -> CalendrierVerificationService.contient(p, instant.toInstant())).isPresent();
     }
 
     public boolean active(String code) {
-        return periode(code).filter(p -> "Ouverte".equals(p.getEtat())).isPresent();
+        var maintenant = java.time.Instant.now();
+        return periode(code).filter(p -> CalendrierVerificationService.contient(p, maintenant)).isPresent();
     }
 
     public void exiger(String code) {

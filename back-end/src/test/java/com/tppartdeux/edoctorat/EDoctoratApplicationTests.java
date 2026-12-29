@@ -28,6 +28,9 @@ class EDoctoratApplicationTests {
 
     @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.professeur.DirecteurPoleCalendrierService planning;
 
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.professeur.PvGlobalService pvPole;
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.professeur.RapportCommissionService rapportsPole;
+
     @Test
     @org.springframework.transaction.annotation.Transactional
     void campagneDiffuseeSansChevauchement() {
@@ -379,13 +382,26 @@ class EDoctoratApplicationTests {
             var directionLabo = connexion(user.getUsername(),"DIRECTEUR_LABO");
             contexte.setAuthentication(direction);
             assertTrue(((java.util.List<?>)flux.bilan("pole",direction).get("lignes")).isEmpty());
+            var datePv = em.find(Commission.class, commission.getId()).getDateCommission();
+            assertTrue(pvPole.getPvGlobal().getLignes().stream().noneMatch(l -> l.getExaminerId().equals(exam.getId())));
+            assertTrue(rapportsPole.getRapportByCommission(commission.getId()).getResultats().isEmpty());
             contexte.setAuthentication(directionLabo);
             assertEquals(1, flux.transmettre("labo",commission.getId(),sujet.getId(),directionLabo).get("total"));
             contexte.setAuthentication(direction);
             assertEquals(1, ((java.util.List<?>)flux.bilan("pole",direction).get("lignes")).size());
+            assertTrue(pvPole.getPvGlobal().getLignes().stream().anyMatch(l -> l.getExaminerId().equals(exam.getId())));
+            assertEquals(1, rapportsPole.getRapportByCommission(commission.getId()).getResultats().size());
+            var apercu = (java.util.Map<?,?>) pole.getApercuPublication(centre.getId(), formation.getId(), datePv, datePv, direction).getBody();
+            assertEquals(1, ((java.util.List<?>) apercu.get("listePrincipale")).size());
+            assertEquals(Boolean.TRUE, apercu.get("publicationAutorisee"));
+            assertEquals(200, pole.getFormationsPublication(direction).getStatusCode().value());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+                    pole.getApercuPublication(-1L, formation.getId(), datePv, datePv, direction));
             verifierTexte(flux.document("pole","PV",selection,direction).getBody(),"Sans évaluation","LP");
             var directionCed = connexion(user.getUsername(),"DIRECTEUR_CED");
             contexte.setAuthentication(directionCed);
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                    () -> pole.getFormationsPublication(directionCed));
             assertThrows(org.springframework.web.server.ResponseStatusException.class,
                     () -> flux.transmettre("ced",commission.getId(),sujet.getId(),directionCed));
             assertThrows(org.springframework.web.server.ResponseStatusException.class,
@@ -401,9 +417,12 @@ class EDoctoratApplicationTests {
             assertThrows(org.springframework.web.server.ResponseStatusException.class,
                     () -> flux.publier("LP",java.util.Set.of(-5L,exam.getId()),direction));
             assertFalse(Boolean.TRUE.equals(exam.getPublier()));
-            assertEquals(1,flux.publier("LP",selection,direction).get("nombrePublies"));
+            assertEquals(1,pole.publierListePrincipale(selection,direction).get("nombrePublies"));
             em.flush();
             em.refresh(exam);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> pole.changerPublicationSujet(sujet.getId(), false));
+            assertTrue(em.find(Sujet.class, sujet.getId()).getPublier());
             var datePublication = exam.getDatePublication();
             assertNotNull(datePublication);
             assertEquals(0,flux.publier("LP",selection,direction).get("nombrePublies"));

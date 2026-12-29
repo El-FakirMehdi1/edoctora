@@ -12,6 +12,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDate;
+import org.springframework.data.repository.query.Param;
 
 @Repository
 public interface ExaminerRepository extends JpaRepository<Examiner, Long> {
@@ -53,4 +55,19 @@ public interface ExaminerRepository extends JpaRepository<Examiner, Long> {
             "LEFT JOIN s.coDirecteur profCoDir " +
             "JOIN s.formationDoctorale fd")
     List<PostulerJoinedResponse> findPostulerJoinedData();
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {
+            "commission.labo", "sujet.professeur.labo", "candidat.user"
+    })
+    @Query("""
+    SELECT e FROM Examiner e
+    WHERE e.sujet.formationDoctorale.id = :formationId
+    AND e.commission.dateCommission BETWEEN :debut AND :fin
+    ORDER BY e.id
+    """)
+    List<Examiner> findForPublication(
+            @Param("formationId") Long formationId,
+            @Param("debut") LocalDate debut,
+            @Param("fin") LocalDate fin
+    );
+
 }

@@ -1,3 +1,4 @@
+import { changerPublicationSujet } from '@/api/directeurPoleService'
 import { CascadeFilters } from './CascadeFilters'
 import { correspond } from './perimetre'
 import { usePagination } from './usePagination'
@@ -41,6 +42,21 @@ export function Tableau({rows, refresh, liste, extra, historique=rows}: {rows:Li
   const checked=new Set(ids)
   const selected=allowed.filter(r=>checked.has(r.id))
   const {pageRows,pagination,reset}=usePagination(visible)
+  async function retirer(sujet:Fiche) {
+    if (busy || !window.confirm('Retirer le sujet "'+sujet.titre+'" ?')) return
+    setBusy(true)
+    msg('')
+    try {
+      const reponse = await changerPublicationSujet(sujet.id, false)
+      msg(reponse.message)
+      refresh()
+    } catch (e) {
+      const statut = (e as {response?:{status?:number}})?.response?.status
+      msg(statut === 409 ? 'Retrait impossible. Vérifiez la période et les candidatures du sujet.' : erreur(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   const publish=async()=>{
     if (busy || !selected.length) return
     if(!window.confirm('Confirmer la publication de '+selected.length+' élément(s) ?'))return
@@ -84,7 +100,9 @@ export function Tableau({rows, refresh, liste, extra, historique=rows}: {rows:Li
         {liste&&<><td>{r.candidat} · {r.candidatId}</td><td>{r.dossier??'-'} / {r.entretien??'-'}</td><td><DecisionBadge decision={r.decision}/></td><td>#{r.commission}</td></>}
         <td className="min-w-48 p-3"><details><summary className="cursor-pointer text-primary">{s.titre} · #{s.id}</summary>{s.description||'Description indisponible'}</details></td>
         {[s.professeur,s.laboratoire,s.ced,s.formation,s.dateDepot?.slice(0,16).replace('T',' ')].map((x,i)=><td className="p-2" key={i}>{x||'—'}</td>)}
-        <td className="min-w-36"><span className="rounded bg-muted px-2 py-1">{r.publie?'Publié':conflit({...r,sujet:s})?'Décisions en conflit':r.eligible?'Éligible':r.etat||(!s.titre?.trim()?'Titre manquant':!s.formationId?'Formation manquante':!s.cedId?'CED manquant':'Vérifier le professeur et la formation du CED')}</span> {r.datePublication&&new Date(r.datePublication).toLocaleString('fr-FR',{timeZone:'Africa/Casablanca'})}</td>
+        <td className="min-w-36"><span className="rounded bg-muted px-2 py-1">{r.publie?'Publié':conflit({...r,sujet:s})?'Décisions en conflit':r.eligible?'Éligible':r.etat||(!s.titre?.trim()?'Titre manquant':!s.formationId?'Formation manquante':!s.cedId?'CED manquant':'Vérifier le professeur et la formation du CED')}</span> {r.datePublication&&new Date(r.datePublication).toLocaleString('fr-FR',{timeZone:'Africa/Casablanca'})}
+          {!liste && !preview && r.publie && <Button variant="outline" disabled={busy} onClick={()=>retirer(s)}>Dépublier</Button>}
+        </td>
       </tr>)}</tbody>
     </table></div>
     {!preview && pagination}
@@ -97,5 +115,7 @@ export default function Publication(){
   const query=useQuery({queryKey:['publication-sujets'],gcTime:0,queryFn:async()=>(await api.get<Fiche[]>('/api/publication/sujets')).data})
   if(query.isLoading)return <p>Chargement des sujets…</p>
   if(query.error)return <p role="alert">{erreur(query.error)}</p>
-  return <Tableau rows={(query.data||[]).map(s=>({...s,sujet:s}))} refresh={()=>client.invalidateQueries({queryKey:['publication-sujets']})}/>
+  const sujets = query.data || []
+  const publies = sujets.filter(s => s.publie).length
+  return <Tableau extra={() => <p>{sujets.length} sujets / {publies} publiés / {sujets.length-publies} non publiés</p>} rows={sujets.map(s=>({...s,sujet:s}))} refresh={()=>client.invalidateQueries({queryKey:['publication-sujets']})}/>
 }

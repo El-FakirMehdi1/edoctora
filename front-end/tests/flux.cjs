@@ -121,6 +121,32 @@ const assert=require('node:assert/strict')
     await click(/Autres décisions/)
     assert.match(await page.locator('tbody').innerText(),/Absent/)
     console.log('OK consolidation et listes')
+    await page.route('**/api/pole/publication/**', route => {
+      const url = new URL(route.request().url())
+      const json = url.pathname.endsWith('/formations')
+        ? [{id:12, titre:'Informatique', cedId:3, cedTitre:'Sciences'}]
+        : {nombreEvaluations:2, nombreValides:2, nombreNonValides:0, publicationAutorisee:true,
+          listePrincipale:[{id:71,candidatId:3,nom:'Test',prenom:'LP',sujet:'Sujet LP',decision:'LP',valider:true,publier:false},
+            {id:72,candidatId:4,nom:'Test',prenom:'Ancien',sujet:'Sujet publie',decision:'LP',valider:true,publier:true}],
+          listeAttente:[]}
+      return route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}})
+    })
+    await page.route('**/api/professeur/calendrier',route=>route.fulfill({json:[
+      {id:1,action:'ENTRETIENS',dateDebut:'2026-11-01',dateFin:'2026-11-30'}
+    ],headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}}))
+    await click(/Publication par formation/)
+    await page.locator('#publication-ced').selectOption('3')
+    await page.locator('#publication-formation').selectOption('12')
+    assert.equal(await page.locator('#publication-debut').inputValue(),'2026-11-01')
+    assert.equal(await page.locator('#publication-fin').inputValue(),'2026-11-30')
+    await click(/Consulter les listes/)
+    page.once('dialog',d=>d.accept())
+    const publicationLP = page.waitForResponse(r=>r.url().endsWith('/flux/publication/LP') && r.request().method()==='POST')
+    await page.getByRole('button',{name:'Publier LP',exact:true}).click()
+    await publicationLP
+    assert.deepEqual(publication.at(-1),['LP',[71]])
+    await page.unroute('**/api/professeur/calendrier')
+    console.log('OK calendrier, formation et publication LP sans doublon')
     await go('calendrier')
     await page.getByText('Calendrier doctoral',{exact:true}).first().waitFor()
     assert.equal(await page.locator('details').count(),6)

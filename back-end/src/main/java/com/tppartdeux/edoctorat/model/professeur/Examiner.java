@@ -34,6 +34,12 @@ public class Examiner {
         return transmisProf != null && complet();
     }
 
+    public boolean visibleAuPole() {
+        if (!valideLabo() || commission.getLabo() == null || sujet.getProfesseur() == null
+                || sujet.getProfesseur().getLabo() == null) return false;
+        return commission.getLabo().getId().equals(sujet.getProfesseur().getLabo().getId());
+    }
+
     public boolean valideLabo() {
         return transmis() && Boolean.TRUE.equals(valider);
     }

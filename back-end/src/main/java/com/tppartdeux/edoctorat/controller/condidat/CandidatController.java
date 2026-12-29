@@ -356,7 +356,7 @@ public class CandidatController {
             if (candidat == null) return ResponseEntity.notFound().build();
 
             Long sujetId = Long.valueOf(body.get("sujet").toString());
-            Sujet sujet = sujetService.findById(sujetId).orElse(null);
+            Sujet sujet = sujetService.verrouillerPourCandidature(sujetId).orElse(null);
             if (sujet == null) return ResponseEntity.notFound().build();
 
             candidat = candidats.verrouiller(candidat.getId()).orElseThrow();
