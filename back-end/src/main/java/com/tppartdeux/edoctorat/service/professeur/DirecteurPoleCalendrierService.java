@@ -193,7 +193,7 @@ public class DirecteurPoleCalendrierService {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "La date de début ne peut pas dépasser la date de fin"
+                    "La date de fin ne peut pas être antérieure à la date de début"
             );
         }
     }

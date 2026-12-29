@@ -1,97 +1,383 @@
-import React, { useState, useEffect } from 'react';
-import { Input } from '@/components/ui/input';
+import React, { useEffect, useState } from 'react';
+
 import { Card, CardContent } from '@/components/ui/card';
-import { useToast } from '@/components/ui/use-toast';
-import { SujetsTab } from '../components';
+
+import { Input } from '@/components/ui/input';
+
+import { Button } from '@/components/ui/button';
+
+import { SujetsTab } from '../components/SujetsTab';
+
 import { Sujet } from '@/models/Sujet';
-import directeurPoleService from '@/api/directeurPoleService';
+
+import {
+  getAllSujets,
+  changerPublicationSujet
+} from '@/api/directeurPoleService';
+
+import { toast } from 'sonner';
+
+
 
 const SujetsPage: React.FC = () => {
-  const [sujets, setSujets] = useState<Sujet[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [sujetFilter, setSujetFilter] = useState('');
-  const [laboFilter, setLaboFilter] = useState('');
-  const [formationFilter, setFormationFilter] = useState('');
-  const { toast } = useToast();
 
-  const fetchSujets = async () => {
-    setLoading(true);
-    try {
-      const result = await directeurPoleService.getAllSujets();
-      if (result.results) {
-        setSujets(result.results as Sujet[]);
-      } else {
-        throw new Error('No data received');
+  const [sujets, setSujets] =
+      useState<Sujet[]>([]);
+
+  const [loading, setLoading] =
+      useState(true);
+
+  const [error, setError] =
+      useState(false);
+
+  const [filterSujet, setFilterSujet] =
+      useState('');
+
+  const [filterFormation, setFilterFormation] =
+      useState('');
+
+  const [publicationEnCours, setPublicationEnCours] =
+      useState<Sujet['id'] | null>(null);
+
+  const [reload, setReload] =
+      useState(0);
+
+  // =========================================
+  // Charger les sujets
+  // =========================================
+
+  useEffect(() => {
+
+    let actif = true;
+
+    const chargerSujets = async () => {
+
+      setLoading(true);
+
+      setError(false);
+
+      try {
+
+        const response = await getAllSujets();
+
+        if (actif) {
+
+          setSujets(
+              response.results || []
+          );
+        }
+
+      } catch (error) {
+
+        console.error(error);
+
+        if (actif) {
+
+          setError(true);
+
+          toast.error(
+              'Erreur lors du chargement des sujets'
+          );
+        }
+
+      } finally {
+
+        if (actif) {
+
+          setLoading(false);
+        }
       }
+    };
+
+    void chargerSujets();
+
+    return () => {
+      actif = false;
+    };
+
+  }, [reload]);
+
+  // =========================================
+  // Publier ou dépublier un sujet
+  // =========================================
+
+  const handleChangerPublication = async (
+      sujet: Sujet
+  ): Promise<void> => {
+
+    if (publicationEnCours !== null) {
+      return;
+    }
+
+    const nouveauStatut = !sujet.publier;
+
+    const confirmation = window.confirm(
+
+        nouveauStatut
+
+            ? `Voulez-vous publier le sujet "${sujet.titre}" ?`
+
+            : `Voulez-vous dépublier le sujet "${sujet.titre}" ?`
+
+    );
+
+    if (!confirmation) {
+      return;
+    }
+
+    setPublicationEnCours(sujet.id);
+
+    try {
+
+      const response =
+          await changerPublicationSujet(
+              sujet.id,
+              nouveauStatut
+          );
+
+      setSujets(anciensSujets =>
+
+          anciensSujets.map(s =>
+
+              s.id === sujet.id
+
+                  ? {
+                    ...s,
+                    publier: response.publier
+                  }
+
+                  : s
+          )
+      );
+
+      toast.success(response.message);
+
     } catch (error) {
-      console.error('Error fetching sujets:', error);
-      toast({
-        title: "Erreur",
-        description: "Erreur lors du chargement des sujets",
-        variant: "destructive"
-      });
+
+      console.error(error);
+
+      const erreur = error as {
+        response?: {
+          status?: number;
+        };
+      } | null;
+
+      if (erreur?.response?.status === 409) {
+
+        toast.error(
+            'Impossible de dépublier ce sujet : il possède déjà des candidatures.'
+        );
+
+      } else {
+
+        toast.error(
+            'Erreur lors de la modification du statut'
+        );
+      }
+
     } finally {
-      setLoading(false);
+
+      setPublicationEnCours(null);
     }
   };
 
-  useEffect(() => {
-    fetchSujets();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // =========================================
+  // Filtrer les sujets
+  // =========================================
 
   const filteredSujets = sujets.filter(sujet => {
-    const matchesSujet = sujet.titre.toLowerCase().includes(sujetFilter.toLowerCase());
-    const matchesFormation = sujet.formationDoctorale.titre.toLowerCase().includes(formationFilter.toLowerCase());
-    return matchesSujet && matchesFormation;
+
+    const titre =
+        (sujet.titre || '').toLowerCase();
+
+    const formation =
+        (
+            sujet.formationDoctorale?.titre || ''
+        ).toLowerCase();
+
+    return (
+
+        titre.includes(
+            filterSujet.trim().toLowerCase()
+        )
+
+        &&
+
+        formation.includes(
+            filterFormation.trim().toLowerCase()
+        )
+    );
   });
 
+  // =========================================
+  // Statistiques
+  // =========================================
+
+  const nombreSujets = sujets.length;
+
+  const nombrePublies = sujets.filter(
+      sujet => sujet.publier
+  ).length;
+
+  const nombreNonPublies =
+      nombreSujets - nombrePublies;
+
+  // =========================================
+  // Interface
+  // =========================================
+
   return (
-    <Card>
-      <CardContent className="p-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <Input
-            placeholder="Filtrer par sujet..."
-            value={sujetFilter}
-            onChange={(e) => setSujetFilter(e.target.value)}
-          />
-          <Input
-            placeholder="Filtrer par laboratoire..."
-            value={laboFilter}
-            onChange={(e) => setLaboFilter(e.target.value)}
-          />
-          <Input
-            placeholder="Filtrer par formation doctorale..."
-            value={formationFilter}
-            onChange={(e) => setFormationFilter(e.target.value)}
-          />
-        </div>
 
-        {loading ? (
-          <div className="flex justify-center py-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <SujetsTab sujets={filteredSujets} />
-          </div>
-        )}
+      <Card>
 
-        {/* Statistics */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-          <div className="bg-blue-50 p-4 rounded-lg text-center">
-            <div className="text-2xl font-bold text-blue-600">{sujets.length}</div>
-            <div className="text-sm text-muted-foreground">Sujets proposés</div>
+        <CardContent className="p-6">
+
+          {/* Filtres */}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+
+            <Input
+
+                placeholder="Filtrer par sujet..."
+
+                value={filterSujet}
+
+                onChange={e =>
+                    setFilterSujet(e.target.value)
+                }
+
+            />
+
+            <Input
+
+                placeholder="Filtrer par formation doctorale..."
+
+                value={filterFormation}
+
+                onChange={e =>
+                    setFilterFormation(e.target.value)
+                }
+
+            />
+
           </div>
-          <div className="bg-orange-50 p-4 rounded-lg text-center">
-            <div className="text-2xl font-bold text-orange-600">
-              {sujets.filter(s => s.publier).length}
-            </div>
-            <div className="text-sm text-muted-foreground">Sujets publiés</div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+
+          {/* Chargement des données */}
+
+          {loading ? (
+
+              <p className="text-center py-10">
+
+                Chargement des sujets...
+
+              </p>
+
+          ) : error ? (
+
+              <div className="text-center py-10">
+
+                <p className="text-red-600 mb-4">
+
+                  Impossible de charger les sujets.
+
+                </p>
+
+                <Button
+
+                    variant="outline"
+
+                    onClick={() =>
+                        setReload(value => value + 1)
+                    }
+
+                >
+
+                  Réessayer
+
+                </Button>
+
+              </div>
+
+          ) : (
+
+              <SujetsTab
+
+                  sujets={filteredSujets}
+
+                  onChangerPublication={
+                    handleChangerPublication
+                  }
+
+                  publicationEnCours={
+                    publicationEnCours
+                  }
+
+              />
+
+          )}
+
+          {/* Statistiques */}
+
+          {!loading && !error && (
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+
+                <div className="bg-blue-50 p-5 rounded-lg text-center">
+
+                  <div className="text-2xl font-bold text-blue-600">
+
+                    {nombreSujets}
+
+                  </div>
+
+                  <div className="text-sm text-muted-foreground">
+
+                    Sujets proposés
+
+                  </div>
+
+                </div>
+
+                <div className="bg-green-50 p-5 rounded-lg text-center">
+
+                  <div className="text-2xl font-bold text-green-600">
+
+                    {nombrePublies}
+
+                  </div>
+
+                  <div className="text-sm text-muted-foreground">
+
+                    Sujets publiés
+
+                  </div>
+
+                </div>
+
+                <div className="bg-orange-50 p-5 rounded-lg text-center">
+
+                  <div className="text-2xl font-bold text-orange-600">
+
+                    {nombreNonPublies}
+
+                  </div>
+
+                  <div className="text-sm text-muted-foreground">
+
+                    Sujets non publiés
+
+                  </div>
+
+                </div>
+
+              </div>
+
+          )}
+
+        </CardContent>
+
+      </Card>
+
   );
 };
 

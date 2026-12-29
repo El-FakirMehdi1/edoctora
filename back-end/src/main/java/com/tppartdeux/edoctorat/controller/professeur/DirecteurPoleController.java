@@ -3,13 +3,20 @@ package com.tppartdeux.edoctorat.controller.professeur;
 import com.tppartdeux.edoctorat.dto.ResultDTO;
 import com.tppartdeux.edoctorat.dto.ced.ResultatCedResponse;
 import com.tppartdeux.edoctorat.dto.professeur.*;
+
 import com.tppartdeux.edoctorat.model.candidat.Postuler;
 import com.tppartdeux.edoctorat.model.professeur.*;
+
+import com.tppartdeux.edoctorat.repository.professeur.ExaminerRepository;
+import com.tppartdeux.edoctorat.repository.professeur.FormationDoctoraleRepository;
+
 import com.tppartdeux.edoctorat.service.DtoMapperService;
 import com.tppartdeux.edoctorat.service.candidat.PostulerService;
 import com.tppartdeux.edoctorat.service.professeur.*;
 
 import lombok.RequiredArgsConstructor;
+
+import org.springframework.format.annotation.DateTimeFormat;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -20,10 +27,12 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
 import org.springframework.transaction.annotation.Transactional;
+
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +57,11 @@ public class DirecteurPoleController {
     private final DirecteurPoleCalendrierService
             directeurPoleCalendrierService;
 
+    private final ExaminerRepository examinerRepository;
+
+    private final FormationDoctoraleRepository
+            formationDoctoraleRepository;
+
 
     // =========================================
     // 1. CONSULTER LES CANDIDATS
@@ -55,7 +69,8 @@ public class DirecteurPoleController {
 
     @GetMapping("/get-all-candidats/")
     @Transactional(readOnly = true)
-    public ResponseEntity<ResultDTO<PostulerResponse>> getAllCandidats(
+    public ResponseEntity<ResultDTO<PostulerResponse>>
+    getAllCandidats(
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset,
             Authentication authentication) {
@@ -82,7 +97,8 @@ public class DirecteurPoleController {
 
     @GetMapping("/get-all-sujets/")
     @Transactional(readOnly = true)
-    public ResponseEntity<ResultDTO<SujetResponse>> getAllSujets(
+    public ResponseEntity<ResultDTO<SujetResponse>>
+    getAllSujets(
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset,
             Authentication authentication) {
@@ -107,7 +123,8 @@ public class DirecteurPoleController {
 
     @GetMapping("/get-all-resultats/")
     @Transactional(readOnly = true)
-    public ResponseEntity<ResultDTO<ResultatCedResponse>> getAllResultats(
+    public ResponseEntity<ResultDTO<ResultatCedResponse>>
+    getAllResultats(
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset,
             Authentication authentication) {
@@ -140,7 +157,6 @@ public class DirecteurPoleController {
                                 e.getPublier(),
 
                                 e.getValider()
-
                         ))
                         .toList();
 
@@ -156,7 +172,8 @@ public class DirecteurPoleController {
 
     @GetMapping("/get-all-inscriptions/")
     @Transactional(readOnly = true)
-    public ResponseEntity<ResultDTO<InscriptionResponse>> getAllInscriptions(
+    public ResponseEntity<ResultDTO<InscriptionResponse>>
+    getAllInscriptions(
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset,
             Authentication authentication) {
@@ -184,7 +201,8 @@ public class DirecteurPoleController {
 
     @GetMapping("/download-pole-registration-report/")
     @Transactional(readOnly = true)
-    public ResponseEntity<byte[]> telechargerRapportInscription(
+    public ResponseEntity<byte[]>
+    telechargerRapportInscription(
             Authentication authentication) {
 
         verifierDirecteurPole(authentication);
@@ -259,7 +277,8 @@ public class DirecteurPoleController {
     // Consulter le calendrier
 
     @GetMapping("/professeur/calendrier")
-    public ResponseEntity<List<DirecteurPoleCalendrier>> getCalendrier() {
+    public ResponseEntity<List<DirecteurPoleCalendrier>>
+    getCalendrier() {
 
         return ResponseEntity.ok(
                 directeurPoleCalendrierService.findAll()
@@ -267,17 +286,20 @@ public class DirecteurPoleController {
     }
 
 
-    // Ajouter une période
+    // Ajouter une periode
 
     @PostMapping("/professeur/calendrier")
-    public ResponseEntity<DirecteurPoleCalendrier> ajouterCalendrier(
+    public ResponseEntity<DirecteurPoleCalendrier>
+    ajouterCalendrier(
             @RequestBody DirecteurPoleCalendrier calendrier,
             Authentication authentication) {
 
         verifierDirecteurPole(authentication);
 
         DirecteurPoleCalendrier nouveau =
-                directeurPoleCalendrierService.create(calendrier);
+                directeurPoleCalendrierService.create(
+                        calendrier
+                );
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -285,10 +307,11 @@ public class DirecteurPoleController {
     }
 
 
-    // Modifier une période
+    // Modifier une periode
 
     @PutMapping("/professeur/calendrier/{id}")
-    public ResponseEntity<DirecteurPoleCalendrier> modifierCalendrier(
+    public ResponseEntity<DirecteurPoleCalendrier>
+    modifierCalendrier(
             @PathVariable Integer id,
             @RequestBody DirecteurPoleCalendrier calendrier,
             Authentication authentication) {
@@ -305,10 +328,11 @@ public class DirecteurPoleController {
     }
 
 
-    // Supprimer une période
+    // Supprimer une periode
 
     @DeleteMapping("/professeur/calendrier/{id}")
-    public ResponseEntity<Void> supprimerCalendrier(
+    public ResponseEntity<Void>
+    supprimerCalendrier(
             @PathVariable Integer id,
             Authentication authentication) {
 
@@ -321,110 +345,307 @@ public class DirecteurPoleController {
 
 
     // =========================================
-    // 7. PUBLIER LA LISTE PRINCIPALE (LP)
+    // 7. FORMATIONS DISPONIBLES
+    // POUR LA PUBLICATION
+    // =========================================
+
+    @GetMapping("/pole/publication/formations")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getFormationsPublication(
+            Authentication authentication) {
+
+        verifierDirecteurPole(authentication);
+
+        var formations = formationDoctoraleRepository
+                .findAll()
+                .stream()
+                .map(f -> Map.of(
+
+                        "id",
+                        f.getId(),
+
+                        "titre",
+                        f.getTitre(),
+
+                        "cedId",
+                        f.getCed().getId(),
+
+                        "cedTitre",
+                        f.getCed().getTitre()
+                ))
+                .toList();
+
+        return ResponseEntity.ok(formations);
+    }
+
+
+    // =========================================
+    // 8. APERCU DES LISTES LP ET LA
+    // =========================================
+
+    @GetMapping("/pole/publication/apercu")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getApercuPublication(
+
+            @RequestParam("cedId")
+            Long cedId,
+
+            @RequestParam("formationId")
+            Long formationId,
+
+            @RequestParam("dateDebut")
+            @DateTimeFormat(
+                    iso = DateTimeFormat.ISO.DATE
+            )
+            LocalDate dateDebut,
+
+            @RequestParam("dateFin")
+            @DateTimeFormat(
+                    iso = DateTimeFormat.ISO.DATE
+            )
+            LocalDate dateFin,
+
+            Authentication authentication) {
+
+        verifierDirecteurPole(authentication);
+
+        verifierFormationPublication(
+                cedId,
+                formationId,
+                dateDebut,
+                dateFin
+        );
+
+        List<Examiner> resultats =
+                examinerRepository.findForPublication(
+                                formationId,
+                                dateDebut,
+                                dateFin
+                        )
+                        .stream()
+                        .filter(e ->
+                                e.getCommission().getStatut()
+                                        != StatutCommission.ANNULEE
+                        )
+                        .toList();
+
+        long nombreValides =
+                resultats.stream()
+                        .filter(e ->
+                                Boolean.TRUE.equals(
+                                        e.getValider()
+                                )
+                        )
+                        .count();
+
+        List<Examiner> lp =
+                resultats.stream()
+                        .filter(e ->
+                                appartientListe(e, "LP")
+                        )
+                        .toList();
+
+        List<Examiner> la =
+                resultats.stream()
+                        .filter(e ->
+                                appartientListe(e, "LA")
+                        )
+                        .toList();
+
+        return ResponseEntity.ok(
+
+                Map.of(
+
+                        "nombreEvaluations",
+                        resultats.size(),
+
+                        "nombreValides",
+                        nombreValides,
+
+                        "nombreNonValides",
+                        resultats.size() - nombreValides,
+
+                        "publicationAutorisee",
+                        publicationAutorisee(resultats),
+
+                        "listePrincipale",
+                        construireListePublication(lp),
+
+                        "listeAttente",
+                        construireListePublication(la)
+                )
+        );
+    }
+
+
+    // =========================================
+    // 9. PUBLIER LA LISTE PRINCIPALE (LP)
     // =========================================
 
     @PostMapping("/publier-liste-principale/")
     @Transactional
     public ResponseEntity<?> publierListePrincipale(
+
+            @RequestParam("cedId")
+            Long cedId,
+
+            @RequestParam("formationId")
+            Long formationId,
+
+            @RequestParam("dateDebut")
+            @DateTimeFormat(
+                    iso = DateTimeFormat.ISO.DATE
+            )
+            LocalDate dateDebut,
+
+            @RequestParam("dateFin")
+            @DateTimeFormat(
+                    iso = DateTimeFormat.ISO.DATE
+            )
+            LocalDate dateFin,
+
             Authentication authentication) {
 
         verifierDirecteurPole(authentication);
 
-        int nombre = 0;
-
-        List<Examiner> resultats =
-                examinerService.findAll();
-
-        for (Examiner examiner : resultats) {
-
-            String decision = examiner.getDecision();
-
-            boolean listePrincipale =
-                    "LP".equalsIgnoreCase(decision)
-                            || "accepte".equalsIgnoreCase(decision);
-
-            if (listePrincipale
-                    && Boolean.TRUE.equals(examiner.getValider())
-                    && !Boolean.TRUE.equals(examiner.getPublier())) {
-
-                examiner.setPublier(true);
-
-                examinerService.update(
-                        examiner.getId(),
-                        examiner
-                );
-
-                nombre++;
-            }
-        }
-
-        return ResponseEntity.ok(
-                Map.of(
-                        "message",
-                        nombre + " résultat(s) de la liste principale publié(s)",
-                        "nombrePublies",
-                        nombre
-                )
+        return publierListeResultats(
+                cedId,
+                formationId,
+                dateDebut,
+                dateFin,
+                "LP"
         );
     }
 
 
     // =========================================
-    // 8. PUBLIER LA LISTE D'ATTENTE (LA)
+    // 10. PUBLIER LA LISTE D'ATTENTE (LA)
     // =========================================
 
     @PostMapping("/publier-liste-attente/")
     @Transactional
     public ResponseEntity<?> publierListeAttente(
+
+            @RequestParam("cedId")
+            Long cedId,
+
+            @RequestParam("formationId")
+            Long formationId,
+
+            @RequestParam("dateDebut")
+            @DateTimeFormat(
+                    iso = DateTimeFormat.ISO.DATE
+            )
+            LocalDate dateDebut,
+
+            @RequestParam("dateFin")
+            @DateTimeFormat(
+                    iso = DateTimeFormat.ISO.DATE
+            )
+            LocalDate dateFin,
+
             Authentication authentication) {
 
         verifierDirecteurPole(authentication);
 
-        int nombre = 0;
+        return publierListeResultats(
+                cedId,
+                formationId,
+                dateDebut,
+                dateFin,
+                "LA"
+        );
+    }
 
-        List<Examiner> resultats =
-                examinerService.findAll();
 
-        for (Examiner examiner : resultats) {
+    // =========================================
+    // 11. PUBLIER OU DEPUBLIER UN SEUL SUJET
+    // =========================================
 
-            String decision = examiner.getDecision();
+    @PatchMapping("/publier-sujets/{id}/")
+    @Transactional
+    public ResponseEntity<?> changerPublicationSujet(
 
-            boolean listeAttente =
-                    "LA".equalsIgnoreCase(decision)
-                            || "attente".equalsIgnoreCase(decision);
+            @PathVariable("id")
+            Long id,
 
-            if (listeAttente
-                    && Boolean.TRUE.equals(examiner.getValider())
-                    && !Boolean.TRUE.equals(examiner.getPublier())) {
+            @RequestParam("publier")
+            boolean publier,
 
-                examiner.setPublier(true);
+            Authentication authentication) {
 
-                examinerService.update(
-                        examiner.getId(),
-                        examiner
+        verifierDirecteurPole(authentication);
+
+        Sujet sujetActuel =
+                sujetService.findById(id)
+                        .orElseThrow(() ->
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND,
+                                        "Sujet introuvable : " + id
+                                )
+                        );
+
+
+        // Empecher la depublication d'un sujet
+        // ayant deja des candidatures
+
+        if (!publier
+                && Boolean.TRUE.equals(
+                sujetActuel.getPublier()
+        )) {
+
+            boolean possedeCandidatures =
+                    postulerService.findAll()
+                            .stream()
+                            .anyMatch(p ->
+
+                                    p.getSujet() != null
+
+                                            && id.equals(
+                                            p.getSujet().getId()
+                                    )
+                            );
+
+            if (possedeCandidatures) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Ce sujet possède déjà des candidatures"
                 );
-
-                nombre++;
             }
         }
 
+
+        // Modifier uniquement le statut de publication
+
+        Sujet sujet =
+                sujetService.changerPublication(
+                        id,
+                        publier
+                );
+
         return ResponseEntity.ok(
+
                 Map.of(
+
+                        "id",
+                        sujet.getId(),
+
+                        "publier",
+                        sujet.getPublier(),
+
                         "message",
-                        nombre + " résultat(s) de la liste d'attente publié(s)",
-                        "nombrePublies",
-                        nombre
+                        publier
+                                ? "Sujet publié avec succès"
+                                : "Sujet dépublié avec succès"
                 )
         );
     }
 
 
     // =========================================
-    // ENDPOINTS EXISTANTS CONSERVES
+    // 12. CONSULTER LES COMMISSIONS
     // =========================================
-
-    // Consultation des commissions
 
     @GetMapping("/get-all-commissions/")
     @Transactional(readOnly = true)
@@ -454,7 +675,10 @@ public class DirecteurPoleController {
     }
 
 
-    // Publication des sujets déjà existante
+    // =========================================
+    // 13. PUBLICATION GLOBALE DES SUJETS
+    // ANCIEN ENDPOINT CONSERVE
+    // =========================================
 
     @PatchMapping("/publier-sujets/")
     @Transactional
@@ -467,7 +691,9 @@ public class DirecteurPoleController {
 
         for (Sujet sujet : sujetService.findAll()) {
 
-            if (!Boolean.TRUE.equals(sujet.getPublier())) {
+            if (!Boolean.TRUE.equals(
+                    sujet.getPublier()
+            )) {
 
                 sujet.setPublier(true);
 
@@ -481,9 +707,11 @@ public class DirecteurPoleController {
         }
 
         return ResponseEntity.ok(
+
                 Map.of(
                         "message",
                         nombre + " sujet(s) publié(s)",
+
                         "nombrePublies",
                         nombre
                 )
@@ -492,16 +720,276 @@ public class DirecteurPoleController {
 
 
     // =========================================
-    // METHODES UTILITAIRES
+    // 14. METHODES UTILITAIRES DE PUBLICATION
     // =========================================
 
-    // Vérifier le rôle du directeur de Pôle
+    private ResponseEntity<?> publierListeResultats(
+
+            Long cedId,
+            Long formationId,
+            LocalDate dateDebut,
+            LocalDate dateFin,
+            String typeListe) {
+
+        verifierFormationPublication(
+                cedId,
+                formationId,
+                dateDebut,
+                dateFin
+        );
+
+
+        // Recuperer et verrouiller les evaluations
+        // pendant la transaction
+
+        List<Examiner> resultats =
+                examinerRepository
+                        .findForPublicationWithLock(
+                                formationId,
+                                dateDebut,
+                                dateFin
+                        )
+                        .stream()
+                        .filter(e ->
+                                e.getCommission().getStatut()
+                                        != StatutCommission.ANNULEE
+                        )
+                        .toList();
+
+
+        // Refuser la publication si aucune evaluation
+        // ou si la validation est incomplete
+
+        if (!publicationAutorisee(resultats)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Aucun résultat ou validation incomplète"
+            );
+        }
+
+
+        // Recuperer la liste selectionnee
+
+        List<Examiner> liste =
+                resultats.stream()
+                        .filter(e ->
+                                appartientListe(e, typeListe)
+                        )
+                        .toList();
+
+        int nombrePublies = 0;
+
+
+        // Modifier uniquement les resultats
+        // qui ne sont pas encore publies
+
+        for (Examiner examiner : liste) {
+
+            if (!Boolean.TRUE.equals(
+                    examiner.getPublier()
+            )) {
+
+                examiner.setPublier(true);
+
+                examinerRepository.save(examiner);
+
+                nombrePublies++;
+            }
+        }
+
+        return ResponseEntity.ok(
+
+                Map.of(
+
+                        "message",
+                        nombrePublies + " résultat(s) publié(s)",
+
+                        "nombrePublies",
+                        nombrePublies,
+
+                        "typeListe",
+                        typeListe
+                )
+        );
+    }
+
+
+    // =========================================
+    // VERIFIER LE CED ET LA FORMATION
+    // =========================================
+
+    private void verifierFormationPublication(
+
+            Long cedId,
+            Long formationId,
+            LocalDate dateDebut,
+            LocalDate dateFin) {
+
+        if (dateDebut.isAfter(dateFin)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Période invalide"
+            );
+        }
+
+        FormationDoctorale formation =
+                formationDoctoraleRepository
+                        .findById(formationId)
+                        .orElseThrow(() ->
+
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND,
+                                        "Formation introuvable"
+                                )
+                        );
+
+        if (!formation.getCed()
+                .getId()
+                .equals(cedId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Cette formation n'appartient pas à ce CED"
+            );
+        }
+    }
+
+
+    // =========================================
+    // VERIFIER LA VALIDATION DES RESULTATS
+    // =========================================
+
+    private boolean publicationAutorisee(
+            List<Examiner> resultats) {
+
+        return !resultats.isEmpty()
+
+                && resultats.stream().allMatch(e ->
+
+                Boolean.TRUE.equals(
+                        e.getValider()
+                )
+
+                        && e.getDecision() != null
+
+                        && !e.getDecision().isBlank()
+        );
+    }
+
+
+    // =========================================
+    // IDENTIFIER LA LISTE LP OU LA
+    // =========================================
+
+    private boolean appartientListe(
+            Examiner examiner,
+            String typeListe) {
+
+        String decision = examiner.getDecision();
+
+        if (decision == null) {
+
+            return false;
+        }
+
+        decision = decision.trim();
+
+        if ("LP".equals(typeListe)) {
+
+            return "LP".equalsIgnoreCase(decision)
+
+                    || "accepte".equalsIgnoreCase(decision);
+        }
+
+        if ("LA".equals(typeListe)) {
+
+            return "LA".equalsIgnoreCase(decision)
+
+                    || "attente".equalsIgnoreCase(decision);
+        }
+
+        return false;
+    }
+
+
+    // =========================================
+    // CONSTRUIRE LES DONNEES POUR LE FRONTEND
+    // =========================================
+
+    private List<ResultatPublication>
+    construireListePublication(
+            List<Examiner> resultats) {
+
+        return resultats.stream()
+                .map(e -> new ResultatPublication(
+
+                        e.getId(),
+
+                        e.getCandidat().getId(),
+
+                        e.getCandidat()
+                                .getUser()
+                                .getLastName(),
+
+                        e.getCandidat()
+                                .getUser()
+                                .getFirstName(),
+
+                        e.getSujet().getTitre(),
+
+                        e.getDecision(),
+
+                        Boolean.TRUE.equals(
+                                e.getValider()
+                        ),
+
+                        Boolean.TRUE.equals(
+                                e.getPublier()
+                        )
+                ))
+                .toList();
+    }
+
+
+    // =========================================
+    // DTO DE PUBLICATION
+    // =========================================
+
+    public record ResultatPublication(
+
+            Long id,
+
+            Long candidatId,
+
+            String nom,
+
+            String prenom,
+
+            String sujet,
+
+            String decision,
+
+            boolean valider,
+
+            boolean publier
+
+    ) {
+    }
+
+
+    // =========================================
+    // 15. VERIFIER LE ROLE DIRECTEUR DE POLE
+    // =========================================
 
     private void verifierDirecteurPole(
             Authentication authentication) {
 
         if (authentication == null
+
                 || !authentication.isAuthenticated()
+
                 || authentication instanceof
                 AnonymousAuthenticationToken) {
 
@@ -515,6 +1003,7 @@ public class DirecteurPoleController {
                 authentication.getAuthorities()
                         .stream()
                         .anyMatch(authority ->
+
                                 "ROLE_DIRECTEUR_POLE".equals(
                                         authority.getAuthority()
                                 )
@@ -530,14 +1019,18 @@ public class DirecteurPoleController {
     }
 
 
-    // Pagination
+    // =========================================
+    // 16. PAGINATION
+    // =========================================
 
     private <T> ResultDTO<T> paginer(
+
             List<T> donnees,
             Integer limit,
             Integer offset) {
 
         if ((limit != null && limit < 0)
+
                 || (offset != null && offset < 0)) {
 
             throw new ResponseStatusException(
@@ -546,47 +1039,72 @@ public class DirecteurPoleController {
             );
         }
 
-        int start = offset != null ? offset : 0;
+        int start = offset != null
+                ? offset
+                : 0;
 
-        start = Math.min(start, donnees.size());
+        start = Math.min(
+                start,
+                donnees.size()
+        );
 
         int end = limit != null
+
                 ? (int) Math.min(
                 (long) start + limit,
                 donnees.size()
         )
+
                 : donnees.size();
 
-        List<T> resultat = donnees.subList(start, end);
+        List<T> resultat =
+                donnees.subList(start, end);
 
         return ResultDTO.of(
+
                 resultat,
+
                 donnees.size(),
+
                 null,
+
                 null
         );
     }
 
 
-    // Sécuriser les valeurs du fichier CSV
+    // =========================================
+    // 17. SECURISER LES VALEURS DU CSV
+    // =========================================
 
     private String csv(String valeur) {
 
         if (valeur == null) {
+
             return "\"\"";
         }
 
         String texte = valeur.stripLeading();
 
         if (valeur.startsWith("\t")
+
                 || valeur.startsWith("\r")
+
                 || valeur.startsWith("\n")
+
                 || (!texte.isEmpty()
-                && "=+-@＝＋－＠".indexOf(texte.charAt(0)) >= 0)) {
+
+                && "=+-@＝＋－＠".indexOf(
+                texte.charAt(0)
+        ) >= 0)) {
 
             valeur = "'" + valeur;
         }
 
-        return "\"" + valeur.replace("\"", "\"\"") + "\"";
+        return "\""
+
+                + valeur.replace("\"", "\"\"")
+
+                + "\"";
     }
 }

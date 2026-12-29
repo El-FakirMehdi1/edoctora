@@ -13,6 +13,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -38,7 +41,10 @@ public class DirecteurCedController {
     public ResponseEntity<ResultDTO<CandidatCedResponse>>
     getCedCandidats(
             @RequestParam(required = false) Integer limit,
-            @RequestParam(required = false) Integer offset) {
+            @RequestParam(required = false) Integer offset,
+            Authentication authentication) {
+
+        verifierDirecteurCed(authentication);
 
         List<CandidatCedResponse> candidats =
                 directeurCedService.consulterCandidats();
@@ -54,7 +60,10 @@ public class DirecteurCedController {
     public ResponseEntity<ResultDTO<SujetResponse>>
     getCedSujets(
             @RequestParam(required = false) Integer limit,
-            @RequestParam(required = false) Integer offset) {
+            @RequestParam(required = false) Integer offset,
+            Authentication authentication) {
+
+        verifierDirecteurCed(authentication);
 
         List<SujetResponse> sujets =
                 directeurCedService.consulterSujets();
@@ -70,7 +79,10 @@ public class DirecteurCedController {
     public ResponseEntity<ResultDTO<ResultatCedResponse>>
     getCedResultats(
             @RequestParam(required = false) Integer limit,
-            @RequestParam(required = false) Integer offset) {
+            @RequestParam(required = false) Integer offset,
+            Authentication authentication) {
+
+        verifierDirecteurCed(authentication);
 
         List<ResultatCedResponse> resultats =
                 directeurCedService.consulterResultats()
@@ -89,7 +101,10 @@ public class DirecteurCedController {
     public ResponseEntity<ResultDTO<InscritCedResponse>>
     getAllInscriptions(
             @RequestParam(required = false) Integer limit,
-            @RequestParam(required = false) Integer offset) {
+            @RequestParam(required = false) Integer offset,
+            Authentication authentication) {
+
+        verifierDirecteurCed(authentication);
 
         List<InscritCedResponse> inscrits =
                 directeurCedService.consulterInscrits();
@@ -102,7 +117,10 @@ public class DirecteurCedController {
     // 5. Télécharger le rapport d'inscription
 
     @GetMapping("/download-registration-report")
-    public ResponseEntity<byte[]> downloadRegistrationReport() {
+    public ResponseEntity<byte[]> downloadRegistrationReport(
+            Authentication authentication) {
+
+        verifierDirecteurCed(authentication);
 
         byte[] rapport =
                 directeurCedService.telechargerRapportInscription();
@@ -118,6 +136,40 @@ public class DirecteurCedController {
                         )
                 )
                 .body(rapport);
+    }
+
+    // Vérifier le rôle Directeur de CED
+    // (même méthode que DirecteurPoleController)
+
+    private void verifierDirecteurCed(
+            Authentication authentication) {
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Utilisateur non authentifié"
+            );
+        }
+
+        boolean directeurCed =
+                authentication.getAuthorities()
+                        .stream()
+                        .anyMatch(authority ->
+                                "ROLE_DIRECTEUR_CED".equals(
+                                        authority.getAuthority()
+                                )
+                        );
+
+        if (!directeurCed) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Action réservée au directeur de CED"
+            );
+        }
     }
 
     // Méthode utilitaire : pagination
