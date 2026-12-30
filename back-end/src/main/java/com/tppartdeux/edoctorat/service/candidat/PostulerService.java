@@ -1,6 +1,5 @@
 package com.tppartdeux.edoctorat.service.candidat;
 
-import com.tppartdeux.edoctorat.dto.professeur.CandidatPostulerDTO;
 import com.tppartdeux.edoctorat.dto.professeur.PostulerJoinedResponse;
 import com.tppartdeux.edoctorat.model.candidat.Annexe;
 import com.tppartdeux.edoctorat.model.candidat.Candidat;
@@ -150,6 +149,23 @@ public class PostulerService {
         return confirmed;
     }
 
+    // Choix final parmi les sujets où le candidat est accepté : un seul sujet reste sélectionné
+    public void choisirFinal(Candidat candidat, Long postulationId) {
+        Postuler choisi = postulerRepository.findById(postulationId).orElse(null);
+        if (choisi == null || !choisi.getCandidat().getId().equals(candidat.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Postulation invalide");
+        }
+        if (!"ACCEPTE".equals(getResultat(choisi))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vous n'êtes pas accepté pour ce sujet.");
+        }
+
+        choisi.setConfirmed(true);
+        for (Postuler postuler : postulerRepository.findByCandidat(candidat)) {
+            postuler.setSelected(postuler.getId().equals(choisi.getId()));
+            postulerRepository.save(postuler);
+        }
+    }
+
     // Résultat visible par le candidat : seulement si la commission l'a publié
     public String getResultat(Postuler postuler) {
         String resultat = "EN_COURS";
@@ -187,7 +203,7 @@ public class PostulerService {
     }
 
     public List<PostulerJoinedResponse> getCandidatsJoinedData() {
-        List<PostulerJoinedResponse> result = postulerRepository.findAll().stream().map(postuler -> {
+        return postulerRepository.findAll().stream().map(postuler -> {
             String cne = postuler.getCandidat().getCne();
             String nom = (postuler.getCandidat().getUser() != null) ? postuler.getCandidat().getUser().getLastName() : null;
             String prenom = (postuler.getCandidat().getUser() != null) ? postuler.getCandidat().getUser().getFirstName() : null;
@@ -223,9 +239,6 @@ public class PostulerService {
                 .formationDoctorale(formationDoctorale)
                 .build();
         }).collect(Collectors.toList());
-        
-        System.out.println("getCandidatsJoinedData returned: " + result);
-        return result;
     }
     
     public List<Postuler> findByCandidat(Candidat candidat) {
@@ -244,7 +257,6 @@ public class PostulerService {
         return postulerRepository.findByCandidat_Cne(cne);
     }
 
-    // ⚠️ CORRECTION ICI : On ajoute setSelected et setConfirmed
     public Postuler update(Long id, Postuler postulerDetails) {
         Postuler postuler = postulerRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Postuler not found with id: " + id));
@@ -252,8 +264,8 @@ public class PostulerService {
         postuler.setPathFile(postulerDetails.getPathFile());
         postuler.setCandidat(postulerDetails.getCandidat());
         postuler.setSujet(postulerDetails.getSujet());
-        postuler.setSelected(postulerDetails.getSelected());   // <-- AJOUTÉ
-        postuler.setConfirmed(postulerDetails.getConfirmed()); // <-- AJOUTÉ
+        postuler.setSelected(postulerDetails.getSelected());
+        postuler.setConfirmed(postulerDetails.getConfirmed());
         
         return postulerRepository.save(postuler);
     }

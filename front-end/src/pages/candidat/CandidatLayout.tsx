@@ -3,11 +3,11 @@ import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { User, GraduationCap, FileText, Bell, BookOpen, Loader2 } from 'lucide-react';
 import Header from '@/components/layout/Header';
-import { getCandidatInfo, getCandidatFile, getCandidatNotifications, getCandidatParcours } from '@/api/candidatService';
+import { getCandidatInfo, getCandidatFile, getCandidatNotifications, getCandidatParcours, CandidatResponse } from '@/api/candidatService';
 import './candidat-theme.css';
 
 const CandidatLayout: React.FC = () => {
-  const [candidatInfo, setCandidatInfo] = useState<any>(null);
+  const [candidatInfo, setCandidatInfo] = useState<CandidatResponse | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
   const [notificationCount, setNotificationCount] = useState(0);
   const [progressPercentage, setProgressPercentage] = useState(0);
@@ -91,12 +91,6 @@ const CandidatLayout: React.FC = () => {
       if (url) URL.revokeObjectURL(url);
     };
   }, [pathPhoto]);
-
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    window.location.href = '/login';
-  };
 
   // Appelé par les pages après un enregistrement, pour mettre à jour la photo, le nom et la progression
   const refreshMenu = () => setRefreshKey((key) => key + 1);

@@ -1,10 +1,7 @@
 package com.tppartdeux.edoctorat.service.candidat;
 
-import com.tppartdeux.edoctorat.model.auth.User;
 import com.tppartdeux.edoctorat.model.candidat.Candidat;
 import com.tppartdeux.edoctorat.repository.candidat.CandidatRepository;
-import com.tppartdeux.edoctorat.security.JwtTokenService;
-import com.tppartdeux.edoctorat.service.auth.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -27,13 +24,12 @@ public class CandidatFileService {
     private static final long MAX_FILE_SIZE = 1_000_000;
 
     private final CandidatRepository candidatRepository;
-    private final UserService userService;
-    private final JwtTokenService jwtTokenService;
+    private final CandidatService candidatService;
 
     @Transactional
     public Candidat saveFile(String token, String type, MultipartFile file) throws IOException {
         validateFile(type, file);
-        Candidat candidat = getCurrentCandidat(token);
+        Candidat candidat = candidatService.getCurrentCandidat(token);
         String extension = getExtension(file.getOriginalFilename());
         String fileName = "candidat-" + candidat.getId() + "-" + type + "-" + UUID.randomUUID() + "." + extension;
         Path directory = getUploadDirectory();
@@ -52,7 +48,7 @@ public class CandidatFileService {
     @Transactional(readOnly = true)
     public Resource getFile(String token, String type) throws IOException {
         validateType(type);
-        Candidat candidat = getCurrentCandidat(token);
+        Candidat candidat = candidatService.getCurrentCandidat(token);
         String fileName = "photo".equals(type) ? candidat.getPathPhoto() : candidat.getPathCv();
         if (fileName == null || fileName.isBlank()) {
             throw new FileNotFoundException("No " + type + " is saved for this candidat");
@@ -64,14 +60,6 @@ public class CandidatFileService {
             throw new FileNotFoundException("Saved candidat file was not found");
         }
         return new FileSystemResource(filePath);
-    }
-
-    private Candidat getCurrentCandidat(String token) {
-        String username = jwtTokenService.getUsernameFromToken(token);
-        User user = userService.findByUsername(username)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
-        return candidatRepository.findByUser(user)
-                .orElseThrow(() -> new IllegalArgumentException("Candidat profile not found"));
     }
 
     private void validateFile(String type, MultipartFile file) {

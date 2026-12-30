@@ -2,8 +2,12 @@ package com.tppartdeux.edoctorat.controller.condidat;
 
 import com.tppartdeux.edoctorat.dto.professeur.ConfigResponse;
 import com.tppartdeux.edoctorat.dto.ResultDTO;
-import com.tppartdeux.edoctorat.dto.candidat.CandidatDTO;
+import com.tppartdeux.edoctorat.dto.candidat.CandidatInfoRequest;
 import com.tppartdeux.edoctorat.dto.candidat.CandidatResponse;
+import com.tppartdeux.edoctorat.dto.candidat.ChoixFinalRequest;
+import com.tppartdeux.edoctorat.dto.candidat.ConfirmerPostulationsRequest;
+import com.tppartdeux.edoctorat.dto.candidat.ModifierPostulationRequest;
+import com.tppartdeux.edoctorat.dto.candidat.PostulerRequest;
 import com.tppartdeux.edoctorat.dto.candidat.AnnexeResponse;
 import com.tppartdeux.edoctorat.dto.candidat.DiplomeResponse;
 import com.tppartdeux.edoctorat.dto.candidat.DiplomeRequest;
@@ -14,12 +18,9 @@ import com.tppartdeux.edoctorat.model.candidat.Annexe;
 import com.tppartdeux.edoctorat.model.candidat.Candidat;
 import com.tppartdeux.edoctorat.model.candidat.Diplome;
 import com.tppartdeux.edoctorat.model.candidat.Notification;
-import com.tppartdeux.edoctorat.model.candidat.Pays;
 import com.tppartdeux.edoctorat.model.candidat.Postuler;
 import com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier;
 import com.tppartdeux.edoctorat.model.professeur.Sujet;
-import com.tppartdeux.edoctorat.repository.candidat.PaysRepository;
-import com.tppartdeux.edoctorat.security.JwtTokenService;
 import com.tppartdeux.edoctorat.service.DtoMapperService;
 import com.tppartdeux.edoctorat.service.candidat.CandidatService;
 import com.tppartdeux.edoctorat.service.candidat.CandidatFileService;
@@ -29,16 +30,19 @@ import com.tppartdeux.edoctorat.service.candidat.AnnexeService;
 import com.tppartdeux.edoctorat.service.candidat.NotificationService;
 import com.tppartdeux.edoctorat.service.candidat.PostulerService;
 import com.tppartdeux.edoctorat.service.professeur.SujetService;
-import com.tppartdeux.edoctorat.service.auth.UserService;
-import com.tppartdeux.edoctorat.model.auth.User;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -50,10 +54,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/candidat")
 @RequiredArgsConstructor
@@ -66,99 +70,60 @@ public class CandidatController {
     private final AnnexeService annexeService;
     private final PostulerService postulerService;
     private final SujetService sujetService;
-    private final UserService userService;
-    private final JwtTokenService jwtTokenService;
     private final DtoMapperService dtoMapper;
-    private final PaysRepository paysRepository;
     private final NotificationService notificationService;
 
-    // Renvoie à React le message des règles vérifiées dans le service
+    // --- ERREURS : chaque erreur renvoie son vrai code et un message lisible par React ---
+
+    // Règles vérifiées dans les services
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, String>> handleRegle(ResponseStatusException e) {
-        return ResponseEntity.status(e.getStatusCode()).body(Map.of("message", String.valueOf(e.getReason())));
+        return erreur(e.getStatusCode(), String.valueOf(e.getReason()));
+    }
+
+    @ExceptionHandler({ NoSuchElementException.class, FileNotFoundException.class })
+    public ResponseEntity<Map<String, String>> handleIntrouvable(Exception e) {
+        return erreur(HttpStatus.NOT_FOUND, "Élément introuvable.");
+    }
+
+    @ExceptionHandler({ IllegalArgumentException.class, HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class, DataIntegrityViolationException.class })
+    public ResponseEntity<Map<String, String>> handleDonneesInvalides(Exception e) {
+        return erreur(HttpStatus.BAD_REQUEST, "Données invalides.");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, String>> handleErreurServeur(Exception e) {
+        log.error("Erreur dans l'espace candidat", e);
+        return erreur(HttpStatus.INTERNAL_SERVER_ERROR, "Une erreur serveur s'est produite.");
+    }
+
+    private ResponseEntity<Map<String, String>> erreur(HttpStatusCode code, String message) {
+        return ResponseEntity.status(code).body(Map.of("message", message));
+    }
+
+    private String getToken(String authHeader) {
+        return authHeader.replace("Bearer ", "");
     }
 
     private Candidat getCurrentCandidat(String authHeader) {
-        String username = jwtTokenService.getUsernameFromToken(authHeader.replace("Bearer ", ""));
-        User user = userService.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Utilisateur introuvable."));
-        return candidatService.findByUser(user)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profil candidat introuvable."));
+        return candidatService.getCurrentCandidat(getToken(authHeader));
     }
 
     // --- INFOS PERSONNELLES ---
 
     @GetMapping("/info/")
     public ResponseEntity<CandidatResponse> getCandidatInfo(@RequestHeader("Authorization") String authHeader) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            String username = jwtTokenService.getUsernameFromToken(token);
-            User user = userService.findByUsername(username).orElse(null);
-            if (user == null) return ResponseEntity.status(401).build();
-            
-            Candidat candidat = candidatService.findByUser(user).orElse(null);
-            if (candidat == null) candidat = createDefaultCandidat(user);
-
-            return ResponseEntity.ok(dtoMapper.toCandidatResponse(candidat));
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(401).build();
-        }
-    }
-
-    private Candidat createDefaultCandidat(User user) {
-        Pays defaultPays = paysRepository.findByNom("Maroc")
-                .orElseGet(() -> paysRepository.save(Pays.builder().nom("Maroc").build()));
-
-        Candidat candidat = Candidat.builder()
-                .user(user).cne("").cin("").villeDeNaissance("").ville("")
-                .dateDeNaissance(LocalDate.of(2000, 1, 1))
-                .pays(defaultPays).fonctionaire(false).etatDossier(0).build();
-        return candidatService.create(candidat);
+        Candidat candidat = candidatService.getOrCreateCurrentCandidat(getToken(authHeader));
+        return ResponseEntity.ok(dtoMapper.toCandidatResponse(candidat));
     }
 
     @PutMapping("/info/")
     public ResponseEntity<CandidatResponse> updateCandidatInfo(
             @RequestHeader("Authorization") String authHeader,
-            @RequestBody Map<String, Object> candidatData) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            String username = jwtTokenService.getUsernameFromToken(token);
-            User user = userService.findByUsername(username).orElse(null);
-            if (user == null) return ResponseEntity.status(401).build();
-
-            Candidat candidat = candidatService.findByUser(user).orElse(null);
-            if (candidat == null) return ResponseEntity.notFound().build();
-
-            updateCandidatFromMap(candidat, candidatData);
-            Candidat updated = candidatService.update(candidat.getId(), candidat);
-            candidatService.updateNom(updated.getUser(), (String) candidatData.get("nom"), (String) candidatData.get("prenom"));
-            return ResponseEntity.ok(dtoMapper.toCandidatResponse(updated));
-        } catch (Exception e) {
-            return ResponseEntity.status(400).build();
-        }
-    }
-
-    private void updateCandidatFromMap(Candidat candidat, Map<String, Object> data) {
-        if (data.containsKey("cne")) candidat.setCne((String) data.get("cne"));
-        if (data.containsKey("cin")) candidat.setCin((String) data.get("cin"));
-        if (data.containsKey("adresse")) candidat.setAdresse((String) data.get("adresse"));
-        if (data.containsKey("ville")) candidat.setVille((String) data.get("ville"));
-        if (data.containsKey("telCandidat")) candidat.setTelCandidat((String) data.get("telCandidat"));
-        if (data.containsKey("sexe")) candidat.setSexe((String) data.get("sexe"));
-        if (data.containsKey("nomCandidatAr")) candidat.setNomCandidatAr((String) data.get("nomCandidatAr"));
-        if (data.containsKey("prenomCandidatAr")) candidat.setPrenomCandidatAr((String) data.get("prenomCandidatAr"));
-        if (data.containsKey("villeDeNaissance")) candidat.setVilleDeNaissance((String) data.get("villeDeNaissance"));
-        if (data.containsKey("villeDeNaissanceAr")) candidat.setVilleDeNaissanceAr((String) data.get("villeDeNaissanceAr"));
-        if (data.containsKey("dateDeNaissance")) candidat.setDateDeNaissance(LocalDate.parse((String) data.get("dateDeNaissance")));
-        if (data.containsKey("fonctionnaire")) candidat.setFonctionaire("oui".equals(data.get("fonctionnaire")));
-        if (data.containsKey("pays")) candidat.setPays(findOrCreatePays((String) data.get("pays")));
-        // pathPhoto et pathCv ne se changent que par l'envoi d'un fichier (POST /info/{type})
-    }
-
-    private Pays findOrCreatePays(String nom) {
-        return paysRepository.findByNom(nom)
-                .orElseGet(() -> paysRepository.save(Pays.builder().nom(nom).build()));
+            @RequestBody CandidatInfoRequest request) {
+        Candidat updated = candidatService.updateInfos(getToken(authHeader), request);
+        return ResponseEntity.ok(dtoMapper.toCandidatResponse(updated));
     }
 
     @PostMapping(value = "/info/{type}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -166,20 +131,16 @@ public class CandidatController {
             @RequestHeader("Authorization") String authHeader,
             @PathVariable String type,
             @RequestParam("file") MultipartFile file) throws IOException {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            Candidat candidat = candidatFileService.saveFile(token, type, file);
-            return ResponseEntity.ok(dtoMapper.toCandidatResponse(candidat));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
+        String token = getToken(authHeader);
+        Candidat candidat = candidatFileService.saveFile(token, type, file);
+        return ResponseEntity.ok(dtoMapper.toCandidatResponse(candidat));
     }
 
     @GetMapping("/info/{type}/file")
     public ResponseEntity<Resource> getCandidatFile(
             @RequestHeader("Authorization") String authHeader,
             @PathVariable String type) throws IOException {
-        String token = authHeader.replace("Bearer ", "");
+        String token = getToken(authHeader);
         Resource file = candidatFileService.getFile(token, type);
         MediaType contentType = MediaType.parseMediaType(Files.probeContentType(file.getFile().toPath()));
         String disposition = "cv".equals(type) ? "attachment" : "inline";
@@ -194,33 +155,21 @@ public class CandidatController {
 
     @GetMapping("/parcours/")
     public ResponseEntity<ResultDTO<DiplomeResponse>> getCandidatParcours(@RequestHeader("Authorization") String authHeader) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            List<Diplome> diplomes = diplomeService.findByCurrentCandidat(token);
-            List<DiplomeResponse> responses = diplomes.stream().map(this::toDiplomeResponse).collect(Collectors.toList());
-            return ResponseEntity.ok(ResultDTO.of(responses));
-        } catch (NoSuchElementException e) {
-            return ResponseEntity.ok(ResultDTO.of(Collections.emptyList()));
-        } catch (Exception e) {
-            return ResponseEntity.status(401).build();
-        }
+        String token = getToken(authHeader);
+        List<Diplome> diplomes = diplomeService.findByCurrentCandidat(token);
+        List<DiplomeResponse> responses = diplomes.stream().map(this::toDiplomeResponse).collect(Collectors.toList());
+        return ResponseEntity.ok(ResultDTO.of(responses));
     }
 
     @PostMapping("/parcours/")
     public ResponseEntity<ResultDTO<DiplomeResponse>> addDiplome(
             @RequestHeader("Authorization") String authHeader,
             @RequestBody DiplomeRequest diplomeRequest) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            diplomeService.createForCurrentCandidat(token, diplomeRequest);
-            List<Diplome> diplomes = diplomeService.findByCurrentCandidat(token);
-            List<DiplomeResponse> responses = diplomes.stream().map(this::toDiplomeResponse).collect(Collectors.toList());
-            return ResponseEntity.ok(ResultDTO.of(responses));
-        } catch (NoSuchElementException e) {
-            return ResponseEntity.notFound().build();
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
+        String token = getToken(authHeader);
+        diplomeService.createForCurrentCandidat(token, diplomeRequest);
+        List<Diplome> diplomes = diplomeService.findByCurrentCandidat(token);
+        List<DiplomeResponse> responses = diplomes.stream().map(this::toDiplomeResponse).collect(Collectors.toList());
+        return ResponseEntity.ok(ResultDTO.of(responses));
     }
 
     @PatchMapping("/parcours/{id}/")
@@ -228,26 +177,16 @@ public class CandidatController {
             @RequestHeader("Authorization") String authHeader,
             @PathVariable Long id,
             @RequestBody DiplomeRequest diplomeData) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            Diplome updated = diplomeService.updateForCurrentCandidat(token, id, diplomeData);
-            return ResponseEntity.ok(toDiplomeResponse(updated));
-        } catch (NoSuchElementException e) {
-            return ResponseEntity.notFound().build();
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
+        String token = getToken(authHeader);
+        Diplome updated = diplomeService.updateForCurrentCandidat(token, id, diplomeData);
+        return ResponseEntity.ok(toDiplomeResponse(updated));
     }
 
     @DeleteMapping("/parcours/{id}/")
     public ResponseEntity<Void> deleteDiplome(@RequestHeader("Authorization") String authHeader, @PathVariable Long id) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            diplomeService.deleteForCurrentCandidat(token, id);
-            return ResponseEntity.noContent().build();
-        } catch (NoSuchElementException e) {
-            return ResponseEntity.notFound().build();
-        }
+        String token = getToken(authHeader);
+        diplomeService.deleteForCurrentCandidat(token, id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping(value = "/parcours/{id}/annexes/{type}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -256,15 +195,9 @@ public class CandidatController {
             @PathVariable Long id,
             @PathVariable String type,
             @RequestParam("file") MultipartFile file) throws IOException {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            Annexe annexe = diplomeFileService.saveFile(token, id, type, file);
-            return ResponseEntity.ok(dtoMapper.toAnnexeResponse(annexe));
-        } catch (NoSuchElementException e) {
-            return ResponseEntity.notFound().build();
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
+        String token = getToken(authHeader);
+        Annexe annexe = diplomeFileService.saveFile(token, id, type, file);
+        return ResponseEntity.ok(dtoMapper.toAnnexeResponse(annexe));
     }
 
     @GetMapping("/parcours/{id}/annexes/{type}")
@@ -272,18 +205,12 @@ public class CandidatController {
             @RequestHeader("Authorization") String authHeader,
             @PathVariable Long id,
             @PathVariable String type) throws IOException {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            Resource file = diplomeFileService.getFile(token, id, type);
-            return ResponseEntity.ok()
-                    .contentType(MediaType.APPLICATION_PDF)
-                    .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.getFilename()).build().toString())
-                    .body(file);
-        } catch (NoSuchElementException | FileNotFoundException e) {
-            return ResponseEntity.notFound().build();
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
+        String token = getToken(authHeader);
+        Resource file = diplomeFileService.getFile(token, id, type);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.getFilename()).build().toString())
+                .body(file);
     }
 
     private DiplomeResponse toDiplomeResponse(Diplome diplome) {
@@ -332,21 +259,11 @@ public class CandidatController {
 
     @GetMapping("/postules/")
     public ResponseEntity<ResultDTO<PostulerResponse>> getCandidatPostules(@RequestHeader("Authorization") String authHeader) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            String username = jwtTokenService.getUsernameFromToken(token);
-            User user = userService.findByUsername(username).orElse(null);
-            if (user == null) return ResponseEntity.status(401).build();
-
-            Candidat candidat = candidatService.findByUser(user).orElse(null);
-            if (candidat == null) return ResponseEntity.ok(ResultDTO.of(Collections.emptyList()));
-
-            List<Postuler> postules = postulerService.findByCandidat(candidat);
-            List<PostulerResponse> responses = postules.stream().map(this::toPostulerAvecResultat).collect(Collectors.toList());
-            return ResponseEntity.ok(ResultDTO.of(responses));
-        } catch (Exception e) {
-            return ResponseEntity.status(401).build();
-        }
+        List<Postuler> postules = candidatService.findCurrentCandidat(getToken(authHeader))
+                .map(postulerService::findByCandidat)
+                .orElse(Collections.emptyList());
+        List<PostulerResponse> responses = postules.stream().map(this::toPostulerAvecResultat).collect(Collectors.toList());
+        return ResponseEntity.ok(ResultDTO.of(responses));
     }
 
     private PostulerResponse toPostulerAvecResultat(Postuler postuler) {
@@ -359,11 +276,11 @@ public class CandidatController {
     @PostMapping("/postules/")
     public ResponseEntity<PostulerResponse> postuler(
             @RequestHeader("Authorization") String authHeader,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody PostulerRequest request) {
         Candidat candidat = getCurrentCandidat(authHeader);
-        if (body.get("sujet") == null) return ResponseEntity.badRequest().build();
+        if (request.getSujet() == null) return ResponseEntity.badRequest().build();
 
-        Sujet sujet = sujetService.findById(Long.valueOf(body.get("sujet").toString()))
+        Sujet sujet = sujetService.findById(request.getSujet())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sujet introuvable."));
 
         Postuler created = postulerService.postuler(candidat, sujet);
@@ -374,11 +291,11 @@ public class CandidatController {
     public ResponseEntity<PostulerResponse> updatePostuler(
             @RequestHeader("Authorization") String authHeader,
             @PathVariable Long id,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody ModifierPostulationRequest request) {
         Candidat candidat = getCurrentCandidat(authHeader);
-        if (!body.containsKey("pathFile")) return ResponseEntity.badRequest().build();
+        if (request.getPathFile() == null) return ResponseEntity.badRequest().build();
 
-        Postuler updated = postulerService.modifierFichier(candidat, id, (String) body.get("pathFile"));
+        Postuler updated = postulerService.modifierFichier(candidat, id, request.getPathFile());
         return ResponseEntity.ok(dtoMapper.toPostulerResponse(updated));
     }
 
@@ -393,9 +310,9 @@ public class CandidatController {
     @PostMapping("/postules/confirm")
     public ResponseEntity<ResultDTO<PostulerResponse>> confirmPostulations(
             @RequestHeader("Authorization") String authHeader,
-            @RequestBody Map<String, List<Long>> body) {
+            @RequestBody ConfirmerPostulationsRequest request) {
         Candidat candidat = getCurrentCandidat(authHeader);
-        List<Long> postulationIds = body.get("postulationIds");
+        List<Long> postulationIds = request.getPostulationIds();
         if (postulationIds == null || postulationIds.isEmpty()) return ResponseEntity.badRequest().build();
 
         List<PostulerResponse> responses = postulerService.confirmer(candidat, postulationIds).stream()
@@ -423,48 +340,16 @@ public class CandidatController {
                 .sujet(dtoMapper.toSujetResponse(notification.getSujet()))
                 .build();
     }
-        // POST /api/candidat/postules/final-choice
+
+    // POST /api/candidat/postules/final-choice
     @PostMapping("/postules/final-choice")
-    public ResponseEntity<?> chooseFinalSujet(
+    public ResponseEntity<Map<String, String>> chooseFinalSujet(
             @RequestHeader("Authorization") String authHeader,
-            @RequestBody Map<String, Object> body) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            String username = jwtTokenService.getUsernameFromToken(token);
-            User user = userService.findByUsername(username).orElse(null);
-            if (user == null) return ResponseEntity.status(401).build();
+            @RequestBody ChoixFinalRequest request) {
+        Candidat candidat = getCurrentCandidat(authHeader);
+        if (request.getPostulationId() == null) return ResponseEntity.badRequest().build();
 
-            Candidat candidat = candidatService.findByUser(user).orElse(null);
-            if (candidat == null) return ResponseEntity.notFound().build();
-
-            Long postulationId = Long.valueOf(body.get("postulationId").toString());
-            Postuler chosen = postulerService.findById(postulationId).orElse(null);
-            if (chosen == null || !chosen.getCandidat().getId().equals(candidat.getId())) {
-                return ResponseEntity.badRequest().body(Map.of("error", "Postulation invalide"));
-            }
-
-            if (!"ACCEPTE".equals(postulerService.getResultat(chosen))) {
-                return ResponseEntity.badRequest().body(Map.of("message", "Vous n'êtes pas accepté pour ce sujet."));
-            }
-
-            // 1. Marquer ce sujet comme sélectionné
-            chosen.setSelected(true);
-            chosen.setConfirmed(true);
-            postulerService.update(chosen.getId(), chosen);
-
-            // 2. Désélectionner tous les autres
-            List<Postuler> allPostulations = postulerService.findByCandidat(candidat);
-            for (Postuler p : allPostulations) {
-                if (!p.getId().equals(chosen.getId())) {
-                    p.setSelected(false);
-                    postulerService.update(p.getId(), p);
-                }
-            }
-
-            return ResponseEntity.ok(Map.of("message", "Choix final enregistré avec succès !"));
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(400).body(Map.of("error", e.getMessage()));
-        }
+        postulerService.choisirFinal(candidat, request.getPostulationId());
+        return ResponseEntity.ok(Map.of("message", "Choix final enregistré avec succès !"));
     }
 }

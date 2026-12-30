@@ -1,7 +1,6 @@
 import { ToastProvider, ToastViewport } from "@/components/ui/toast";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, Link } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Index from "./pages/home/Index";
 import Login from "./pages/auth/Login";
 import PreInscription from "./pages/auth/PreInscription";
@@ -20,6 +19,7 @@ import {
   InscritsPage as CedInscritsPage
 } from "./pages/directeur-ced/pages";
 import DirecteurLaboInterface from "./pages/directeur-labo/DirecteurLabo";
+
 import Scolarite from "./pages/scolarite/Scolarite";
 import ProfesseurLayout from "./pages/professeur/ProfesseurLayout";
 import {
@@ -29,15 +29,18 @@ import {
   InscritsPage as ProfInscritsPage,
   MesCandidatsPage as ProfMesCandidatsPage
 } from "./pages/professeur/pages";
+
+// Candidat imports
 import CandidatLayout from "./pages/candidat/CandidatLayout";
 import {
   InfoPersonnellesPage,
   ParcoursPage,
   PostulerPage,
   SujetsChoisisPage,
-  NotificationsPage
+  NotificationsPage,
+  DiplomeForm
 } from "./pages/candidat/pages";
-import DiplomeForm from "./pages/candidat/pages/parcours/DiplomeForm";
+
 import DirecteurPoleLayout from "./pages/directeur-pole/DirecteurPoleLayout";
 import {
   SujetsPage,
@@ -48,51 +51,6 @@ import {
   InscriptionPage
 } from "./pages/directeur-pole/pages";
 import NotFound from "./pages/NotFound";
-import { getCandidatParcours } from './api/candidatService';
-
-// --- COMPOSANT DE PROTECTION ---
-const CanPostuler = ({ children }: { children: JSX.Element }) => {
-  const [isAllowed, setIsAllowed] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    const checkParcours = async () => {
-      const type = localStorage.getItem('parcoursType');
-      if (!type) return setIsAllowed(false);
-
-      try {
-        const res = await getCandidatParcours();
-        const diplomes = res.results || [];
-        const hasBac = diplomes.some((d: any) => d.type === 'BAC');
-        
-        if (type === 'UNIVERSITAIRE') {
-          const hasBac2 = diplomes.some((d: any) => d.type === 'BAC+2');
-          const hasLicence = diplomes.some((d: any) => d.type === 'LICENCE');
-          const hasMaster = diplomes.some((d: any) => d.type === 'MASTER');
-          setIsAllowed(hasBac && hasBac2 && hasLicence && hasMaster);
-        } else if (type === 'INGENIEUR') {
-          const hasIngenieur = diplomes.some((d: any) => d.type === 'INGENIEUR');
-          setIsAllowed(hasBac && hasIngenieur);
-        } else {
-          setIsAllowed(false);
-        }
-      } catch {
-        setIsAllowed(false);
-      }
-    };
-    checkParcours();
-  }, []);
-
-  if (isAllowed === null) return <div className="p-10 text-center">Vérification...</div>;
-  if (!isAllowed) return (
-    <div className="p-10 text-center text-red-600">
-      <h2 className="text-xl font-bold">Accès refusé</h2>
-      <p>Veuillez compléter votre parcours académique avant de postuler.</p>
-      <Link to="/candidat-dashboard/parcours" className="text-blue-500 underline">Aller au parcours</Link>
-    </div>
-  );
-
-  return children;
-};
 
 const queryClient = new QueryClient();
 
@@ -113,6 +71,7 @@ const App = () => (
           <Route path="/formations" element={<Formations />} />
           <Route path="/calendrier" element={<Calendrier />} />
           
+          {/* Directeur CED nested routes */}
           <Route path="/ced-dashboard" element={<DirecteurCedLayout />}>
             <Route index element={<Navigate to="candidats" replace />} />
             <Route path="candidats" element={<CedCandidatsPage />} />
@@ -124,6 +83,7 @@ const App = () => (
           <Route path="/labo-dashboard" element={<DirecteurLaboInterface />} />
           <Route path="/scolarite-dashboard" element={<Scolarite />} />
           
+          {/* Professeur nested routes */}
           <Route path="/professeur-dashboard" element={<ProfesseurLayout />}>
             <Route index element={<Navigate to="sujets" replace />} />
             <Route path="sujets" element={<ProfSujetsPage />} />
@@ -133,10 +93,10 @@ const App = () => (
             <Route path="mes-candidats" element={<ProfMesCandidatsPage />} />
           </Route>
           
+          {/* Candidat nested routes */}
           <Route path="/candidat-dashboard" element={<CandidatLayout />}>
             <Route index element={<Navigate to="info-personnelles" replace />} />
             <Route path="info-personnelles" element={<InfoPersonnellesPage />} />
-            
             <Route path="parcours" element={<ParcoursPage />}>
               <Route index element={<Navigate to="bac" replace />} />
               <Route path="bac" element={<DiplomeForm type="BAC" titre="Baccalauréat" description="Renseignez votre Bac" />} />
@@ -145,12 +105,12 @@ const App = () => (
               <Route path="master" element={<DiplomeForm type="MASTER" titre="Master" description="Renseignez votre Master" />} />
               <Route path="ingenieur" element={<DiplomeForm type="INGENIEUR" titre="Cycle Ingénieur" description="Renseignez votre diplôme d'ingénieur" />} />
             </Route>
-            
             <Route path="postuler" element={<PostulerPage />} />
             <Route path="sujets-choisis" element={<SujetsChoisisPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>
           
+          {/* Directeur Pole nested routes */}
           <Route path="/pole-dashboard" element={<DirecteurPoleLayout />}>
             <Route index element={<Navigate to="sujets" replace />} />
             <Route path="sujets" element={<SujetsPage />} />
@@ -161,6 +121,7 @@ const App = () => (
             <Route path="inscription" element={<InscriptionPage />} />
           </Route>
           
+          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
