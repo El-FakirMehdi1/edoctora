@@ -1,16 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle, Inbox, User, GraduationCap, MessageSquare, FileText } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { CheckCircle, GraduationCap, Inbox, MessageSquare, Save, Undo2, User } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
+  DialogDescription,
   DialogTitle,
-  DialogFooter,
 } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
 import { ScolariteDossier } from '@/api/scolariteService';
 import { StatutBadge } from './CandidatsTable';
 
@@ -24,10 +19,10 @@ interface CandidatDetailsDialogProps {
   loading?: boolean;
 }
 
-const Info: React.FC<{ label: string; value?: string }> = ({ label, value }) => (
-  <div>
-    <Label className="text-sm font-medium text-gray-500">{label}</Label>
-    <div className="text-base">{value || '-'}</div>
+const Info: React.FC<{ label: string; value?: string; large?: boolean }> = ({ label, value, large }) => (
+  <div className={large ? 'sc-info-large' : undefined}>
+    <dt className="sc-info-label">{label}</dt>
+    <dd className="sc-info-value">{value || '-'}</dd>
   </div>
 );
 
@@ -55,38 +50,36 @@ export const CandidatDetailsDialog: React.FC<CandidatDetailsDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-            <FileText className="w-6 h-6" />
-            Dossier d'inscription
-          </DialogTitle>
-        </DialogHeader>
+      {/* [&>button] : la croix de fermeture vient du composant partagé, on la passe en blanc ici seulement */}
+      <DialogContent className="sc-dialog sc-dialog-cadre flex flex-col gap-0 p-0 max-w-3xl max-h-[90vh] overflow-hidden [&>button]:text-white [&>button]:opacity-100">
+        <div className="sc-dialog-head">
+          <DialogTitle className="sc-dialog-title">Dossier d'inscription</DialogTitle>
+          <DialogDescription className="sc-dialog-sub text-base text-inherit">
+            {dossier.prenom} {dossier.nom}, CNE {dossier.cne}
+          </DialogDescription>
+        </div>
 
-        <div className="space-y-6 py-4">
-          <div className="bg-gray-50 p-6 rounded-lg">
-            <h3 className="text-xl font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200 flex items-center gap-2">
-              <User className="w-5 h-5" />
-              Candidat
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Info label="CNE" value={dossier.cne} />
-              <Info label="Email" value={dossier.email} />
-              <Info label="Nom" value={dossier.nom} />
-              <Info label="Prénom" value={dossier.prenom} />
-              <Info label="Téléphone" value={dossier.telCandidat} />
-            </div>
+        <div className="sc-dialog-body">
+          <div className="sc-dialog-etat">
+            <StatutBadge statut={dossier.statut} />
+            {dossier.dateDiposeDossier && <span>Dossier reçu le {dossier.dateDiposeDossier}</span>}
           </div>
 
-          <div className="bg-blue-50 p-6 rounded-lg">
-            <h3 className="text-xl font-semibold text-gray-800 mb-4 pb-2 border-b border-blue-200 flex items-center gap-2">
-              <GraduationCap className="w-5 h-5" />
-              Sujet accepté
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="md:col-span-2">
-                <Info label="Sujet" value={dossier.sujetTitre} />
-              </div>
+          <section className="sc-block">
+            <h3 className="sc-block-title"><User className="sc-block-icon" aria-hidden="true" /> Candidat</h3>
+            <dl className="sc-infos">
+              <Info label="Nom" value={dossier.nom} />
+              <Info label="Prénom" value={dossier.prenom} />
+              <Info label="CNE" value={dossier.cne} />
+              <Info label="Téléphone" value={dossier.telCandidat} />
+              <Info label="Email" value={dossier.email} large />
+            </dl>
+          </section>
+
+          <section className="sc-block">
+            <h3 className="sc-block-title"><GraduationCap className="sc-block-icon" aria-hidden="true" /> Sujet accepté</h3>
+            <dl className="sc-infos">
+              <Info label="Sujet" value={dossier.sujetTitre} large />
               <Info label="Formation doctorale" value={dossier.formationDoctorale} />
               <Info
                 label="Directeur de thèse"
@@ -96,77 +89,54 @@ export const CandidatDetailsDialog: React.FC<CandidatDetailsDialogProps> = ({
                     : undefined
                 }
               />
-            </div>
-          </div>
-
-          <div className="bg-gray-100 p-4 rounded-lg flex items-center justify-between">
-            <div>
-              <Label className="text-sm font-medium text-gray-500">État de l'inscription</Label>
-              <div className="mt-1">
-                <StatutBadge statut={dossier.statut} />
-              </div>
-              {dossier.dateDiposeDossier && (
-                <div className="text-sm text-gray-500 mt-2">Dossier reçu le {dossier.dateDiposeDossier}</div>
-              )}
-            </div>
-          </div>
+            </dl>
+          </section>
 
           {dossierRecu && (
-            <div className="bg-gray-50 p-6 rounded-lg">
-              <h3 className="text-xl font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-200 flex items-center gap-2">
-                <MessageSquare className="w-5 h-5" />
-                Commentaire
+            <section className="sc-block">
+              <h3 className="sc-block-title">
+                <MessageSquare className="sc-block-icon" aria-hidden="true" />
+                <label htmlFor="sc-remarque">Commentaire</label>
               </h3>
-              <Textarea
-                placeholder="Ajoutez un commentaire sur le dossier..."
+              <textarea
+                id="sc-remarque"
+                className="sc-input sc-textarea"
+                placeholder="Ajoutez un commentaire sur le dossier"
                 value={remarque}
                 maxLength={255}
                 onChange={(e) => setRemarque(e.target.value)}
-                className="w-full"
+                aria-describedby="sc-remarque-compteur"
               />
-              <div className="flex justify-between items-center mt-2">
-                <span className="text-xs text-gray-500">{remarque.length}/255</span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={loading}
-                  onClick={() => onCommenter(dossier, remarque)}
-                >
-                  Enregistrer le commentaire
-                </Button>
+              <div className="sc-comment-foot">
+                <span id="sc-remarque-compteur" className="sc-count">{remarque.length}/255 caractères</span>
+                <button type="button" className="sc-btn sc-btn-clair" disabled={loading} onClick={() => onCommenter(dossier, remarque)}>
+                  <Save className="sc-icon" aria-hidden="true" /> Enregistrer le commentaire
+                </button>
               </div>
-            </div>
+            </section>
           )}
         </div>
 
-        <Separator />
-
-        <DialogFooter className="flex flex-col sm:flex-row gap-2 pt-4">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
+        <div className="sc-dialog-foot">
+          <button type="button" className="sc-btn sc-btn-clair" onClick={() => onOpenChange(false)} disabled={loading}>
             Fermer
-          </Button>
+          </button>
           {!dossierRecu && (
-            <Button onClick={() => onRecevoir(dossier)} disabled={loading} className="flex items-center gap-2">
-              <Inbox className="w-4 h-4" />
-              Recevoir le dossier
-            </Button>
+            <button type="button" className="sc-btn" onClick={() => onRecevoir(dossier)} disabled={loading}>
+              <Inbox className="sc-icon" aria-hidden="true" /> Recevoir le dossier
+            </button>
           )}
           {dossierRecu && !validee && (
-            <Button
-              onClick={() => onValider(dossier, true)}
-              disabled={loading}
-              className="flex items-center gap-2 bg-green-600 hover:bg-green-700"
-            >
-              <CheckCircle className="w-4 h-4" />
-              Valider l'inscription
-            </Button>
+            <button type="button" className="sc-btn sc-btn-valider" onClick={() => onValider(dossier, true)} disabled={loading}>
+              <CheckCircle className="sc-icon" aria-hidden="true" /> Valider l'inscription
+            </button>
           )}
           {validee && (
-            <Button variant="destructive" onClick={() => onValider(dossier, false)} disabled={loading}>
-              Annuler la validation
-            </Button>
+            <button type="button" className="sc-btn sc-btn-annuler" onClick={() => onValider(dossier, false)} disabled={loading}>
+              <Undo2 className="sc-icon" aria-hidden="true" /> Annuler la validation
+            </button>
           )}
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

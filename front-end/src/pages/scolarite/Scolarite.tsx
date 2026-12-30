@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import {
   Users,
   Search,
@@ -7,14 +6,16 @@ import {
   CheckCircle,
   Inbox,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
+import { Toaster } from '@/components/ui/toaster';
 import Header from '@/components/layout/Header';
 import { CandidatsTable, CandidatDetailsDialog } from './components';
+import { StatCard } from './components/StatCard';
 import scolariteService, { ScolariteDossier } from '@/api/scolariteService';
+import './scolarite-theme.css';
 
 const PAR_PAGE = 10;
 
@@ -51,6 +52,18 @@ const Scolarite: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // index.html (partagé) n'a pas de balise viewport : sans elle, un téléphone affiche la version ordinateur.
+  // On l'ajoute pour cette page, et on remet la largeur par défaut (980) en partant.
+  useEffect(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width, initial-scale=1';
+    document.head.appendChild(meta);
+    return () => {
+      meta.content = 'width=980';
+    };
+  }, []);
+
   const handleViewDetails = (dossier: ScolariteDossier) => {
     setSelectedDossier(dossier);
     setIsDetailsDialogOpen(true);
@@ -70,8 +83,9 @@ const Scolarite: React.FC = () => {
     try {
       remplacer(await action());
       toast({ title: "Succès", description: succes });
-    } catch (error: any) {
-      const message = error?.response?.data?.message || "Une erreur s'est produite";
+    } catch (error) {
+      const reponse = (error as { response?: { data?: { message?: string } } }).response;
+      const message = reponse?.data?.message || "Une erreur s'est produite";
       toast({ title: "Erreur", description: message, variant: "destructive" });
     } finally {
       setActionLoading(false);
@@ -108,154 +122,72 @@ const Scolarite: React.FC = () => {
   const valides = dossiers.filter(d => d.statut === 'VALIDEE').length;
 
   return (
-    <div className="min-h-screen bg-background">
+    <>
       <Header />
-      
-      {/* Header Section */}
-      <section className="py-8 lg:py-16 bg-gradient-to-r from-primary/5 to-secondary/5 mt-20">
-        <div className="container mx-auto px-4 lg:px-8">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="max-w-4xl mx-auto text-center"
-          >
-            <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground mb-4">
-              Espace Scolarité
-            </h1>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Réception et validation des dossiers des candidats acceptés
-            </p>
-          </motion.div>
+
+      <main className="sc-app">
+        <div className="sc-shell">
+          <header className="sc-hero">
+            <h1 className="sc-title">Espace Scolarité</h1>
+            <p className="sc-lead">Réception et validation des dossiers des candidats acceptés</p>
+          </header>
+
+          {/* Statistiques */}
+          <section className="sc-stats" aria-label="Statistiques des dossiers">
+            <StatCard icon={Users} value={dossiers.length} label="Candidats acceptés" variante="total" />
+            <StatCard icon={Inbox} value={aRecevoir} label="Dossiers à recevoir" variante="attente" />
+            <StatCard icon={FileCheck} value={recus} label="Dossiers reçus" variante="recu" />
+            <StatCard icon={CheckCircle} value={valides} label="Inscriptions validées" variante="valide" />
+          </section>
+
+          {/* Dossiers */}
+          <section className="sc-panel" aria-labelledby="sc-titre-dossiers">
+            <div className="sc-panel-head">
+              <div>
+                <h2 id="sc-titre-dossiers" className="sc-panel-title">Dossiers d'inscription</h2>
+                <p className="sc-hint">Double-cliquez sur un dossier, ou utilisez son bouton, pour le recevoir, le valider ou le commenter.</p>
+              </div>
+              <button type="button" className="sc-btn sc-btn-clair" onClick={fetchDossiers} disabled={loading} aria-label="Actualiser la liste des dossiers">
+                <RefreshCw className={loading ? 'sc-icon sc-spin' : 'sc-icon'} aria-hidden="true" />
+                Actualiser
+              </button>
+            </div>
+
+            <div className="sc-search">
+              <Search className="sc-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                className="sc-input sc-input-search"
+                aria-label="Rechercher un dossier"
+                placeholder="Rechercher par nom, CNE, email, sujet ou formation"
+                value={searchTerm}
+                onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
+              />
+            </div>
+
+            <CandidatsTable
+              dossiers={affiches}
+              onViewDetails={handleViewDetails}
+              loading={loading}
+            />
+
+            {!loading && filtres.length > 0 && (
+              <nav className="sc-pager" aria-label="Pages de la liste">
+                <span>{filtres.length} candidat(s) accepté(s)</span>
+                <div className="sc-pager-actions">
+                  <button type="button" className="sc-btn sc-btn-clair" aria-label="Page précédente" disabled={pageCourante <= 1} onClick={() => setPage(pageCourante - 1)}>
+                    <ChevronLeft className="sc-icon" aria-hidden="true" /> Précédent
+                  </button>
+                  <span aria-live="polite">Page {pageCourante} / {totalPages}</span>
+                  <button type="button" className="sc-btn sc-btn-clair" aria-label="Page suivante" disabled={pageCourante >= totalPages} onClick={() => setPage(pageCourante + 1)}>
+                    Suivant <ChevronRight className="sc-icon" aria-hidden="true" />
+                  </button>
+                </div>
+              </nav>
+            )}
+          </section>
         </div>
-      </section>
-
-      <div className="container mx-auto px-4 lg:px-8 py-8">
-        {/* Info Banner */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
-          <Card className="mb-6 border-primary/20 bg-primary/5">
-            <CardContent className="py-4">
-              <p className="text-center text-primary font-medium">
-                Double-cliquez sur une ligne pour recevoir le dossier, valider l'inscription ou ajouter un commentaire
-              </p>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Main Content Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          <Card className="mb-8">
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileCheck className="w-6 h-6" />
-                  Dossiers d'inscription
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={fetchDossiers}
-                  disabled={loading}
-                  className="flex items-center gap-2"
-                >
-                  <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-                  Actualiser
-                </Button>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {/* Search */}
-              <div className="flex flex-col md:flex-row gap-4 mb-6">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Rechercher par nom, CNE, email, sujet ou formation..."
-                    value={searchTerm}
-                    onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
-                    className="pl-10"
-                  />
-                </div>
-              </div>
-
-              {/* Candidats Table */}
-              <div className="overflow-x-auto">
-                <CandidatsTable
-                  dossiers={affiches}
-                  onViewDetails={handleViewDetails}
-                  loading={loading}
-                />
-              </div>
-
-              {!loading && filtres.length > 0 && (
-                <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
-                  <span>{filtres.length} candidat(s) accepté(s)</span>
-                  <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" disabled={pageCourante <= 1} onClick={() => setPage(pageCourante - 1)}>
-                      Précédent
-                    </Button>
-                    <span>Page {pageCourante} / {totalPages}</span>
-                    <Button variant="outline" size="sm" disabled={pageCourante >= totalPages} onClick={() => setPage(pageCourante + 1)}>
-                      Suivant
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Statistics Cards */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="grid grid-cols-1 md:grid-cols-4 gap-4"
-        >
-          <Card>
-            <CardContent className="p-6 text-center">
-              <div className="flex justify-center mb-2">
-                <Users className="w-8 h-8 text-blue-600" />
-              </div>
-              <div className="text-3xl font-bold text-blue-600">{dossiers.length}</div>
-              <div className="text-sm text-muted-foreground mt-2">Candidats acceptés</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-6 text-center">
-              <div className="flex justify-center mb-2">
-                <FileCheck className="w-8 h-8 text-yellow-600" />
-              </div>
-              <div className="text-3xl font-bold text-yellow-600">{aRecevoir}</div>
-              <div className="text-sm text-muted-foreground mt-2">Dossiers à recevoir</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-6 text-center">
-              <div className="flex justify-center mb-2">
-                <Inbox className="w-8 h-8 text-indigo-600" />
-              </div>
-              <div className="text-3xl font-bold text-indigo-600">{recus}</div>
-              <div className="text-sm text-muted-foreground mt-2">Dossiers reçus</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-6 text-center">
-              <div className="flex justify-center mb-2">
-                <CheckCircle className="w-8 h-8 text-green-600" />
-              </div>
-              <div className="text-3xl font-bold text-green-600">{valides}</div>
-              <div className="text-sm text-muted-foreground mt-2">Inscriptions validées</div>
-            </CardContent>
-          </Card>
-        </motion.div>
-      </div>
+      </main>
 
       <CandidatDetailsDialog
         open={isDetailsDialogOpen}
@@ -266,7 +198,10 @@ const Scolarite: React.FC = () => {
         onCommenter={handleCommenter}
         loading={actionLoading}
       />
-    </div>
+
+      {/* Affiche les messages de succès et d'erreur (toast) */}
+      <Toaster />
+    </>
   );
 };
 

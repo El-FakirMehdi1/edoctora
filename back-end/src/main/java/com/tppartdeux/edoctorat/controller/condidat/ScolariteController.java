@@ -1,7 +1,10 @@
 package com.tppartdeux.edoctorat.controller.condidat;
 
 import com.tppartdeux.edoctorat.dto.ResultDTO;
+import com.tppartdeux.edoctorat.dto.candidat.CommenterDossierRequest;
+import com.tppartdeux.edoctorat.dto.candidat.RecevoirDossierRequest;
 import com.tppartdeux.edoctorat.dto.candidat.ScolariteDossierResponse;
+import com.tppartdeux.edoctorat.dto.candidat.ValiderInscriptionRequest;
 import com.tppartdeux.edoctorat.service.candidat.ScolariteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -30,11 +33,9 @@ public class ScolariteController {
 
     // POST /api/scolarite/dossiers/recevoir/ : recevoir le dossier { candidatId, sujetId }
     @PostMapping("/dossiers/recevoir/")
-    public ResponseEntity<?> recevoirDossier(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> recevoirDossier(@RequestBody RecevoirDossierRequest request) {
         try {
-            Long candidatId = lireNombre(body, "candidatId");
-            Long sujetId = lireNombre(body, "sujetId");
-            return ResponseEntity.ok(scolariteService.recevoirDossier(candidatId, sujetId));
+            return ResponseEntity.ok(scolariteService.recevoirDossier(request.getCandidatId(), request.getSujetId()));
         } catch (IllegalArgumentException e) {
             return erreur(e);
         }
@@ -42,10 +43,9 @@ public class ScolariteController {
 
     // PATCH /api/scolarite/inscriptions/{id}/valider/ : { valider: true ou false }
     @PatchMapping("/inscriptions/{id}/valider/")
-    public ResponseEntity<?> validerInscription(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> validerInscription(@PathVariable Long id, @RequestBody ValiderInscriptionRequest request) {
         try {
-            boolean valider = Boolean.parseBoolean(String.valueOf(body.get("valider")));
-            return ResponseEntity.ok(scolariteService.validerInscription(id, valider));
+            return ResponseEntity.ok(scolariteService.validerInscription(id, request.getValider()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         } catch (IllegalArgumentException e) {
@@ -55,23 +55,14 @@ public class ScolariteController {
 
     // PATCH /api/scolarite/inscriptions/{id}/commentaire/ : { remarque: "..." }
     @PatchMapping("/inscriptions/{id}/commentaire/")
-    public ResponseEntity<?> commenterDossier(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> commenterDossier(@PathVariable Long id, @RequestBody CommenterDossierRequest request) {
         try {
-            Object remarque = body.get("remarque");
-            return ResponseEntity.ok(scolariteService.commenterDossier(id, remarque == null ? null : remarque.toString()));
+            return ResponseEntity.ok(scolariteService.commenterDossier(id, request.getRemarque()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         } catch (IllegalArgumentException e) {
             return erreur(e);
         }
-    }
-
-    private Long lireNombre(Map<String, Object> body, String cle) {
-        Object valeur = body.get(cle);
-        if (valeur == null) {
-            throw new IllegalArgumentException("Le champ " + cle + " est obligatoire.");
-        }
-        return Long.valueOf(valeur.toString());
     }
 
     private ResponseEntity<Map<String, String>> erreur(IllegalArgumentException e) {

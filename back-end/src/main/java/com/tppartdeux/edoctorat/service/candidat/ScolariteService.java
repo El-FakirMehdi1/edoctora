@@ -48,6 +48,9 @@ public class ScolariteService {
 
     // 1. Recevoir le dossier
     public ScolariteDossierResponse recevoirDossier(Long candidatId, Long sujetId) {
+        if (candidatId == null || sujetId == null) {
+            throw new IllegalArgumentException("Les champs candidatId et sujetId sont obligatoires.");
+        }
         Examiner examiner = examinerRepository.findByPublier(true).stream()
                 .filter(e -> estAccepte(e)
                         && e.getCandidat().getId().equals(candidatId)
@@ -70,7 +73,10 @@ public class ScolariteService {
     }
 
     // 2. Valider (ou annuler la validation de) l'inscription
-    public ScolariteDossierResponse validerInscription(Long inscriptionId, boolean valider) {
+    public ScolariteDossierResponse validerInscription(Long inscriptionId, Boolean valider) {
+        if (valider == null) {
+            throw new IllegalArgumentException("Le champ valider est obligatoire.");
+        }
         Inscription inscription = trouverInscription(inscriptionId);
         inscription.setValider(valider);
         inscription = inscriptionRepository.save(inscription);
