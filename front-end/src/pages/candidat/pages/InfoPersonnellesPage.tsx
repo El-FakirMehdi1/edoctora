@@ -1,22 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import {
-  User,
-  Save,
-  Upload,
-  AlertCircle,
-  CheckCircle,
-  Camera,
-  Loader2
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useOutletContext } from 'react-router-dom';
+import { AlertCircle, Camera, CheckCircle, Download, FileText, Loader2, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Separator } from '@/components/ui/separator';
+import ArabicKeyboard from '../components/ArabicKeyboard';
 import {
   getCandidatFile,
   getCandidatInfo,
@@ -45,6 +34,9 @@ interface CandidatInfo {
   pathCv?: string;
 }
 
+// Les 3 champs qui ouvrent le clavier arabe
+type ChampArabe = 'nomCandidatAr' | 'prenomCandidatAr' | 'villeDeNaissanceAr';
+
 interface ApiError extends Error {
   friendlyMessage?: string;
 }
@@ -61,6 +53,8 @@ const countries = [
 ];
 
 const InfoPersonnellesPage: React.FC = () => {
+  const refreshMenu = useOutletContext<() => void>();
+  const [clavier, setClavier] = useState<{ champ: ChampArabe; input: HTMLInputElement } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -187,6 +181,16 @@ const InfoPersonnellesPage: React.FC = () => {
     setSuccess(null);
   };
 
+  // Attributs communs aux champs arabes. inputMode="none" : sur téléphone, seul notre clavier s'ouvre.
+  const champArabe = (champ: ChampArabe) => ({
+    dir: 'rtl',
+    lang: 'ar',
+    inputMode: 'none' as const,
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => setClavier({ champ, input: e.currentTarget }),
+    onClick: (e: React.MouseEvent<HTMLInputElement>) => setClavier({ champ, input: e.currentTarget })
+  });
+  const fermerClavier = useCallback(() => setClavier(null), []);
+
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
@@ -291,6 +295,7 @@ const InfoPersonnellesPage: React.FC = () => {
       }
 
       setSuccess('Vos informations ont été mises à jour avec succès.');
+      refreshMenu?.();
 
       // Update localStorage
       const storedUser = localStorage.getItem('user');
@@ -312,123 +317,76 @@ const InfoPersonnellesPage: React.FC = () => {
   };
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto mb-4" />
-          <p className="text-gray-500">Chargement de vos informations...</p>
-        </div>
-      </div>
-    );
+    return <div className="cd-loading" role="status"><Loader2 className="cd-spin" /> Chargement de vos informations...</div>;
   }
 
+  const photo = previewUrl || savedPhotoUrl;
+
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center gap-3">
-        <div className="bg-primary/10 p-2 rounded-lg">
-          <User className="w-6 h-6 text-primary" />
-        </div>
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Informations Personnelles</h2>
-          <p className="text-gray-500">Gérez vos données personnelles et votre profil</p>
-        </div>
+    <div className={clavier ? 'cd-page cd-page-clavier' : 'cd-page'}>
+      <div>
+        <h2 className="cd-title">Informations personnelles</h2>
+        <p className="cd-lead">Ces données figurent dans votre dossier de candidature.</p>
       </div>
 
-      {/* Alerts */}
-      {error && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {success && (
-        <Alert className="border-green-500 bg-green-50">
-          <CheckCircle className="h-4 w-4 text-green-600" />
-          <AlertDescription className="text-green-800">{success}</AlertDescription>
-        </Alert>
-      )}
-
-      <form onSubmit={handleSubmit}>
-        {/* Photo Upload Section */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="text-lg">Photo de profil</CardTitle>
-            <CardDescription>Importez une photo d'identité (Taille max: 1 Mo)</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-6">
-              <div className="relative group">
-                <Avatar className="w-24 h-24 border-2 border-gray-200">
-                  <AvatarImage src={previewUrl || savedPhotoUrl || undefined} />
-                  <AvatarFallback className="text-xl bg-gray-100 text-gray-600">
-                    {formData.prenom.charAt(0)}{formData.nom.charAt(0)}
-                  </AvatarFallback>
-                </Avatar>
-                <label
-                  htmlFor="photo-upload"
-                  className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity"
-                >
-                  <Camera className="w-6 h-6 text-white" />
-                </label>
-              </div>
-              <div className="flex-1">
-                <Input
-                  id="photo-upload"
-                  type="file"
-                  accept="image/png, image/jpeg, image/bmp"
-                  onChange={handleFileSelect}
-                  className="max-w-sm"
-                />
-                <p className="text-xs text-gray-500 mt-2">
-                  Formats acceptés: PNG, JPEG, BMP
-                </p>
-              </div>
+      <form onSubmit={handleSubmit} className="cd-page">
+        {/* Photo et CV */}
+        <section className="cd-hero">
+          <div className="cd-portrait cd-portrait-grand cd-tilt">
+            <div className="cd-portrait-cadre" />
+            <div className="cd-portrait-photo cd-plan-1">
+              {photo
+                ? <img src={photo} alt="Votre photo de profil" className="cd-portrait-img" />
+                : <>{formData.prenom.charAt(0)}{formData.nom.charAt(0)}</>}
             </div>
-          </CardContent>
-        </Card>
+          </div>
 
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="text-lg">Curriculum vitae</CardTitle>
-            <CardDescription>Importez votre CV au format PDF (taille max : 1 Mo)</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Input
-              id="cv-upload"
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={handleCvSelect}
-              className="max-w-sm"
-            />
-            {selectedCv && (
-              <p className="text-sm text-gray-600">Nouveau fichier : {selectedCv.name}</p>
-            )}
-            {formData.pathCv && !selectedCv && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleCvDownload}
-                disabled={isDownloadingCv}
-              >
-                {isDownloadingCv ? 'Téléchargement...' : 'Télécharger mon CV enregistré'}
-              </Button>
-            )}
-          </CardContent>
-        </Card>
+          <div className="cd-hero-text">
+            <div>
+              <p className="cd-hero-name">{formData.prenom} {formData.nom}</p>
+              {(formData.prenomCandidatAr || formData.nomCandidatAr) && (
+                <p className="cd-hero-ar" lang="ar"><bdi>{formData.prenomCandidatAr} {formData.nomCandidatAr}</bdi></p>
+              )}
+            </div>
+
+            <div className="cd-field">
+              <div className="cd-actions">
+                <input id="photo-upload" type="file" accept="image/png, image/jpeg, image/bmp" onChange={handleFileSelect} className="cd-file-hidden" />
+                <label htmlFor="photo-upload" className="cd-file-btn"><Camera className="cd-icon" /> Choisir une photo</label>
+              </div>
+              <p className="cd-hint">
+                {selectedFile ? `Nouvelle photo : ${selectedFile.name}. Enregistrez pour la garder.` : 'PNG, JPEG ou BMP, 1 Mo maximum.'}
+              </p>
+            </div>
+
+            <div className="cd-field">
+              <div className="cd-actions">
+                <input id="cv-upload" type="file" accept="application/pdf,.pdf" onChange={handleCvSelect} className="cd-file-hidden" />
+                <label htmlFor="cv-upload" className="cd-file-btn cd-file-btn-clair"><FileText className="cd-icon" /> Choisir un CV</label>
+                {formData.pathCv && !selectedCv && (
+                  <Button type="button" variant="ghost" onClick={handleCvDownload} disabled={isDownloadingCv}>
+                    <Download className="cd-icon" /> {isDownloadingCv ? 'Téléchargement...' : 'Télécharger mon CV'}
+                  </Button>
+                )}
+              </div>
+              <p className="cd-hint">
+                {selectedCv ? `Nouveau CV : ${selectedCv.name}. Enregistrez pour le garder.` : 'PDF, 1 Mo maximum.'}
+              </p>
+            </div>
+          </div>
+        </section>
 
         {/* Identity Information */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="text-lg">Identité</CardTitle>
-            <CardDescription>Vos informations d'identité officielles</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="space-y-2">
+        <section className="cd-card">
+          <div>
+            <h3 className="cd-card-title">Identité</h3>
+            <p className="cd-card-desc">Vos informations d'identité officielles</p>
+          </div>
+          <div className="cd-card-body">
+            <div className="cd-fields">
+              <div className="cd-field">
                 <Label htmlFor="nom" className="text-sm font-medium">
-                  Nom <span className="text-red-500">*</span>
+                  Nom <span aria-hidden="true">*</span>
                 </Label>
                 <Input
                   id="nom"
@@ -438,9 +396,9 @@ const InfoPersonnellesPage: React.FC = () => {
                   required
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="prenom" className="text-sm font-medium">
-                  Prénom <span className="text-red-500">*</span>
+                  Prénom <span aria-hidden="true">*</span>
                 </Label>
                 <Input
                   id="prenom"
@@ -450,9 +408,9 @@ const InfoPersonnellesPage: React.FC = () => {
                   required
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="cin" className="text-sm font-medium">
-                  CIN <span className="text-red-500">*</span>
+                  CIN <span aria-hidden="true">*</span>
                 </Label>
                 <Input
                   id="cin"
@@ -463,9 +421,9 @@ const InfoPersonnellesPage: React.FC = () => {
                   required
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="cne" className="text-sm font-medium">
-                  CNE <span className="text-red-500">*</span>
+                  CNE <span aria-hidden="true">*</span>
                 </Label>
                 <Input
                   id="cne"
@@ -478,10 +436,8 @@ const InfoPersonnellesPage: React.FC = () => {
               </div>
             </div>
 
-            <Separator className="my-4" />
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="space-y-2">
+            <div className="cd-fields">
+              <div className="cd-field">
                 <Label htmlFor="nomAr" className="text-sm font-medium">
                   الاسم العائلي (Nom en arabe)
                 </Label>
@@ -490,10 +446,10 @@ const InfoPersonnellesPage: React.FC = () => {
                   value={formData.nomCandidatAr}
                   onChange={(e) => handleInputChange('nomCandidatAr', e.target.value)}
                   placeholder="الاسم العائلي"
-                  dir="rtl"
+                  {...champArabe('nomCandidatAr')}
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="prenomAr" className="text-sm font-medium">
                   الاسم الشخصي (Prénom en arabe)
                 </Label>
@@ -502,12 +458,12 @@ const InfoPersonnellesPage: React.FC = () => {
                   value={formData.prenomCandidatAr}
                   onChange={(e) => handleInputChange('prenomCandidatAr', e.target.value)}
                   placeholder="الاسم الشخصي"
-                  dir="rtl"
+                  {...champArabe('prenomCandidatAr')}
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="dateNaissance" className="text-sm font-medium">
-                  Date de naissance <span className="text-red-500">*</span>
+                  Date de naissance <span aria-hidden="true">*</span>
                 </Label>
                 <Input
                   id="dateNaissance"
@@ -517,9 +473,9 @@ const InfoPersonnellesPage: React.FC = () => {
                   required
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="sexe" className="text-sm font-medium">
-                  Sexe <span className="text-red-500">*</span>
+                  Sexe <span aria-hidden="true">*</span>
                 </Label>
                 <Select value={formData.sexe} onValueChange={(value) => handleInputChange('sexe', value)}>
                   <SelectTrigger>
@@ -532,20 +488,20 @@ const InfoPersonnellesPage: React.FC = () => {
                 </Select>
               </div>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
 
         {/* Address Information */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="text-lg">Adresse et Contact</CardTitle>
-            <CardDescription>Vos coordonnées de contact</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="space-y-2">
+        <section className="cd-card">
+          <div>
+            <h3 className="cd-card-title">Adresse et Contact</h3>
+            <p className="cd-card-desc">Vos coordonnées de contact</p>
+          </div>
+          <div className="cd-card-body">
+            <div className="cd-fields">
+              <div className="cd-field">
                 <Label htmlFor="villeNaissance" className="text-sm font-medium">
-                  Lieu de naissance <span className="text-red-500">*</span>
+                  Lieu de naissance <span aria-hidden="true">*</span>
                 </Label>
                 <Input
                   id="villeNaissance"
@@ -555,7 +511,7 @@ const InfoPersonnellesPage: React.FC = () => {
                   required
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="villeNaissanceAr" className="text-sm font-medium">
                   مكان الازدياد (Lieu en arabe)
                 </Label>
@@ -564,12 +520,12 @@ const InfoPersonnellesPage: React.FC = () => {
                   value={formData.villeDeNaissanceAr}
                   onChange={(e) => handleInputChange('villeDeNaissanceAr', e.target.value)}
                   placeholder="مكان الازدياد"
-                  dir="rtl"
+                  {...champArabe('villeDeNaissanceAr')}
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="adresse" className="text-sm font-medium">
-                  Adresse de résidence <span className="text-red-500">*</span>
+                  Adresse de résidence <span aria-hidden="true">*</span>
                 </Label>
                 <Input
                   id="adresse"
@@ -579,9 +535,9 @@ const InfoPersonnellesPage: React.FC = () => {
                   required
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="ville" className="text-sm font-medium">
-                  Ville <span className="text-red-500">*</span>
+                  Ville <span aria-hidden="true">*</span>
                 </Label>
                 <Input
                   id="ville"
@@ -593,10 +549,10 @@ const InfoPersonnellesPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="space-y-2">
+            <div className="cd-fields">
+              <div className="cd-field">
                 <Label htmlFor="telephone" className="text-sm font-medium">
-                  Téléphone <span className="text-red-500">*</span>
+                  Téléphone <span aria-hidden="true">*</span>
                 </Label>
                 <Input
                   id="telephone"
@@ -607,9 +563,9 @@ const InfoPersonnellesPage: React.FC = () => {
                   required
                 />
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="pays" className="text-sm font-medium">
-                  Pays <span className="text-red-500">*</span>
+                  Pays <span aria-hidden="true">*</span>
                 </Label>
                 <Select value={formData.pays} onValueChange={(value) => handleInputChange('pays', value)}>
                   <SelectTrigger>
@@ -624,9 +580,9 @@ const InfoPersonnellesPage: React.FC = () => {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2">
+              <div className="cd-field">
                 <Label htmlFor="fonctionnaire" className="text-sm font-medium">
-                  Fonctionnaire <span className="text-red-500">*</span>
+                  Fonctionnaire <span aria-hidden="true">*</span>
                 </Label>
                 <Select value={formData.fonctionnaire} onValueChange={(value) => handleInputChange('fonctionnaire', value)}>
                   <SelectTrigger>
@@ -639,26 +595,28 @@ const InfoPersonnellesPage: React.FC = () => {
                 </Select>
               </div>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
 
-        {/* Submit Button */}
-        <div className="flex justify-end">
-          <Button type="submit" disabled={isSaving} className="min-w-[150px]">
-            {isSaving ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Enregistrement...
-              </>
-            ) : (
-              <>
-                <Save className="w-4 h-4 mr-2" />
-                Confirmer
-              </>
-            )}
+        {/* Messages, à côté du bouton pour être visibles après l'enregistrement */}
+        {error && <div className="cd-note cd-note-error" role="alert"><AlertCircle className="cd-note-icon" /><p>{error}</p></div>}
+        {success && <div className="cd-note cd-note-ok" role="status"><CheckCircle className="cd-note-icon" /><p>{success}</p></div>}
+
+        <div className="cd-actions cd-actions-end">
+          <Button type="submit" size="lg" disabled={isSaving}>
+            {isSaving ? <Loader2 className="cd-icon animate-spin" /> : <Save className="cd-icon" />}
+            {isSaving ? 'Enregistrement...' : 'Enregistrer'}
           </Button>
         </div>
       </form>
+
+      {clavier && (
+        <ArabicKeyboard
+          input={clavier.input}
+          onChange={(value) => handleInputChange(clavier.champ, value)}
+          onClose={fermerClavier}
+        />
+      )}
     </div>
   );
 };

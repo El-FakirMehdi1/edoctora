@@ -1,19 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  FileText,
-  CheckCircle,
-  Loader2,
-  Trash2,
-  ArrowLeft,
-  Send,
-  AlertTriangle
-} from 'lucide-react';
+import { AlertCircle, BookOpen, CalendarDays, CheckCircle, FileText, Loader2, Lock, Plus, Send, Trash2, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
+// import { Input } from '@/components/ui/input'; (à remettre avec le champ projet de thèse)
 import {
   Dialog,
   DialogContent,
@@ -166,228 +155,106 @@ const SujetsChoisisPage: React.FC = () => {
   const allConfirmed = selectedSujets.length > 0 && selectedSujets.every(s => s.confirmed);
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto mb-4" />
-          <p className="text-gray-500">Chargement de vos candidatures...</p>
-        </div>
-      </div>
-    );
+    return <div className="cd-loading" role="status"><Loader2 className="cd-spin" /> Chargement de vos candidatures...</div>;
   }
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="bg-primary/10 p-2 rounded-lg">
-            <CheckCircle className="w-6 h-6 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">Mes sujets choisis</h2>
-            <p className="text-gray-500">Gérez vos candidatures aux sujets de thèse</p>
-          </div>
+    <div className="cd-page">
+      <div className="cd-head">
+        <div>
+          <h2 className="cd-title">Sujets choisis</h2>
+          <p className="cd-lead">{selectedSujets.length} sujet(s) sur {maxSujets}. Confirmez vos choix pour envoyer vos candidatures.</p>
         </div>
-        
-        <Link to="/candidat-dashboard/postuler">
-          <Button variant="outline" className="gap-2">
-            <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Retour aux sujets</span>
-          </Button>
-        </Link>
+        {allConfirmed && <span className="cd-tag cd-tag-ok"><CheckCircle className="cd-tag-icon" /> Tous confirmés</span>}
       </div>
 
-      <Alert className={isOpen ? 'border-green-500 bg-green-50' : 'border-red-300 bg-red-50'}>
-        <AlertDescription className={isOpen ? 'text-green-800' : 'text-red-800'}>
-          <strong>{getPeriodeMessage(config)}</strong>
-          {config && !isOpen && ' Vos choix ne sont pas modifiables.'}
-        </AlertDescription>
-      </Alert>
+      <div className={isOpen ? 'cd-note cd-note-ok' : 'cd-note cd-note-error'}>
+        {isOpen ? <CalendarDays className="cd-note-icon" /> : <Lock className="cd-note-icon" />}
+        <p>{getPeriodeMessage(config)}{config && !isOpen && ' Vos choix ne sont pas modifiables.'}</p>
+      </div>
 
       {config && !isParcoursComplet && (
-        <Alert className="border-orange-300 bg-orange-50">
-          <AlertDescription className="text-orange-800">
+        <div className="cd-note cd-note-warn">
+          <AlertCircle className="cd-note-icon" />
+          <p>
             Votre parcours est incomplet : vous ne pouvez pas confirmer vos choix.{' '}
-            <Link to="/candidat-dashboard/parcours" className="underline font-medium">Compléter mon parcours</Link>
-          </AlertDescription>
-        </Alert>
+            <Link to="/candidat-dashboard/parcours" className="cd-link">Compléter mon parcours</Link>
+          </p>
+        </div>
       )}
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      {error && <div className="cd-note cd-note-error" role="alert"><AlertCircle className="cd-note-icon" /><p>{error}</p></div>}
+      {successMessage && <div className="cd-note cd-note-ok" role="status"><CheckCircle className="cd-note-icon" /><p>{successMessage}</p></div>}
 
-      {successMessage && (
-        <Alert className="border-green-200 bg-green-50">
-          <CheckCircle className="w-4 h-4 text-green-600" />
-          <AlertDescription className="text-green-800">{successMessage}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* Selected Subjects */}
-      {selectedSujets.length > 0 ? (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-green-600" />
-                  Sujets sélectionnés ({selectedSujets.length}/{maxSujets})
-                </div>
-                {allConfirmed && (
-                  <Badge className="bg-green-100 text-green-800">
-                    Tous confirmés
-                  </Badge>
+      {/* Un emplacement par choix possible */}
+      <div className="cd-grid cd-slots">
+        {Array.from({ length: Math.max(maxSujets, selectedSujets.length) }).map((_, index) => {
+          const sujet = selectedSujets[index];
+          if (!sujet) {
+            return (
+              <div key={`libre-${index}`} className="cd-slot cd-slot-vide">
+                <p>Emplacement {index + 1} libre</p>
+                {isOpen && (
+                  <Link to="/candidat-dashboard/postuler" className="cd-link cd-actions"><Plus className="cd-icon" /> Choisir un sujet</Link>
                 )}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {selectedSujets.map((sujet) => (
-                <div
-                  key={sujet.id}
-                  className={`flex flex-col md:flex-row md:items-center justify-between p-4 border rounded-lg gap-4 ${
-                    sujet.confirmed 
-                      ? 'bg-green-50 border-green-300' 
-                      : 'bg-yellow-50 border-yellow-200'
-                  }`}
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <h4 className="font-medium text-gray-900">{sujet.titre}</h4>
-                      {sujet.confirmed ? (
-                        <Badge className="bg-green-100 text-green-800 text-xs">
-                          Confirmé
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-yellow-700 border-yellow-400 text-xs">
-                          En attente de confirmation
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-sm text-gray-600">
-                      Prof. {sujet.professeur.prenom} {sujet.professeur.nom}
-                    </p>
-                    {sujet.pathFile && (
-                      <p className="text-sm text-primary mt-1">
-                        📄 Projet de thèse: {sujet.pathFile}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {!sujet.confirmed && (
-                      <div className="flex items-center gap-2">
-                        <Input
-                          type="file"
-                          accept="application/pdf"
-                          className="max-w-[200px] text-sm"
-                        />
-                      </div>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                      disabled={!isOpen}
-                      title={isOpen ? 'Retirer ce sujet' : 'Candidatures fermées'}
-                      onClick={() => handleRemoveSujet(sujet.id)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          {/* Confirmation Button */}
-          {hasUnconfirmedSujets && (
-            <Card className="border-primary/20 bg-primary/5">
-              <CardContent className="p-6">
-                <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <AlertTriangle className="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="font-medium text-gray-900">Confirmez vos choix</p>
-                      <p className="text-sm text-gray-600">
-                        Une fois confirmés, vos choix de sujets seront envoyés aux professeurs concernés. 
-                        Vous pourrez encore les modifier jusqu'à la fermeture des candidatures.
-                      </p>
-                    </div>
-                  </div>
-                  <Button 
-                    className="gap-2 whitespace-nowrap"
-                    onClick={() => setShowConfirmDialog(true)}
-                    disabled={isConfirming || !isOpen || !isParcoursComplet}
-                  >
-                    {isConfirming ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        Confirmation...
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-4 h-4" />
-                        Confirmer mes choix
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-        </>
-      ) : (
-        <Card>
-          <CardContent className="py-12">
-            <div className="text-center">
-              <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-500 font-medium">Aucun sujet sélectionné</p>
-              <p className="text-sm text-gray-400 mt-1">
-                Vous n'avez pas encore choisi de sujet de thèse.
-              </p>
-              <Link to="/candidat-dashboard/postuler">
-                <Button className="mt-4 gap-2">
-                  <FileText className="w-4 h-4" />
-                  Parcourir les sujets disponibles
+              </div>
+            );
+          }
+          return (
+            <article key={sujet.id} className="cd-slot cd-tilt">
+              <span className="cd-slot-num cd-plan-2">{index + 1}</span>
+              <h3 className="cd-sujet-title cd-plan-1">{sujet.titre}</h3>
+              <p className="cd-meta"><User className="cd-icon" /> {sujet.professeur.prenom} {sujet.professeur.nom}</p>
+              {sujet.formationDoctorale.titre && <p className="cd-meta"><BookOpen className="cd-icon" /> {sujet.formationDoctorale.titre}</p>}
+              {sujet.pathFile && <p className="cd-meta"><FileText className="cd-icon" /> Projet de thèse : {sujet.pathFile}</p>}
+              {sujet.confirmed
+                ? <span className="cd-tag cd-tag-ok"><CheckCircle className="cd-tag-icon" /> Confirmé</span>
+                : <span className="cd-tag cd-tag-warn"><AlertCircle className="cd-tag-icon" /> À confirmer</span>}
+              {/* Projet de thèse : à remettre quand l'envoi existe
+              {!sujet.confirmed && (
+                <Input type="file" accept="application/pdf" />
+              )}
+              */}
+              <div className="cd-sujet-foot cd-plan-1">
+                <Button variant="outline" size="sm" disabled={!isOpen} onClick={() => handleRemoveSujet(sujet.id)}>
+                  {isOpen ? <Trash2 className="cd-icon" /> : <Lock className="cd-icon" />} Retirer
                 </Button>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Confirmation */}
+      {hasUnconfirmedSujets && (
+        <section className="cd-card cd-head">
+          <div>
+            <h3 className="cd-card-title">Confirmer mes choix</h3>
+            <p className="cd-card-desc">Vous pourrez encore les modifier jusqu'à la fermeture des candidatures.</p>
+          </div>
+          <Button size="lg" onClick={() => setShowConfirmDialog(true)} disabled={isConfirming || !isOpen || !isParcoursComplet}>
+            {isConfirming ? <Loader2 className="cd-icon animate-spin" /> : <Send className="cd-icon" />}
+            {isConfirming ? 'Confirmation...' : 'Confirmer mes choix'}
+          </Button>
+        </section>
       )}
 
-      {/* Confirmation Dialog */}
       <Dialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>
-        <DialogContent>
+        <DialogContent className="cd-dialog">
           <DialogHeader>
-            <DialogTitle>Confirmer vos choix de sujets</DialogTitle>
+            <DialogTitle>Confirmer vos choix</DialogTitle>
             <DialogDescription>
-              Vous êtes sur le point de confirmer vos choix de sujets de thèse. 
               Vous pourrez encore les modifier jusqu'à la fermeture des candidatures.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-4">
-            <p className="text-sm text-gray-600 mb-3">Sujets à confirmer :</p>
-            <ul className="space-y-2">
-              {selectedSujets.filter(s => !s.confirmed).map((sujet) => (
-                <li key={sujet.id} className="flex items-center gap-2 text-sm">
-                  <CheckCircle className="w-4 h-4 text-green-500" />
-                  <span>{sujet.titre}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ul className="cd-choice-list">
+            {selectedSujets.filter(s => !s.confirmed).map((sujet) => (
+              <li key={sujet.id} className="cd-choice-item"><CheckCircle className="cd-icon" /> {sujet.titre}</li>
+            ))}
+          </ul>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowConfirmDialog(false)}>
-              Annuler
-            </Button>
-            <Button onClick={handleConfirmSelection} className="gap-2">
-              <Send className="w-4 h-4" />
-              Confirmer
-            </Button>
+            <Button variant="outline" onClick={() => setShowConfirmDialog(false)}>Annuler</Button>
+            <Button onClick={handleConfirmSelection}><Send className="cd-icon" /> Confirmer mes choix</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

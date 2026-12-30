@@ -1,14 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Bell, Calendar, MapPin, Clock, FileText, CheckCircle, Loader2, AlertCircle,
-  Download, ExternalLink, Trophy
+  AlertCircle, Bell, CheckCircle, Clock, Download, ExternalLink, FileText, Hourglass, Loader2, MapPin, Trophy, XCircle
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Separator } from '@/components/ui/separator';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { 
   getCandidatNotifications, getCandidatPostulations, chooseFinalSujet, getErrorMessage,
@@ -92,136 +87,115 @@ const NotificationsPage: React.FC = () => {
     { label: "Charte de thèse / ميثاق الاطروحة", url: "#", icon: Download },
   ];
 
-  if (isLoading) return <div className="p-10 text-center"><Loader2 className="animate-spin mx-auto" /> Chargement...</div>;
+  // Jour et mois d'une date "2027-01-15"
+  const formatDate = (date: string, options: Intl.DateTimeFormatOptions) =>
+    new Date(`${date}T00:00:00`).toLocaleDateString('fr-FR', options);
+
+  if (isLoading) return <div className="cd-loading" role="status"><Loader2 className="cd-spin" /> Chargement...</div>;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="bg-primary/10 p-2 rounded-lg"><Bell className="w-6 h-6 text-primary" /></div>
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Notifications</h2>
-          <p className="text-gray-500">Vos convocations et résultats de candidature</p>
-        </div>
+    <div className="cd-page">
+      <div>
+        <h2 className="cd-title">Notifications</h2>
+        <p className="cd-lead">Vos convocations devant les commissions et vos résultats.</p>
       </div>
 
-      {error && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>}
-      {successMessage && <Alert className="border-green-500 bg-green-50"><CheckCircle className="h-4 w-4 text-green-600" /><AlertDescription className="text-green-800">{successMessage}</AlertDescription></Alert>}
+      {error && <div className="cd-note cd-note-error" role="alert"><AlertCircle className="cd-note-icon" /><p>{error}</p></div>}
+      {successMessage && <div className="cd-note cd-note-ok" role="status"><CheckCircle className="cd-note-icon" /><p>{successMessage}</p></div>}
 
       {/* CONVOCATIONS */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2"><Calendar className="w-5 h-5 text-primary" /> Convocations aux commissions</CardTitle>
-          <CardDescription>Présentez-vous aux dates et lieux indiqués avec votre dossier complet</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {notifications.length === 0 ? (
-            <div className="text-center py-8">
-              <Bell className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-500">Aucune convocation pour le moment</p>
+      <section className="cd-tickets">
+        <h3 className="cd-card-title">Convocations</h3>
+        {notifications.length === 0 ? (
+          <div className="cd-card cd-empty">
+            <Bell className="cd-empty-icon" />
+            <p>Aucune convocation pour le moment. La date et le lieu s'afficheront ici.</p>
+          </div>
+        ) : (
+          <>
+            <div className="cd-note cd-note-warn">
+              <AlertCircle className="cd-note-icon" />
+              <p>Présentez-vous avec votre CIN et tous les documents de votre dossier.</p>
             </div>
-          ) : (
-            <div className="space-y-4">
-              <Alert className="border-orange-200 bg-orange-50">
-                <AlertCircle className="h-4 w-4 text-orange-600" />
-                <AlertDescription className="text-orange-800"><strong>Important:</strong> Présentez-vous avec votre CIN et tous les documents requis.</AlertDescription>
-              </Alert>
-              {notifications.map((notification) => (
-                <div key={notification.id} className="p-4 border border-gray-200 rounded-lg hover:border-primary/50 transition-colors">
-                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                    <div className="flex-1 space-y-3">
-                      <div>
-                        <Badge variant="outline" className="mb-2">Commission</Badge>
-                        <h4 className="font-medium text-gray-900">{notification.sujet.titre}</h4>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
-                        <div className="flex items-center gap-2 text-gray-600">
-                          <Calendar className="w-4 h-4 text-primary" />
-                          <span>{new Date(notification.commission.dateCommission).toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-gray-600"><Clock className="w-4 h-4 text-primary" /><span>{notification.commission.heure}</span></div>
-                        <div className="flex items-center gap-2 text-gray-600"><MapPin className="w-4 h-4 text-primary" /><span>{notification.commission.lieu}</span></div>
-                      </div>
-                    </div>
+            {notifications.map((notification) => (
+              <article key={notification.id} className="cd-ticket cd-tilt">
+                <div className="cd-ticket-date">
+                  <span>{formatDate(notification.commission.dateCommission, { weekday: 'long' })}</span>
+                  <span className="cd-ticket-jour">{formatDate(notification.commission.dateCommission, { day: 'numeric' })}</span>
+                  <span>{formatDate(notification.commission.dateCommission, { month: 'long', year: 'numeric' })}</span>
+                </div>
+                <div className="cd-ticket-info">
+                  <h4 className="cd-sujet-title cd-plan-1">{notification.sujet.titre}</h4>
+                  <div className="cd-ticket-details">
+                    <p className="cd-meta"><Clock className="cd-icon" /> {notification.commission.heure}</p>
+                    <p className="cd-meta"><MapPin className="cd-icon" /> {notification.commission.lieu}</p>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              </article>
+            ))}
+          </>
+        )}
+      </section>
 
       {/* RÉSULTATS */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2"><Trophy className="w-5 h-5 text-primary" /> Résultats</CardTitle>
-          <CardDescription>Veuillez confirmer votre choix de sujet parmi les propositions acceptées</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {resultats.length === 0 ? (
-            <div className="text-center py-8">
-              <Trophy className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-500">Aucun résultat disponible</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {resultats.map((resultat) => (
-                <div key={resultat.id} className={`p-4 border rounded-lg transition-all ${
-                  resultat.selected ? 'border-green-300 bg-green-50' :
-                  resultat.status === 'accepted' ? 'border-blue-200 bg-blue-50' : 'border-gray-200'
-                }`}>
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h4 className="font-medium text-gray-900">{resultat.sujet.titre}</h4>
-                        {resultat.status === 'accepted' && <Badge className="bg-green-100 text-green-800 hover:bg-green-100"><CheckCircle className="w-3 h-3 mr-1" /> Accepté</Badge>}
-                        {resultat.status === 'pending' && <Badge variant="outline" className="border-orange-300 text-orange-700">Résultat non publié</Badge>}
-                        {resultat.status === 'waiting' && <Badge variant="outline" className="border-orange-300 text-orange-700">Liste d'attente</Badge>}
-                        {resultat.status === 'rejected' && <Badge variant="destructive">Non retenu</Badge>}
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {resultat.status === 'accepted' && !resultat.selected && (
-                        <Button size="sm" onClick={() => handleChooseSubject(resultat)}>
-                          <CheckCircle className="w-4 h-4 mr-2" /> Confirmer ce sujet
-                        </Button>
-                      )}
-                      
-                      {resultat.selected && (
-                        <>
-                          <Link to="/candidat-dashboard/demande-inscription">
-                            <Button size="sm" variant="outline"><FileText className="w-4 h-4 mr-2" /> Imprimer demande d'inscription</Button>
-                          </Link>
-                          <Dialog open={showDossierModal} onOpenChange={setShowDossierModal}>
-                            <DialogTrigger asChild>
-                              <Button size="sm"><Download className="w-4 h-4 mr-2" /> Constitution du dossier</Button>
-                            </DialogTrigger>
-                            <DialogContent className="sm:max-w-md">
-                              <DialogHeader>
-                                <DialogTitle>Constitution du dossier</DialogTitle>
-                                <DialogDescription>Téléchargez les documents nécessaires pour votre inscription</DialogDescription>
-                              </DialogHeader>
-                              <div className="space-y-2 mt-4">
-                                {dossierLinks.map((link, index) => (
-                                  <a key={index} href={link.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:border-primary hover:bg-primary/5 transition-colors">
-                                    <link.icon className="w-5 h-5 text-primary" />
-                                    <span className="flex-1 text-sm">{link.label}</span>
-                                    <ExternalLink className="w-4 h-4 text-gray-400" />
-                                  </a>
-                                ))}
-                              </div>
-                            </DialogContent>
-                          </Dialog>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <section className="cd-tickets">
+        <h3 className="cd-card-title">Résultats</h3>
+        {resultats.length === 0 ? (
+          <div className="cd-card cd-empty">
+            <Trophy className="cd-empty-icon" />
+            <p>Aucune candidature. <Link to="/candidat-dashboard/postuler" className="cd-link">Voir les sujets disponibles</Link></p>
+          </div>
+        ) : (
+          resultats.map((resultat) => (
+            <article key={resultat.id} className={
+              resultat.selected ? 'cd-result cd-result-final cd-tilt' :
+              resultat.status === 'accepted' ? 'cd-result cd-result-ok cd-tilt' : 'cd-result cd-tilt'
+            }>
+              <div className="cd-result-text cd-plan-1">
+                <h4 className="cd-sujet-title">{resultat.sujet.titre}</h4>
+                {resultat.selected && <span className="cd-tag cd-tag-ok"><Trophy className="cd-tag-icon" /> Votre choix final</span>}
+                {!resultat.selected && resultat.status === 'accepted' && <span className="cd-tag cd-tag-ok"><CheckCircle className="cd-tag-icon" /> Accepté</span>}
+                {resultat.status === 'waiting' && <span className="cd-tag cd-tag-warn"><Hourglass className="cd-tag-icon" /> Liste d'attente</span>}
+                {resultat.status === 'pending' && <span className="cd-tag"><Clock className="cd-tag-icon" /> Résultat non publié</span>}
+                {resultat.status === 'rejected' && <span className="cd-tag cd-tag-error"><XCircle className="cd-tag-icon" /> Non retenu</span>}
+              </div>
+
+              <div className="cd-actions">
+                {resultat.status === 'accepted' && !resultat.selected && (
+                  <Button onClick={() => handleChooseSubject(resultat)}><CheckCircle className="cd-icon" /> Choisir ce sujet</Button>
+                )}
+                {resultat.selected && (
+                  <>
+                    <Link to="/candidat-dashboard/demande-inscription" className="cd-file-btn cd-file-btn-clair">
+                      <FileText className="cd-icon" /> Demande d'inscription
+                    </Link>
+                    <Dialog open={showDossierModal} onOpenChange={setShowDossierModal}>
+                      <DialogTrigger asChild>
+                        <button type="button" className="cd-file-btn cd-file-btn-clair"><Download className="cd-icon" /> Documents du dossier</button>
+                      </DialogTrigger>
+                      <DialogContent className="cd-dialog sm:max-w-md">
+                        <DialogHeader>
+                          <DialogTitle>Documents du dossier</DialogTitle>
+                          <DialogDescription>Téléchargez les documents nécessaires pour votre inscription</DialogDescription>
+                        </DialogHeader>
+                        <div className="cd-choice-list">
+                          {dossierLinks.map((link, index) => (
+                            <a key={index} href={link.url} target="_blank" rel="noopener noreferrer" className="cd-doc">
+                              <link.icon className="cd-icon" />
+                              <span className="cd-doc-text">{link.label}</span>
+                              <ExternalLink className="cd-icon" />
+                            </a>
+                          ))}
+                        </div>
+                      </DialogContent>
+                    </Dialog>
+                  </>
+                )}
+              </div>
+            </article>
+          ))
+        )}
+      </section>
     </div>
   );
 };
