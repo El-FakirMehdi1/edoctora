@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, CheckCircle, XCircle } from 'lucide-react';
+import { Eye, CheckCircle, Clock, Inbox } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Table as DataTable,
@@ -10,19 +10,40 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { CandidatResponse } from '@/models/CandidatResponse';
+import { ScolariteDossier } from '@/api/scolariteService';
 
 interface CandidatsTableProps {
-  candidats: CandidatResponse[];
-  onViewDetails: (candidat: CandidatResponse) => void;
+  dossiers: ScolariteDossier[];
+  onViewDetails: (dossier: ScolariteDossier) => void;
   loading?: boolean;
 }
 
-export const CandidatsTable: React.FC<CandidatsTableProps> = ({ 
-  candidats, 
-  onViewDetails,
-  loading 
-}) => {
+export const StatutBadge: React.FC<{ statut: ScolariteDossier['statut'] }> = ({ statut }) => {
+  if (statut === 'VALIDEE') {
+    return (
+      <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
+        <CheckCircle className="w-3 h-3 mr-1" />
+        Inscription validée
+      </Badge>
+    );
+  }
+  if (statut === 'RECU') {
+    return (
+      <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100">
+        <Clock className="w-3 h-3 mr-1" />
+        Dossier reçu
+      </Badge>
+    );
+  }
+  return (
+    <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100">
+      <Inbox className="w-3 h-3 mr-1" />
+      Dossier à recevoir
+    </Badge>
+  );
+};
+
+export const CandidatsTable: React.FC<CandidatsTableProps> = ({ dossiers, onViewDetails, loading }) => {
   if (loading) {
     return (
       <div className="flex justify-center py-8">
@@ -31,36 +52,13 @@ export const CandidatsTable: React.FC<CandidatsTableProps> = ({
     );
   }
 
-  if (candidats.length === 0) {
+  if (dossiers.length === 0) {
     return (
       <div className="text-center py-8 text-muted-foreground">
-        Aucun candidat trouvé
+        Aucun candidat accepté pour le moment
       </div>
     );
   }
-
-  const getEtatDossierBadge = (etatDossier: number | undefined) => {
-    if (etatDossier === 1) {
-      return (
-        <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
-          <CheckCircle className="w-3 h-3 mr-1" />
-          Validé
-        </Badge>
-      );
-    } else if (etatDossier === 0) {
-      return (
-        <Badge className="bg-red-100 text-red-800 hover:bg-red-100">
-          <XCircle className="w-3 h-3 mr-1" />
-          Non validé
-        </Badge>
-      );
-    }
-    return (
-      <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100">
-        En attente
-      </Badge>
-    );
-  };
 
   return (
     <DataTable>
@@ -69,37 +67,33 @@ export const CandidatsTable: React.FC<CandidatsTableProps> = ({
           <TableHead>CNE</TableHead>
           <TableHead>Nom</TableHead>
           <TableHead>Prénom</TableHead>
-          <TableHead>Sujet Postulé</TableHead>
-          <TableHead>Formation Doctorale</TableHead>
+          <TableHead>Sujet</TableHead>
           <TableHead>Directeur</TableHead>
-          <TableHead>État Dossier</TableHead>
+          <TableHead>Reçu le</TableHead>
+          <TableHead>État</TableHead>
           <TableHead>Actions</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {candidats.map((candidat) => (
-          <TableRow 
-            key={candidat.id}
+        {dossiers.map((d) => (
+          <TableRow
+            key={`${d.candidatId}-${d.sujetId}`}
             className="cursor-pointer hover:bg-muted/50"
-            onDoubleClick={() => onViewDetails(candidat)}
+            onDoubleClick={() => onViewDetails(d)}
           >
-            <TableCell className="font-medium">{candidat.cne}</TableCell>
-            <TableCell>{candidat.nom}</TableCell>
-            <TableCell>{candidat.prenom}</TableCell>
-            <TableCell className="max-w-xs truncate">{candidat.sujetPostule || '-'}</TableCell>
-            <TableCell>{candidat.formationDoctorale || '-'}</TableCell>
+            <TableCell className="font-medium">{d.cne}</TableCell>
+            <TableCell>{d.nom}</TableCell>
+            <TableCell>{d.prenom}</TableCell>
+            <TableCell className="max-w-xs truncate">{d.sujetTitre || '-'}</TableCell>
             <TableCell>
-              {candidat.directeurNom && candidat.directeurPrenom 
-                ? `${candidat.directeurPrenom} ${candidat.directeurNom}` 
-                : '-'}
+              {d.directeurNom && d.directeurPrenom ? `${d.directeurPrenom} ${d.directeurNom}` : '-'}
             </TableCell>
-            <TableCell>{getEtatDossierBadge(candidat.etatDossier)}</TableCell>
+            <TableCell>{d.dateDiposeDossier || '-'}</TableCell>
             <TableCell>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onViewDetails(candidat)}
-              >
+              <StatutBadge statut={d.statut} />
+            </TableCell>
+            <TableCell>
+              <Button variant="outline" size="sm" onClick={() => onViewDetails(d)}>
                 <Eye className="w-4 h-4" />
               </Button>
             </TableCell>
