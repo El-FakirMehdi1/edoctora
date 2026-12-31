@@ -42,7 +42,6 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
-@CrossOrigin(origins = {"http://localhost:4200", "http://localhost:3000", "http://127.0.0.1:4200"})
 @org.springframework.security.access.prepost.PreAuthorize("hasRole('PROFESSEUR')")
 public class ProfesseurController {
     private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission fenetres;

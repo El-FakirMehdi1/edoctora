@@ -6,10 +6,18 @@ import com.tppartdeux.edoctorat.model.professeur.*;
 import static org.junit.jupiter.api.Assertions.*;
 import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest(properties = {"spring.config.location=classpath:/application.properties",
+@SpringBootTest(properties = {"jwt.secret=${random.uuid}${random.uuid}",
+        "spring.config.location=file:./src/main/resources/application.properties",
+        "spring.profiles.active=test", "app.frontend.url=http://localhost:3000",
+        "spring.datasource.username=sa", "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop", "spring.sql.init.mode=never",
+        "spring.jpa.properties.hibernate.hbm2ddl.halt_on_error=true", "logging.level.root=ERROR",
         "spring.datasource.url=jdbc:h2:mem:admission;MODE=MySQL;DB_CLOSE_DELAY=-1;NON_KEYWORDS=USER,GROUP,YEAR,VALUE,KEY",
         "spring.datasource.driver-class-name=org.h2.Driver", "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"})
 class EDoctoratApplicationTests {
+    @org.springframework.beans.factory.annotation.Autowired
+    org.springframework.beans.factory.config.AutowireCapableBeanFactory factory;
+
 
     @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.controller.professeur.DirecteurLaboController directionApi;
 
@@ -127,10 +135,31 @@ class EDoctoratApplicationTests {
         assertTrue(comptes.getUserInfoFromToken(session.getAccess(), "directeur_pole").isEmpty());
         assertTrue(comptes.getUserInfoFromToken(session.getAccess(), "candidat").isEmpty());
         assertTrue(comptes.refreshAccessToken(session.getAccess()).isEmpty());
+        assertTrue(comptes.unifiedLogin(user.getEmail(), "incorrect").isEmpty());
         var local = comptes.unifiedLogin(user.getEmail(), codeLocal).orElseThrow();
         assertEquals(java.util.Set.of("candidat"), jwt.rolesSignes(local.getAccess()));
         assertTrue(comptes.getUserInfoFromToken(local.getAccess(), "professeur").isEmpty());
         assertEquals(java.util.Set.of("candidat"), jwt.rolesSignes(comptes.refreshAccessToken(local.getRefresh()).orElseThrow()));
+        assertTrue(comptes.getUserInfoFromToken(local.getAccess(), "directeur_labo").isEmpty());
+        var service = factory.createBean(com.tppartdeux.edoctorat.service.auth.UserService.class);
+        var settings = new org.springframework.mock.env.MockEnvironment();
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "environment", settings);
+        settings.setActiveProfiles("dev");
+        assertEquals(java.util.Set.of("candidat"), jwt.rolesSignes(service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow().getAccess()));
+        settings.setProperty("auth.allow-professor-password", "true");
+        settings.setDefaultProfiles("dev");
+        settings.setActiveProfiles();
+        var defaultLogin = service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow();
+        assertEquals(java.util.Set.of("candidat", "professeur"), jwt.rolesSignes(defaultLogin.getAccess()));
+        for (String profile : java.util.List.of("prod", "dev", "test")) {
+            settings.setActiveProfiles(profile);
+            var login = service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow();
+            var expected = !profile.equals("dev") ? java.util.Set.of("candidat")
+                    : java.util.Set.of("candidat", "professeur");
+            assertEquals(expected, jwt.rolesSignes(login.getAccess()));
+            assertTrue(service.getUserInfoFromToken(login.getAccess(), "directeur_labo").isEmpty());
+            assertEquals(expected, jwt.rolesSignes(service.refreshAccessToken(login.getRefresh()).orElseThrow()));
+        }
         // Detacher le compte pour eviter de recreer le lien par cascade lors du flush.
         em.clear();
         em.remove(em.getReference(com.tppartdeux.edoctorat.model.auth.UserGroups.class, droit.getId()));
