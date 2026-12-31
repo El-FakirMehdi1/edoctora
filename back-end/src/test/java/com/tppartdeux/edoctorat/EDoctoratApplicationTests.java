@@ -6,7 +6,12 @@ import com.tppartdeux.edoctorat.model.professeur.*;
 import static org.junit.jupiter.api.Assertions.*;
 import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest(properties = {"jwt.secret=${random.uuid}${random.uuid}", "spring.config.location=classpath:/application.properties",
+@SpringBootTest(properties = {"jwt.secret=${random.uuid}${random.uuid}",
+        "spring.config.location=file:./src/main/resources/application.properties",
+        "spring.profiles.active=test", "app.frontend.url=http://localhost:3000",
+        "spring.datasource.username=sa", "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop", "spring.sql.init.mode=never",
+        "spring.jpa.properties.hibernate.hbm2ddl.halt_on_error=true", "logging.level.root=ERROR",
         "spring.datasource.url=jdbc:h2:mem:admission;MODE=MySQL;DB_CLOSE_DELAY=-1;NON_KEYWORDS=USER,GROUP,YEAR,VALUE,KEY",
         "spring.datasource.driver-class-name=org.h2.Driver", "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"})
 class EDoctoratApplicationTests {
@@ -145,7 +150,7 @@ class EDoctoratApplicationTests {
         for (String profile : java.util.List.of("prod", "dev", "test")) {
             settings.setActiveProfiles(profile);
             var login = service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow();
-            var expected = profile.equals("prod") ? java.util.Set.of("candidat")
+            var expected = !profile.equals("dev") ? java.util.Set.of("candidat")
                     : java.util.Set.of("candidat", "professeur");
             assertEquals(expected, jwt.rolesSignes(login.getAccess()));
             assertTrue(service.getUserInfoFromToken(login.getAccess(), "directeur_labo").isEmpty());

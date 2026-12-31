@@ -39,6 +39,9 @@ public class SecurityConfig {
     @Value("${google.client-id}")
     private String googleClientId;
 
+    @Value("${app.cors.allowed-origins}")
+    private String allowedOrigins;
+
     @Value("${google.client-secret}")
     private String googleClientSecret;
 
@@ -93,9 +96,14 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173",
-                "http://127.0.0.1:5173", "http://localhost:4200", "http://127.0.0.1:4200",
-                "http://localhost:8080"));
+        var origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+        if (origins.stream().anyMatch(origin -> origin.contains("*") || origin.equalsIgnoreCase("null"))) {
+            throw new IllegalArgumentException("CORS requires explicit origins");
+        }
+        configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setExposedHeaders(java.util.List.of("Content-Disposition"));

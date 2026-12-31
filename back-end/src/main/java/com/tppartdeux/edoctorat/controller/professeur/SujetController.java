@@ -17,7 +17,6 @@ import java.util.Optional;
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 @org.springframework.security.access.prepost.PreAuthorize("hasRole('PROFESSEUR')")
 public class SujetController {
     private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission fenetres;
