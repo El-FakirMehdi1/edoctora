@@ -127,7 +127,12 @@ public class SujetController {
                     if (Boolean.TRUE.equals(existing.getPublier()) || !postulerService.findBySujet(existing).isEmpty()) {
                         return ResponseEntity.status(409).<Void>build();
                     }
-                    sujetService.delete(id);
+                    try {
+                        sujetService.delete(id);
+                    } catch (org.springframework.dao.DataIntegrityViolationException linked) {
+                        // Une commission ou un autre dossier référence toujours ce sujet.
+                        return ResponseEntity.status(HttpStatus.CONFLICT).<Void>build();
+                    }
                     return ResponseEntity.noContent().<Void>build();
                 })
                 .orElse(ResponseEntity.notFound().build());

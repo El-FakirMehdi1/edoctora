@@ -9,10 +9,23 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.springframework.core.env.Environment;
+import org.springframework.web.util.HtmlUtils;
 
 @Service
 @RequiredArgsConstructor
 public class SendGridEmailService {
+    private final Environment environment;
+
+    @Value("${app.mail.local-outbox:}")
+    private String localOutbox;
+
+    public boolean isLocalDelivery() {
+        return environment.matchesProfiles("dev & !prod & !production")
+                && !localOutbox.isBlank() && sendGridApiKey.isBlank();
+    }
 
     @Value("${sendgrid.api.key}")
     private String sendGridApiKey;
@@ -61,6 +74,15 @@ public class SendGridEmailService {
     private void sendEmail(String toEmail, String subject, String htmlBody) {
         try {
 
+            if (isLocalDelivery()) {
+                Path directory = Files.createDirectories(Path.of(localOutbox));
+                Path message = Files.createTempFile(directory, "message-", ".html");
+                Files.writeString(message, htmlBody);
+                return;
+            }
+            if (sendGridApiKey.isBlank()) {
+                throw new IllegalStateException("SendGrid is not configured");
+            }
             Email from = new Email(senderEmail, senderName);
             Email to = new Email(toEmail);
             Content content = new Content("text/html", htmlBody);
@@ -135,7 +157,7 @@ public class SendGridEmailService {
                 </div>
             </body>
             </html>
-            """.formatted(candidatName, verificationLink, verificationLink);
+            """.formatted(HtmlUtils.htmlEscape(candidatName), verificationLink, verificationLink);
     }
 
     private String buildWelcomeEmailBody(String candidatName) {
@@ -188,7 +210,7 @@ public class SendGridEmailService {
                 </div>
             </body>
             </html>
-            """.formatted(candidatName, frontendUrl);
+            """.formatted(HtmlUtils.htmlEscape(candidatName), frontendUrl);
     }
 
     private String buildPasswordResetEmailBody(String resetLink) {

@@ -169,9 +169,14 @@ public class SujetService {
                 .orElseThrow(() ->
                         new RuntimeException("Profil professeur introuvable"));
 
+        var enCommission = sujetRepository.sujetsEnCommission(professeur);
         return sujetRepository.findByProfesseur(professeur)
                 .stream()
-                .map(this::mapSujet)
+                .map(sujet -> {
+                    var response = mapSujet(sujet);
+                    response.setEnCommission(enCommission.contains(sujet.getId()));
+                    return response;
+                })
                 .toList();
     }
 

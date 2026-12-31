@@ -83,10 +83,14 @@ public class UserService {
         }
 
         boolean allowProfessor = allowProfessorPassword();
+        // Explicit local opt-in for a single lab director fixture. The group is still required.
+        boolean localDirector = environment.matchesProfiles("dev & !prod & !production")
+                && environment.getActiveProfiles().length <= 1
+                && user.getEmail().equalsIgnoreCase(environment.getProperty("auth.local-lab-director-email", ""));
         java.util.List<String> userGroups = user.getUserGroups().stream()
                 .filter(g -> g.getGroup() != null && g.getGroup().getName() != null)
                 .map(g -> g.getGroup().getName().toLowerCase(java.util.Locale.ROOT))
-                .filter(r -> !r.equals("directeur_labo") && (allowProfessor || !r.equals("professeur")))
+                .filter(r -> (!r.equals("directeur_labo") || localDirector) && (allowProfessor || !r.equals("professeur")))
                 .distinct().sorted().toList();
         if (userGroups.isEmpty()) return Optional.empty();
         String accessToken = jwtTokenService.generateAccessToken(user.getUsername(), userGroups);

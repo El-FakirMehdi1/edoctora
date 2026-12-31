@@ -8,6 +8,7 @@ export interface SujetResponse {
   motsCles: string;
   dateDepot?: string | null;
   publier: boolean;
+  enCommission?: boolean;
   pathFile: string;
   professeur: Professeur;
   formationDoctorale: FormationDoctorale;

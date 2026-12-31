@@ -17,6 +17,7 @@ import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
 
 const Login = () => {
   const navigate = useNavigate();
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -120,6 +121,7 @@ const Login = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setNeedsVerification(false);
     setIsLoading(true);
 
     try {
@@ -140,6 +142,10 @@ const Login = () => {
       } else {
         const errorData = await response.json().catch(() => ({}));
         
+        if (response.status === 403 && errorData.error === 'EMAIL_NOT_VERIFIED') {
+          setNeedsVerification(true);
+          return;
+        }
         toast.error(errorData.error || 'Identifiants incorrects');
       }
     } catch (error) {
@@ -179,6 +185,18 @@ const Login = () => {
               </p>
             </div>
 
+            {needsVerification && (
+              <div role="alert" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                <p className="font-semibold">Compte en attente d’activation</p>
+                <p className="mt-1">Ouvrez le message de confirmation et cliquez sur « Confirmer mon email ».</p>
+                {import.meta.env.DEV && (
+                  <p className="mt-1">Si la livraison locale est activée, ouvrez le dernier fichier HTML du dossier <code>.edoctora/mail</code> de votre profil utilisateur.</p>
+                )}
+                <Link to="/resend-verification" className="mt-2 inline-block font-medium underline">
+                  Demander un nouveau lien
+                </Link>
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="email">Adresse email</Label>
