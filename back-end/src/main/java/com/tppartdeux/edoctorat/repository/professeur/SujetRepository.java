@@ -14,4 +14,7 @@ public interface SujetRepository extends JpaRepository<Sujet, Long> {
     List<Sujet> findByFormationDoctorale(FormationDoctorale formationDoctorale);
     List<Sujet> findByPublier(Boolean publier);
     List<Sujet> findByCoDirecteur(Professeur coDirecteur);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select s from Sujet s where s.id in :ids order by s.id")
+    List<Sujet> pourPublication(@org.springframework.data.repository.query.Param("ids") java.util.Set<Long> ids);
 }

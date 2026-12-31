@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Menu, X, ChevronDown, GraduationCap, LogIn, LogOut, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import RoleSwitcher, { type DashboardRole } from './RoleSwitcher';
 import logo from '@/assets/logo.png';
 import {
   DropdownMenu,
@@ -12,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { jwtDecode } from 'jwt-decode';
 import { authApi } from '@/api/authService';
+import { clearSession } from '@/utils/session';
 
 interface JwtPayload {
   exp: number;
@@ -19,7 +21,7 @@ interface JwtPayload {
   authorities?: string[];
   roles?: string[];
   groups?: string[];
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 const navItems = [
@@ -37,7 +39,7 @@ const navItems = [
   { label: 'Calendrier', href: '/calendrier' },
 ];
 
-const Header = () => {
+const Header = ({ activeRole }: { activeRole?: DashboardRole }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -102,8 +104,7 @@ const Header = () => {
     } catch (error) {
       console.error('Logout error:', error);
       // Even if backend logout fails, clear local storage and redirect
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
+      clearSession();
       setIsLoggedIn(false);
       setUserRole(null);
       navigate('/');
@@ -114,10 +115,12 @@ const Header = () => {
 
   // Determine dashboard link based on user role
   const getDashboardLink = () => {
+    if (activeRole) return location.pathname.split('/', 2).join('/');
     if (!userRole) return '/login';
     
     if (userRole.includes('directeur_ced')) return '/ced-dashboard';
     if (userRole.includes('directeur_labo')) return '/labo-dashboard';
+    if (userRole === 'coordonnateur') return '/coordonnateur-dashboard';
     if (userRole.includes('scolarite')) return '/scolarite-dashboard';
     if (userRole.includes('directeur_pole')) return '/pole-dashboard';
     // Directeur roles also have professeur privileges, but we direct them to their specific dashboard first
@@ -142,7 +145,7 @@ const Header = () => {
           </Link>
 
           {/* Desktop Navigation */}
-          <div className="hidden lg:flex items-center gap-1">
+          <div className={activeRole ? "hidden xl:flex items-center gap-1" : "hidden lg:flex items-center gap-1"}>
             {navItems.map((item) =>
               item.submenu ? (
                 <DropdownMenu key={item.label}>
@@ -184,11 +187,13 @@ const Header = () => {
           <div className="flex items-center gap-3">
             {isLoggedIn ? (
               <div className="flex items-center gap-2">
-                <Link to={getDashboardLink()}>
-                  <Button variant="default" size="icon" className="shadow-sm rounded-full">
-                    <User className="w-5 h-5" />
-                  </Button>
-                </Link>
+                <RoleSwitcher activeRole={activeRole}>
+                  <Link to={getDashboardLink()}>
+                    <Button variant="default" size="icon" className="shadow-sm rounded-full">
+                      <User className="w-5 h-5" />
+                    </Button>
+                  </Link>
+                </RoleSwitcher>
                 <Button 
                   onClick={handleLogout}
                   variant="ghost"
@@ -217,7 +222,7 @@ const Header = () => {
 
             {/* Mobile Menu Toggle */}
             <button
-              className="lg:hidden p-2 rounded-lg hover:bg-muted transition-colors"
+              className={`${activeRole ? "xl:hidden" : "lg:hidden"} p-2 rounded-lg hover:bg-muted transition-colors`}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -232,7 +237,7 @@ const Header = () => {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="lg:hidden overflow-hidden"
+              className={activeRole ? "xl:hidden overflow-hidden" : "lg:hidden overflow-hidden"}
             >
               <div className="py-4 space-y-2 border-t border-border/50">
                 {navItems.map((item) => (

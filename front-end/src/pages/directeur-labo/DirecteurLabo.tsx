@@ -1,3 +1,8 @@
+import Bilan from '@/components/Bilan';
+import { clearSession } from '@/utils/session';
+import DocumentsCandidat from '@/components/DocumentsCandidat';
+import ImportSujets from './ImportSujets';
+import InscritsTab from './InscritsTab';
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { 
@@ -7,7 +12,6 @@ import {
   Download, 
   GraduationCap,
   Calendar,
-  UserCheck,
   Search,
   Plus,
   Eye,
@@ -39,8 +43,6 @@ import {
 import CandidatesTab from './CandidatesTab';
 import SubjectsTab from './SubjectsTab';
 import CommissionsTab from './CommissionsTab';
-import ResultsTab from './ResultsTab';
-import PreselectionTab from './PreselectionTab';
 import PvGlobalTab from './PvGlobalTab';
 import CreateCommissionWizard from './CreateCommissionWizard';
 import Header from '../../components/layout/Header';
@@ -48,9 +50,7 @@ import Header from '../../components/layout/Header';
 // Import models
 import { Candidat, JoinedCandidate } from '@/models/Candidat';
 import { Sujet } from '@/models/Sujet';
-import { Commission } from '@/models/Commission';
 import { FormationDoctorale } from '@/models/FormationDoctorale';
-import { Examiner } from '@/models/Examiner';
 import { Professeur } from '@/models/Professeur';
 import { DirecteurLabo } from '@/models/DirecteurLabo';
 import { Diplome } from '@/models/Diplome';
@@ -60,7 +60,7 @@ import { DirecteurLaboService } from '@/api/directeurLaboService';
 import { useToast } from '@/hooks/use-toast';
 
 const DirecteurLaboInterface: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'candidats' | 'sujets' | 'commissions' | 'preselection' | 'resultats' | 'pv'>('candidats');
+  const [activeTab, setActiveTab] = useState<'candidats' | 'sujets' | 'commissions' | 'resultats' | 'inscrits' | 'pv'>('candidats');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -71,9 +71,8 @@ const DirecteurLaboInterface: React.FC = () => {
   // State for data
   const [candidats, setCandidats] = useState<Candidat[]>([]);
   const [sujets, setSujets] = useState<Sujet[]>([]);
-  const [commissions, setCommissions] = useState<Commission[]>([]);
+  const [commissionRevision, setCommissionRevision] = useState(0);
   const [formations, setFormations] = useState<FormationDoctorale[]>([]);
-  const [results, setResults] = useState<Examiner[]>([]);
   const [professeurs, setProfesseurs] = useState<Professeur[]>([]);
  
   // Dialog states
@@ -109,7 +108,6 @@ const DirecteurLaboInterface: React.FC = () => {
                   localStorage.getItem('token');
     
     if (!token) {
-      console.error('No authentication token found. User needs to login.');
       toast({
         title: "Authentification requise",
         description: "Veuillez vous connecter pour accéder à cette page.",
@@ -128,7 +126,7 @@ const DirecteurLaboInterface: React.FC = () => {
         const directorData = await DirecteurLaboService.getDirecteurLaboInfo();
         setLoggedDirector(directorData);
       } catch (error) {
-        console.error('Error fetching director info:', error);
+        
         toast({
           title: "Erreur",
           description: "Impossible de récupérer les informations du directeur. Veuillez vous reconnecter.",
@@ -139,14 +137,7 @@ const DirecteurLaboInterface: React.FC = () => {
         if (storedUser) {
           try {
             const userData = JSON.parse(storedUser);
-            const fallbackDirector: DirecteurLabo = {
-              id: userData.id,
-              nom: userData.nom || userData.lastName,
-              prenom: userData.prenom || userData.firstName,
-              email: userData.email,
-              departement: userData.departement || 'Informatique'
-            };
-            setLoggedDirector(fallbackDirector);
+            setLoggedDirector(null);
           } catch (e) {
             console.error('Error parsing localStorage user data:', e);
           }
@@ -164,9 +155,8 @@ const DirecteurLaboInterface: React.FC = () => {
     try {
       await fetchCandidats();
       await fetchSujets();
-      await fetchCommissions();
       await fetchFormations();
-      await fetchResults();
+
       await fetchJoinedCandidats(); // Add this call
     } catch (error) {
       console.error('Error fetching data:', error);
@@ -229,22 +219,13 @@ const DirecteurLaboInterface: React.FC = () => {
     }
   };
 
-  const fetchCommissions = async () => {
-    // try {
-    //   const response = await DirecteurLaboService.getAllCommissions();
-    //   console.log('Fetched commissions:', response);
-    //   setCommissions(response.results || []);
-    // } catch (error) {
-    //   console.error('Error fetching commissions:', error);
-    //   setCommissions([]);
-    // }
-  };
+  const fetchCommissions = async () => setCommissionRevision(value => value + 1);
 
 
   const fetchFormations = async () => {
     try {
       const response = await DirecteurLaboService.getFormations();
-      console.log('Fetched formations:', response);
+
       // The getFormations method returns an array directly
       setFormations(response || []);
     } catch (error) {
@@ -255,25 +236,14 @@ const DirecteurLaboInterface: React.FC = () => {
   const fetchProfesseurs = async () => {
     try {
       const response = await DirecteurLaboService.getProfesseurs();
-      console.log('Fetched professeurs:', response);
+
       setProfesseurs(response || []);
     } catch (error) {
       console.error('Error fetching professeurs:', error);
       setProfesseurs([]);
     }
   };
-  const fetchResults = async () => {
-    // try {
-    //   // Assuming there's an API to get examiner results
-    //   // Using the labo candidat service as it likely contains results
-    //   const response = await DirecteurLaboService.getLaboCandidats();
-    //   console.log('Fetched results:', response);
-    //   setResults(response.results || []);
-    // } catch (error) {
-    //   console.error('Error fetching results:', error);
-    //   setResults([]);
-    // }
-  };
+
 
   const fetchJoinedCandidats = async () => {
     try {
@@ -293,7 +263,6 @@ const DirecteurLaboInterface: React.FC = () => {
         formationDoctorale: { id: parseInt(sujetFormData.formationDoctorale) } as FormationDoctorale,
         description: sujetFormData.description,
         motsCles: '',
-        dateDepot: new Date().toISOString().split('T')[0],
         publier: false,
         pathFile: '',
         coDirecteur: sujetFormData.coDirecteur ? { id: parseInt(sujetFormData.coDirecteur) } as Professeur : null
@@ -341,24 +310,13 @@ const DirecteurLaboInterface: React.FC = () => {
     }
   };
 
-  const handleDownloadPV = (format: 'pdf' | 'excel') => {
-    console.log(`Downloading PV in ${format} format`);
-  };
-
   const handleValidateCommission = async (commissionId: number) => {
-    try {
-      await DirecteurLaboService.validateCommission(commissionId, { valider: true });
-      await fetchCommissions();
-    } catch (error) {
-      console.error('Error validating commission:', error);
-      await fetchCommissions(); // Refresh anyway to show current state
-    }
+    await DirecteurLaboService.validateCommission(commissionId, { valider: true });
   };
 
   const handleLogout = () => {
     // Clear authentication tokens from localStorage
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearSession();
     
     // Redirect to login page
     window.location.href = '/login';
@@ -377,35 +335,8 @@ const DirecteurLaboInterface: React.FC = () => {
       try {
         completeCandidate = await DirecteurLaboService.getCandidateByCNE(candidateData.cne);
       } catch (error) {
-        console.error('Error fetching complete candidate data:', error);
-        // Use fallback candidate data if API call fails
-        completeCandidate = {
-          id: candidateData.id,
-          cne: candidateData.cne,
-          nom: candidateData.nom,
-          prenom: candidateData.prenom,
-          // Add other fields with default values since we don't have the full candidat data
-          pays: '',
-          email: '',
-          cin: '',
-          nomCandidatAr: undefined,
-          prenomCandidatAr: undefined,
-          adresse: '',
-          adresseAr: undefined,
-          sexe: '',
-          villeDeNaissance: '',
-          villeDeNaissanceAr: undefined,
-          ville: '',
-          dateDeNaissance: '',
-          typeDeHandiCape: '',
-          academie: undefined,
-          telCandidat: '',
-          pathCv: undefined,
-          pathPhoto: undefined,
-          etatDossier: undefined,
-          situation_familiale: undefined,
-          fonctionnaire: undefined
-        };
+        toast({ title: 'Impossible de charger le dossier', variant: 'destructive' });
+        return;
       }
     }
     
@@ -427,8 +358,8 @@ const DirecteurLaboInterface: React.FC = () => {
       const diplomes = await DirecteurLaboService.getCandidateDiplomes(candidateData.cne);
       setCandidateDiplomes(diplomes);
     } catch (error) {
-      console.error('Error fetching candidate diplomes:', error);
-      setCandidateDiplomes([]); // Set empty array if there's an error
+      setCandidateDiplomes([]);
+      toast({ title: "Parcours indisponible", variant: "destructive" });
     }
     
     setIsCandidateDetailDialogOpen(true);
@@ -456,31 +387,8 @@ const DirecteurLaboInterface: React.FC = () => {
     )
   );
 
-  const filteredCommissions = commissions.filter(commission =>
-    commission && commission.lieu && 
-    commission.lieu.toLowerCase().includes(searchTerm.toLowerCase())
-  );
 
-  const filteredResults = results.filter(result =>
-    result && (
-      (result.candidat?.nom && result.candidat.nom.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (result.candidat?.prenom && result.candidat.prenom.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (result.sujet?.titre && result.sujet.titre.toLowerCase().includes(searchTerm.toLowerCase()))
-    )
-  );
 
-  const getDecisionBadge = (decision: string) => {
-    switch (decision.toLowerCase()) {
-      case 'admis':
-        return <Badge className="bg-green-500">Admis</Badge>;
-      case 'ajourné':
-        return <Badge className="bg-yellow-500">Ajourné</Badge>;
-      case 'refusé':
-        return <Badge className="bg-red-500">Refusé</Badge>;
-      default:
-        return <Badge variant="secondary">{decision}</Badge>;
-    }
-  };
 
   const getPublicationBadge = (publier: boolean) => {
     return publier ? (
@@ -501,7 +409,7 @@ const DirecteurLaboInterface: React.FC = () => {
   return (
     
     <div className="min-h-screen bg-background">
-      <Header />
+      <Header activeRole="directeur_labo" />
         {/* Header Section */}
         <section className="py-8 lg:py-16 bg-gradient-to-r from-primary/5 to-secondary/5 mt-20">
           <div className="container mx-auto px-4 lg:px-8">
@@ -528,7 +436,7 @@ const DirecteurLaboInterface: React.FC = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6 mb-6">
               <Button
                 variant={activeTab === 'candidats' ? 'default' : 'outline'}
                 onClick={() => setActiveTab('candidats')}
@@ -554,20 +462,15 @@ const DirecteurLaboInterface: React.FC = () => {
                 Commissions
               </Button>
               <Button
-                variant={activeTab === 'preselection' ? 'default' : 'outline'}
-                onClick={() => setActiveTab('preselection')}
-                className="flex items-center gap-2"
-              >
-                <UserCheck className="w-4 h-4" />
-                Présélection
-              </Button>
-              <Button
                 variant={activeTab === 'resultats' ? 'default' : 'outline'}
                 onClick={() => setActiveTab('resultats')}
                 className="flex items-center gap-2"
               >
                 <FileText className="w-4 h-4" />
                 Résultats
+              </Button>
+              <Button variant={activeTab === 'inscrits' ? 'default' : 'outline'} onClick={() => setActiveTab('inscrits')}>
+                Inscrits
               </Button>
               <Button
                 variant={activeTab === 'pv' ? 'default' : 'outline'}
@@ -580,7 +483,7 @@ const DirecteurLaboInterface: React.FC = () => {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4 mb-6">
-              <div className="relative flex-1">
+              {activeTab !== 'resultats' && activeTab !== 'pv' && <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   placeholder="Rechercher..."
@@ -588,7 +491,7 @@ const DirecteurLaboInterface: React.FC = () => {
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="pl-10"
                 />
-              </div>
+              </div>}
               {activeTab === 'sujets' && (
                 <Button onClick={() => setIsSujetDialogOpen(true)} className="flex items-center gap-2">
                   <Plus className="w-4 h-4" />
@@ -613,45 +516,35 @@ const DirecteurLaboInterface: React.FC = () => {
               <div className="overflow-x-auto">
                 {activeTab === 'candidats' && (
                   <CandidatesTab 
-                    // candidats={candidats}
                     searchTerm={searchTerm}
                     onViewCandidateDetails={handleViewCandidateDetails}
                   />
                 )}
 
                 {activeTab === 'sujets' && (
-                  <SubjectsTab 
+                  <>
+                  <ImportSujets refresh={fetchSujets} />
+                  <SubjectsTab key={sujets.length} 
                     searchTerm={searchTerm}
                     onAddSubject={() => setIsSujetDialogOpen(true)}
                   />
+                  </>
                 )}
 
                 {activeTab === 'commissions' && (
-                  <CommissionsTab 
+                  <CommissionsTab
+                    key={commissionRevision}
                     searchTerm={searchTerm}
                     onCreateCommission={() => setIsCommissionDialogOpen(true)}
                     onValidateCommission={handleValidateCommission}
                   />
                 )}
 
-                {activeTab === 'preselection' && (
-                  <PreselectionTab onSendInvitations={function (): void {
-                    throw new Error('Function not implemented.');
-                  } }                  />
-                )}
 
-                {activeTab === 'resultats' && (
-                  <ResultsTab 
-                    results={results}
-                    searchTerm={searchTerm}
-                    onViewCandidateDetails={handleViewCandidateDetails}
-                  />
-                )}
-
+                {activeTab === 'resultats' && <Bilan role="labo" />}
+                {activeTab === 'inscrits' && <InscritsTab searchTerm={searchTerm} />}
                 {activeTab === 'pv' && (
-                  <PvGlobalTab 
-                    onDownloadPV={handleDownloadPV}
-                  />
+                  <PvGlobalTab />
                 )}
               </div>
             )}
@@ -848,6 +741,7 @@ const DirecteurLaboInterface: React.FC = () => {
                       <div className="bg-white/80 backdrop-blur-sm p-4 rounded-lg shadow-sm">
                         <Label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1 block">CNE</Label>
                         <div className="text-lg font-bold text-indigo-600">{selectedCandidate.cne}</div>
+                  {selectedCandidate.cne && <DocumentsCandidat key={selectedCandidate.cne} cne={selectedCandidate.cne} />}
                       </div>
                       <div className="bg-white/80 backdrop-blur-sm p-4 rounded-lg shadow-sm">
                         <Label className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1 block">CIN</Label>

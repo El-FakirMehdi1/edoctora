@@ -1,6 +1,7 @@
 package com.tppartdeux.edoctorat.service.professeur;
 
 import com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier;
+import com.tppartdeux.edoctorat.model.professeur.EvenementCalendrier;
 import com.tppartdeux.edoctorat.repository.professeur.DirecteurPoleCalendrierRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -22,14 +23,72 @@ public class DirecteurPoleCalendrierService {
     private final DirecteurPoleCalendrierRepository
             directeurPoleCalendrierRepository;
 
+    private static final java.util.Map<String, List<String>> APRES = java.util.Map.ofEntries(
+            java.util.Map.entry("SUJETS", List.of("PROPOSITION")),
+            java.util.Map.entry("CANDIDATURES", List.of("SUJETS")),
+            java.util.Map.entry("CONVOCATIONS", List.of("CANDIDATURES")),
+            java.util.Map.entry("ENTRETIENS", List.of("CONVOCATIONS")),
+            java.util.Map.entry("NOTES", List.of("CANDIDATURES","CONVOCATIONS")),
+            java.util.Map.entry("LP", List.of("NOTES","ENTRETIENS")),
+            java.util.Map.entry("LA", List.of("NOTES","ENTRETIENS")),
+            java.util.Map.entry("CHOIX", List.of("LP")),
+            java.util.Map.entry("DEPOT", List.of("LP")),
+            java.util.Map.entry("INSCRIPTION_LP", List.of("LP")),
+            java.util.Map.entry("INSCRIPTION_LA", List.of("LA")),
+            java.util.Map.entry("INSCRIPTION", List.of("LP","CHOIX")));
+
+    public void diffuser() {
+        var periodes = findAll();
+        // Les calendriers historiques de Salma utilisent des libellés, pas les codes des autres espaces.
+        // On ne les convertit que lors d'une diffusion explicite ou d'un enregistrement.
+        periodes.forEach(this::normaliserAction);
+        var lignes = periodes.stream().filter(p -> reconnue(p.getAction()) && !"MODIFICATION".equals(p.getAction())).toList();
+        if (lignes.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Calendrier vide");
+        lignes.forEach(this::verifierCalendrier);
+        lignes.forEach(p -> p.setDiffuse(true));
+    }
+
+    private void normaliserAction(DirecteurPoleCalendrier p) {
+        if (p.getAction() == null || reconnue(p.getAction())) return;
+        EvenementCalendrier.depuisLibelle(p.getAction()).ifPresent(e -> {
+            p.setAction(e.getCode());
+            // Les périodes de Salma saisies sans heure couvrent toute la journée.
+            if (p.getHeureDebut() == null) p.setHeureDebut(java.time.LocalTime.MIN);
+            if (p.getHeureFin() == null) p.setHeureFin(java.time.LocalTime.of(23, 59, 59));
+        });
+    }
+
+    private boolean reconnue(String code) {
+        return java.util.Arrays.stream(PeriodesAdmission.Etape.values()).anyMatch(e -> e.name().equals(code));
+    }
+
+    private void verifierOrdre(DirecteurPoleCalendrier p) {
+        if (!reconnue(p.getAction()) || p.getHeureDebut() == null || p.getHeureFin() == null
+                || !p.debut().isBefore(p.fin())
+                || DirecteurPoleCalendrier.ZONE.getRules().getValidOffsets(p.getDateDebut().atTime(p.getHeureDebut())).size()!=1
+                || DirecteurPoleCalendrier.ZONE.getRules().getValidOffsets(p.getDateFin().atTime(p.getHeureFin())).size()!=1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code ou horaires invalides, ambigus ou absents");
+        for (var autre : findAll()) {
+            if (java.util.Objects.equals(autre.getId(), p.getId())) continue;
+            String a = EvenementCalendrier.depuisLibelle(autre.getAction()).map(EvenementCalendrier::getCode)
+                    .orElse(autre.getAction());
+            String b = p.getAction();
+            if ("MODIFICATION".equals(a)) continue;
+            if (a.equals(b)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Période déjà renseignée : " + a);
+            if (APRES.getOrDefault(b,List.of()).contains(a) && p.debut().isBefore(autre.fin())
+                    || APRES.getOrDefault(a,List.of()).contains(b) && autre.debut().isBefore(p.fin()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Chevauchement interdit : " + a + " / " + b);
+        }
+    }
+
     // Ajouter une période
 
     public DirecteurPoleCalendrier create(
             DirecteurPoleCalendrier calendrier) {
 
-        verifierCalendrier(calendrier);
-
         calendrier.setId(null);
+        verifierCalendrier(calendrier);
+        calendrier.setDiffuse(false);
 
         return directeurPoleCalendrierRepository.save(calendrier);
     }
@@ -94,8 +153,12 @@ public class DirecteurPoleCalendrierService {
                                         "Calendrier introuvable : " + id
                                 ));
 
+        calendrier.setId(id);
         verifierCalendrier(calendrier);
 
+        ancien.setHeureDebut(calendrier.getHeureDebut());
+        ancien.setHeureFin(calendrier.getHeureFin());
+        ancien.setDiffuse(false);
         ancien.setAction(calendrier.getAction());
         ancien.setDateDebut(calendrier.getDateDebut());
         ancien.setDateFin(calendrier.getDateFin());
@@ -154,6 +217,7 @@ public class DirecteurPoleCalendrierService {
             );
         }
 
+        normaliserAction(calendrier);
         if (calendrier.getAction().length() > 500) {
 
             throw new ResponseStatusException(
@@ -193,8 +257,9 @@ public class DirecteurPoleCalendrierService {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "La date de début ne peut pas dépasser la date de fin"
+                    "La date de fin ne peut pas être antérieure à la date de début"
             );
         }
+        verifierOrdre(calendrier);
     }
 }

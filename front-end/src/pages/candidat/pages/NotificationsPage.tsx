@@ -1,3 +1,4 @@
+import { usePeriodes } from '@/components/Campagne';
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -60,13 +61,15 @@ interface Resultat {
   id: number;
   sujet: { titre: string };
   selected: boolean;
-  status: "accepted" | "pending" | "rejected";
+  status: "accepted" | "pending" | "rejected" | "waiting" | "absent" | "conflict";
 }
 
 // ================= COMPONENT =================
 
 const NotificationsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
+  const {data: periodes}=usePeriodes()
+  const choixOuvert=periodes?.some(p=>p.action==='CHOIX' && p.etat==='Ouverte')
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [resultats, setResultats] = useState<Resultat[]>([]);
   const [showDossierModal, setShowDossierModal] = useState(false);
@@ -85,7 +88,6 @@ const NotificationsPage: React.FC = () => {
 
         const notificationsResponse = await getCandidatNotifications();
 
-        console.log("Notifications API response:", notificationsResponse);
 
         const notifData = notificationsResponse?.results;
 
@@ -93,7 +95,6 @@ const NotificationsPage: React.FC = () => {
           throw new Error("Format invalide des notifications");
         }
 
-        console.log("Number of notifications:", notifData.length);
 
         const formattedNotifications: Notification[] = notifData.map((n) => ({
           id: n.id,
@@ -115,19 +116,27 @@ const NotificationsPage: React.FC = () => {
 
         const postulationsResponse = await getCandidatPostulations();
 
-        console.log("Postulations API response:", postulationsResponse);
 
         const postulations: PostulationResponse[] =
           postulationsResponse?.results ?? [];
 
         const formattedResultats: Resultat[] = postulations.map((p) => {
-          let status: "accepted" | "pending" | "rejected" = "pending";
-
-          if (p.confirmed) {
-            status = "accepted";
-          } else if (p.etat === "rejected" || p.rejected) {
-            status = "rejected";
+          let status: "accepted" | "pending" | "rejected" | "waiting" | "absent" | "conflict" = "pending";
+          const decisions = new Set<string>()
+          for (const n of notifData) {
+            if (!p.sujet?.id || n.sujet?.id !== p.sujet.id) continue
+            switch (n.type?.toUpperCase()) {
+              case 'RESULTAT_LP': case 'RESULTAT_ACCEPTE': decisions.add('accepted'); break
+              case 'RESULTAT_LA': case 'RESULTAT_ATTENTE': decisions.add('waiting'); break
+              case 'RESULTAT_ABSENT': decisions.add('absent'); break
+              case 'RESULTAT_REJECT': case 'RESULTAT_NOT_ADMIS': decisions.add('rejected'); break
+            }
           }
+          if (decisions.size > 1) status='conflict'
+          else if (decisions.has('accepted')) status='accepted'
+          else if (decisions.has('waiting')) status='waiting'
+          else if (decisions.has('absent')) status='absent'
+          else if (decisions.has('rejected')) status='rejected'
 
           return {
             id: p.id,
@@ -153,11 +162,13 @@ const NotificationsPage: React.FC = () => {
 
   // ================= CHOOSE FINAL SUBJECT =================
 
+  const [choixEnCours, setChoixEnCours] = useState(false);
   const handleChooseSubject = async (resultat: Resultat) => {
     setError(null);
     setSuccessMessage(null);
 
     try {
+      setChoixEnCours(true);
       await chooseFinalSujet(resultat.id);
 
       setResultats((prev) =>
@@ -173,21 +184,14 @@ const NotificationsPage: React.FC = () => {
     } catch (err) {
       console.error("Error choosing final subject:", err);
       setError("Erreur lors de l'enregistrement de votre choix.");
-    }
+    } finally { setChoixEnCours(false); }
   };
 
   // ================= DOSSIER LINKS =================
 
   const dossierLinks = [
-    { label: "Pièces à fournir", url: "#", icon: FileText },
-    {
-      label: "Déclaration sur l'honneur à légaliser",
-      url: "#",
-      icon: Download,
-    },
-    { label: "Reçu / وصل", url: "#", icon: Download },
-    { label: "Demande de bourse / طلب منحة", url: "#", icon: Download },
-    { label: "Charte de thèse / ميثاق الاطروحة", url: "#", icon: Download },
+    { label: "Informations personnelles et CV", url: "/candidat-dashboard/info-personnelles", icon: FileText },
+    { label: "Parcours et diplômes", url: "/candidat-dashboard/parcours", icon: FileText },
   ];
 
   // ================= LOADING =================
@@ -270,6 +274,18 @@ const NotificationsPage: React.FC = () => {
               </Alert>
 
               {notifications.map((notification) => {
+                if (notification.type && notification.type !== 'CONVOCATION') {
+                  const libelles: Record<string, string> = {
+                    RESULTAT_ABSENT: 'Absent', RESULTAT_REJECT: 'Refus', RESULTAT_NOT_ADMIS: 'Non admis',
+                    RESULTAT_LP: 'Liste principale', RESULTAT_LA: "Liste d'attente",
+                    RESULTAT_ACCEPTE: 'Liste principale', RESULTAT_ATTENTE: "Liste d'attente",
+                    INSCRIPTION_VALIDEE: 'Inscription validée', DOSSIER_INCOMPLET: 'Dossier à compléter'
+                  };
+                  return <div key={notification.id} className="rounded-lg border p-4">
+                    <Badge variant="outline">{libelles[notification.type.toUpperCase()] || notification.type}</Badge>
+                    <h4 className="mt-2 font-medium">{notification.sujet.titre}</h4>
+                  </div>;
+                }
                 const date = notification.commission.dateCommission;
 
                 const formattedDate =
@@ -339,7 +355,7 @@ const NotificationsPage: React.FC = () => {
             Résultats
           </CardTitle>
           <CardDescription>
-            Veuillez confirmer votre choix de sujet parmi les propositions
+            Consultez vos décisions et confirmez votre choix parmi les admissions
             acceptées
           </CardDescription>
         </CardHeader>
@@ -370,19 +386,23 @@ const NotificationsPage: React.FC = () => {
                           {resultat.sujet.titre}
                         </h4>
 
-                        {resultat.status === "accepted" && (
+                        {resultat.selected && <Badge>Choix final confirmé</Badge>}
+                        {resultat.status === "accepted" && !resultat.selected && (
                           <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
                             <CheckCircle className="w-3 h-3 mr-1" />
-                            Accepté
+                            Liste principale (LP)
                           </Badge>
                         )}
 
-                        {resultat.status === "pending" && (
+                        {resultat.status === "conflict" && <Badge variant="destructive">Décisions à vérifier</Badge>}
+                        {resultat.status === "waiting" && <Badge variant="outline">Liste d’attente (LA)</Badge>}
+                        {resultat.status === "absent" && <Badge variant="outline">Absent</Badge>}
+                        {resultat.status === "pending" && !resultat.selected && (
                           <Badge
                             variant="outline"
                             className="border-orange-300 text-orange-700"
                           >
-                            En attente
+                            Résultat en cours
                           </Badge>
                         )}
 
@@ -396,7 +416,7 @@ const NotificationsPage: React.FC = () => {
                       {resultat.status === "accepted" && !resultat.selected && (
                         <Button
                           size="sm"
-                          onClick={() => handleChooseSubject(resultat)}
+                          disabled={!choixOuvert || choixEnCours || resultats.some(r => r.selected)} onClick={() => handleChooseSubject(resultat)}
                         >
                           <CheckCircle className="w-4 h-4 mr-2" />
                           Confirmer ce sujet
@@ -429,8 +449,8 @@ const NotificationsPage: React.FC = () => {
                                   Constitution du dossier
                                 </DialogTitle>
                                 <DialogDescription>
-                                  Téléchargez les documents nécessaires pour
-                                  votre inscription
+                                  Vérifiez vos pièces avant
+                                  votre inscription. Demandez la liste des pièces, la déclaration sur l'honneur, le reçu, la demande de bourse et la charte de thèse à la scolarité.
                                 </DialogDescription>
                               </DialogHeader>
 

@@ -57,15 +57,15 @@ public class UserService {
     }
 
     public Optional<TokenResponse> unifiedLogin(String email, String password) {
+        if (email == null || password == null) return Optional.empty();
         User user = userRepository.findByEmail(email);
-        if (user == null) return Optional.empty();
+        if (user == null || user.getPassword() == null || password == null) return Optional.empty();
 
         if (!passwordEncoder.matches(password, user.getPassword())) {
             return Optional.empty();
         }
 
-        // ⚠️ On peut laisser cette vérification, mais on va activer les comptes à la création
-        if (!user.getIsActive()) {
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new RuntimeException("EMAIL_NOT_VERIFIED");
         }
 
@@ -73,19 +73,14 @@ public class UserService {
             return Optional.empty();
         }
 
-        String accessToken = jwtTokenService.generateAccessToken(
-                user.getEmail(),
-                user.getUserGroups().stream()
-                        .filter(userGroup -> userGroup.getGroup() != null)
-                        .map(userGroup -> userGroup.getGroup().getName())
-                        .toList()
-        );
-        String refreshToken = jwtTokenService.generateRefreshToken(user.getEmail());
-
         java.util.List<String> userGroups = user.getUserGroups().stream()
-                .filter(userGroup -> userGroup.getGroup() != null)
-                .map(userGroup -> userGroup.getGroup().getName())
-                .toList();
+                .filter(g -> g.getGroup() != null && g.getGroup().getName() != null)
+                .map(g -> g.getGroup().getName().toLowerCase(java.util.Locale.ROOT))
+                .filter(r -> !r.equals("professeur") && !r.equals("directeur_labo"))
+                .distinct().sorted().toList();
+        if (userGroups.isEmpty()) return Optional.empty();
+        String accessToken = jwtTokenService.generateAccessToken(user.getUsername(), userGroups);
+        String refreshToken = jwtTokenService.generateRefreshToken(user.getUsername(), userGroups);
 
         String primaryRole = userGroups.isEmpty() ? "candidat" : userGroups.get(0);
 
@@ -101,14 +96,21 @@ public class UserService {
 
     public Optional<UserInfoResponse> getUserInfoFromToken(String accessToken, String role) {
         try {
+            if (!jwtTokenService.validateToken(accessToken)) return Optional.empty();
             String identifier = jwtTokenService.getUsernameFromToken(accessToken);
             User user = userRepository.findByUsername(identifier);
             if (user == null) {
                 user = userRepository.findByEmail(identifier);
             }
-            if (user == null) return Optional.empty();
+            if (user == null || role == null || role.isBlank()) return Optional.empty();
 
-            switch (role.toLowerCase()) {
+            String demande = "ced".equalsIgnoreCase(role) ? "directeur_ced" : role;
+            if (!Boolean.TRUE.equals(user.getIsActive()) || user.getUserGroups() == null
+                    || user.getUserGroups().stream().noneMatch(g -> g.getGroup() != null
+                            && demande.equalsIgnoreCase(g.getGroup().getName()))) return Optional.empty();
+            var rolesSession = jwtTokenService.rolesSignes(accessToken);
+            if (!rolesSession.contains(demande.toLowerCase(java.util.Locale.ROOT))) return Optional.empty();
+            switch (demande.toLowerCase(java.util.Locale.ROOT)) {
                 case "candidat":
                     Candidat candidat = candidatRepository.findByUser(user).orElse(null);
                     return Optional.of(UserInfoResponse.builder()
@@ -119,6 +121,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 case "ced":
@@ -139,6 +142,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 case "directeur_pole":
@@ -151,6 +155,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 case "directeur_labo":
@@ -163,6 +168,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 case "professeur":
@@ -175,6 +181,7 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
                 default:
@@ -185,29 +192,29 @@ public class UserService {
                             .groups(user.getUserGroups().stream()
                                     .filter(ug -> ug.getGroup() != null)
                                     .map(userGroup -> userGroup.getGroup().getName())
+                                    .filter(r -> rolesSession.contains(r.toLowerCase(java.util.Locale.ROOT)))
                                     .toList())
                             .build());
             }
         } catch (Exception e) {
-            e.printStackTrace();
+
             return Optional.empty();
         }
     }
 
     public Optional<String> refreshAccessToken(String refreshToken) {
         try {
-            if (!jwtTokenService.validateToken(refreshToken)) return Optional.empty();
+            if (!jwtTokenService.validateRefreshToken(refreshToken)) return Optional.empty();
             String identifier = jwtTokenService.getUsernameFromToken(refreshToken);
             User user = userRepository.findByUsername(identifier);
             if (user == null) user = userRepository.findByEmail(identifier);
-            if (user == null) return Optional.empty();
-
-            String newAccessToken = jwtTokenService.generateAccessToken(
-                    user.getEmail(),
-                    user.getUserGroups().stream()
-                            .map(userGroup -> userGroup.getGroup().getName())
-                            .toList()
-            );
+            if (user == null || !Boolean.TRUE.equals(user.getIsActive())) return Optional.empty();
+            var initial = jwtTokenService.rolesSignes(refreshToken);
+            java.util.List<String> actifs = user.getUserGroups().stream().filter(m -> m.getGroup() != null)
+                    .map(m -> m.getGroup().getName().toLowerCase(java.util.Locale.ROOT))
+                    .filter(initial::contains).distinct().sorted().toList();
+            if (actifs.isEmpty()) return Optional.empty();
+            String newAccessToken = jwtTokenService.generateAccessToken(user.getUsername(), actifs);
             return Optional.of(newAccessToken);
         } catch (Exception e) {
             return Optional.empty();
@@ -219,9 +226,14 @@ public class UserService {
                 .nom("Test").prenom("User").email("test@example.com").build());
     }
 
-    // ⚠️ CORRECTION ICI : On active le compte directement
+    @org.springframework.transaction.annotation.Transactional
     public void registerCandidat(Map<String, Object> payload) {
+        if (!(payload.get("password") instanceof String valeur) || valeur.isBlank() || valeur.length() < 8
+                || valeur.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Mot de passe requis : au moins 8 caracteres et 72 octets maximum");
+        }
         String email = (String) payload.get("email");
+        if (email != null) email = email.strip().toLowerCase(java.util.Locale.ROOT);
         String password = (String) payload.get("password");
         String nom = (String) payload.get("nom");
         String prenom = (String) payload.get("prenom");
@@ -233,14 +245,13 @@ public class UserService {
 
         if (userRepository.existsByEmail(email)) throw new RuntimeException("Email already registered");
 
-        // ⚠️ MODIFICATION : isActive(true) au lieu de false
         User user = User.builder()
                 .username(email)
                 .email(email)
                 .password(passwordEncoder.encode(password))
                 .firstName(prenom)
                 .lastName(nom)
-                .isActive(true)  // <-- ACTIF DIRECTEMENT
+                .isActive(false)
                 .isStaff(false)
                 .isSuperuser(false)
                 .dateJoined(LocalDateTime.now())
@@ -259,23 +270,27 @@ public class UserService {
                 .build();
         userGroupRepository.save(userGroup);
 
-        // On essaie d'envoyer l'email, mais on ne bloque pas si ça échoue
         try {
             String verificationToken = jwtTokenService.generateEmailVerificationToken(email);
             String fullName = prenom + " " + nom;
             emailSenderService.sendEmailVerification(email, fullName, verificationToken);
         } catch (Exception e) {
-            System.err.println("⚠️ Failed to send verification email to: " + email);
+            throw new IllegalStateException("Envoi du courriel de verification impossible", e);
         }
+    }
+
+    public boolean verifie(String email) {
+        User compte = userRepository.findByEmail(email);
+        return compte != null && Boolean.TRUE.equals(compte.getIsActive());
     }
 
     public void verifyEmail(String token) {
         try {
-            if (!jwtTokenService.validateToken(token)) throw new RuntimeException("Invalid or expired verification token");
+
             String email = jwtTokenService.getEmailFromVerificationToken(token);
             User user = userRepository.findByEmail(email);
             if (user == null) throw new RuntimeException("User not found");
-            if (user.getIsActive()) throw new RuntimeException("Email already verified");
+            if (Boolean.TRUE.equals(user.getIsActive())) return;
 
             user.setIsActive(true);
             userRepository.save(user);
@@ -284,10 +299,10 @@ public class UserService {
                 String fullName = user.getFirstName() + " " + user.getLastName();
                 emailSenderService.sendWelcomeEmail(user.getEmail(), fullName);
             } catch (Exception e) {
-                System.err.println("Failed to send welcome email to: " + user.getEmail());
+
             }
         } catch (Exception e) {
-            throw new RuntimeException("Email verification failed: " + e.getMessage());
+            throw new RuntimeException("Email verification failed: ");
         }
     }
 
@@ -312,20 +327,20 @@ public class UserService {
         try {
             emailSenderService.sendPasswordResetEmail(email, resetToken);
         } catch (Exception e) {
-            System.err.println("Failed to send password reset email to: " + email);
+
         }
     }
 
     public void performPasswordReset(String newPassword, String token) {
         try {
-            if (!jwtTokenService.validateToken(token)) throw new RuntimeException("Invalid or expired reset token");
+
             String email = jwtTokenService.getEmailFromPasswordResetToken(token);
             User user = userRepository.findByEmail(email);
             if (user == null) throw new RuntimeException("User not found");
             user.setPassword(passwordEncoder.encode(newPassword));
             userRepository.save(user);
         } catch (Exception e) {
-            throw new RuntimeException("Password reset failed: " + e.getMessage());
+            throw new RuntimeException("Password reset failed: ");
         }
     }
 
@@ -336,9 +351,9 @@ public class UserService {
     public Optional<User> findByUsername(String username) {
         try {
             User user = userRepository.findByUsername(username);
-            return Optional.of(user);
+            return Optional.ofNullable(user != null ? user : userRepository.findByEmail(username));
         } catch (Exception e) {
-            e.printStackTrace();
+
         }
         return Optional.empty();
     }
@@ -348,7 +363,7 @@ public class UserService {
             User user = userRepository.findByEmail(email);
             return Optional.ofNullable(user);
         } catch (Exception e) {
-            e.printStackTrace();
+
         }
         return Optional.empty();
     }

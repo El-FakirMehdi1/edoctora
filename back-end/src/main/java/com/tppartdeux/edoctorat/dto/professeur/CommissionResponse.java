@@ -29,4 +29,5 @@ public class CommissionResponse {
 
     private List<ProfesseurResponse> participants;
     private List<SujetResponse> sujets;
+    private List<Long> sujetsResponsable;
 }

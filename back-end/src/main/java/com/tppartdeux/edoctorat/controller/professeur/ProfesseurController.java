@@ -13,6 +13,7 @@ import com.tppartdeux.edoctorat.service.auth.UserService;
 import com.tppartdeux.edoctorat.service.candidat.NotificationService;
 import com.tppartdeux.edoctorat.service.candidat.PostulerService;
 import com.tppartdeux.edoctorat.service.professeur.*;
+import com.tppartdeux.edoctorat.service.professeur.ProcesVerbal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,7 +43,13 @@ import java.util.stream.Collectors;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 @CrossOrigin(origins = {"http://localhost:4200", "http://localhost:3000", "http://127.0.0.1:4200"})
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('PROFESSEUR')")
 public class ProfesseurController {
+    private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission fenetres;
+
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager persistence;
 
     private final ProfesseurService professeurService;
     private final SujetService sujetService;
@@ -58,6 +65,7 @@ public class ProfesseurController {
     private final NotificationService notificationService;
 
     // GET /api/get-professeurs/ - Get all professeurs
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('PROFESSEUR', 'DIRECTEUR_LABO')")
     @GetMapping("/get-professeurs/")
     public ResponseEntity<ResultDTO<ProfesseurResponse>> getProfesseurs() {
         List<Professeur> professeurs = professeurService.findAll();
@@ -67,12 +75,14 @@ public class ProfesseurController {
         return ResponseEntity.ok(ResultDTO.of(responses));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/commissions/{commissionId}/sujets/{sujetId}/convocations/")
     public ResponseEntity<ResultDTO<NotificationResponse>> sendConvocations(
             @PathVariable Long commissionId,
             @PathVariable Long sujetId,
             @RequestBody SendConvocationRequest request,
             @RequestHeader("Authorization") String authHeader) {
+        fenetres.exiger("CONVOCATIONS");
 
         try {
             // 1. Vérifier le token
@@ -100,7 +110,7 @@ public class ProfesseurController {
             }
 
             // 4. Récupérer la commission
-            Commission commission = commissionService.findById(commissionId).orElse(null);
+            Commission commission = commissionService.verrouiller(commissionId).orElse(null);
 
             if (commission == null) {
                 return ResponseEntity.notFound().build();
@@ -127,13 +137,8 @@ public class ProfesseurController {
             }
 
             // 7. Vérifier que le sujet appartient à la commission
-            boolean sujetDansCommission = examinerService
-                    .findByCommission(commission)
-                    .stream()
-                    .anyMatch(examiner ->
-                            examiner.getSujet() != null
-                                    && examiner.getSujet().getId().equals(sujetId)
-                    );
+            boolean sujetDansCommission = commissionService.sujets(commission, examinerService.findByCommission(commission))
+                    .stream().anyMatch(s -> sujetId.equals(s.getId()));
 
             if (!sujetDansCommission) {
                 return ResponseEntity.status(403).build();
@@ -146,33 +151,41 @@ public class ProfesseurController {
             }
 
             // 9. Créer une notification pour chaque candidat sélectionné
+
+            persistence.refresh(commission);
+            if (commission.getStatut() != StatutCommission.VALIDEE
+                    || !fenetres.contient("ENTRETIENS", commission.getDateCommission(), commission.getHeure())
+                    || java.time.LocalDateTime.of(commission.getDateCommission(), commission.getHeure()).isBefore(java.time.LocalDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE))) {
+                return ResponseEntity.status(409).build();
+            }
             List<Notification> notifications = new ArrayList<>();
-
-            for (Long postulerId : request.getPostulerIds()) {
-
-                Postuler postuler = postulerService.findById(postulerId).orElse(null);
-
-                if (postuler == null) {
-                    return ResponseEntity.badRequest().build();
+            java.util.Set<Long> candidats = new java.util.HashSet<>();
+            List<Examiner> examens = examinerService.findByCommissionAndSujet(commission, sujet);
+            if (examens.stream().anyMatch(e -> e.getTransmisProf()!=null || Boolean.TRUE.equals(e.getValider())
+                    || Boolean.TRUE.equals(e.getPublier()))) return ResponseEntity.status(409).build();
+            for (Long id : request.getPostulerIds()) {
+                if (id == null) return ResponseEntity.badRequest().build();
+                Postuler postuler = postulerService.findById(id).orElse(null);
+                if (postuler == null || postuler.getSujet() == null || !sujetId.equals(postuler.getSujet().getId())
+                        || !Boolean.TRUE.equals(postuler.getConfirmed()) || postuler.getCandidat() == null) return ResponseEntity.status(403).build();
+                var candidat = postuler.getCandidat();
+                if (!candidats.add(candidat.getId())) continue;
+                boolean dejaConvoque = notificationService.findByCandidat(candidat).stream()
+                        .anyMatch(n -> "CONVOCATION".equals(n.getType()) && n.getCommission() != null
+                                && commissionId.equals(n.getCommission().getId()) && n.getSujet() != null
+                                && sujetId.equals(n.getSujet().getId()));
+                if (!dejaConvoque) notifications.add(Notification.builder().type("CONVOCATION")
+                        .candidat(candidat).commission(commission).sujet(sujet).build());
+            }
+            for (Notification notification : notifications) {
+                if (examens.stream().noneMatch(e -> e.getCandidat().getId().equals(notification.getCandidat().getId()))) {
+                    examinerService.create(Examiner.builder().commission(commission).sujet(sujet)
+                            .candidat(notification.getCandidat()).noteDossier(0f).noteEntretien(0)
+                            .notesEnAttente(true).valider(false).publier(false).build());
                 }
-
-                // Vérifier que le candidat a postulé à ce sujet
-                if (postuler.getSujet() == null
-                        || !postuler.getSujet().getId().equals(sujetId)) {
-                    return ResponseEntity.status(403).build();
-                }
-
-                Notification notification = Notification.builder()
-                        .type("CONVOCATION")
-                        .candidat(postuler.getCandidat())
-                        .commission(commission)
-                        .sujet(sujet)
-                        .build();
-
-                notifications.add(notificationService.create(notification));
+                notificationService.create(notification);
             }
 
-            // 10. Transformer les notifications en réponses DTO
             List<NotificationResponse> responses = notifications.stream()
                     .map(dtoMapper::toNotificationResponse)
                     .collect(Collectors.toList());
@@ -180,7 +193,7 @@ public class ProfesseurController {
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return ResponseEntity.status(500).build();
         }
     }
@@ -227,6 +240,7 @@ public class ProfesseurController {
     public ResponseEntity<SujetResponse> createSujet(
             @RequestHeader("Authorization") String authHeader,
             @RequestBody Map<String, Object> body) {
+        fenetres.exiger("PROPOSITION");
         try {
             String token = authHeader.replace("Bearer ", "");
             String username = jwtTokenService.getUsernameFromToken(token);
@@ -253,12 +267,17 @@ public class ProfesseurController {
     public ResponseEntity<SujetResponse> updateSujet(
             @PathVariable Long id,
             @RequestBody Map<String, Object> body) {
+        fenetres.exiger("PROPOSITION");
         try {
             Sujet existing = sujetService.findById(id).orElse(null);
             if (existing == null) {
                 return ResponseEntity.notFound().build();
             }
 
+            if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
+            if (Boolean.TRUE.equals(existing.getPublier()) || !postulerService.findBySujet(existing).isEmpty()) {
+                return ResponseEntity.status(409).build();
+            }
             updateSujetFromMap(existing, body);
             Sujet updated = sujetService.update(id, existing);
             return ResponseEntity.ok(dtoMapper.toSujetResponse(updated));
@@ -270,7 +289,13 @@ public class ProfesseurController {
     // DELETE /api/sujets/{id}/ - Delete sujet
     @DeleteMapping("/sujets/{id}/")
     public ResponseEntity<Void> deleteSujet(@PathVariable Long id) {
+        fenetres.exiger("PROPOSITION");
         try {
+            if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
+            Sujet sujet = sujetService.findById(id).orElseThrow();
+            if (Boolean.TRUE.equals(sujet.getPublier()) || !postulerService.findBySujet(sujet).isEmpty()) {
+                return ResponseEntity.status(409).build();
+            }
             sujetService.delete(id);
             return ResponseEntity.noContent().build();
         } catch (Exception e) {
@@ -283,7 +308,7 @@ public class ProfesseurController {
         sujet.setProfesseur(professeur);
         sujet.setTitre((String) body.get("titre"));
         sujet.setDescription((String) body.get("description"));
-        sujet.setPublier(body.get("publier") != null ? (Boolean) body.get("publier") : false);
+        sujet.setPublier(false);
 
         if (body.get("formationDoctorale") != null) {
             Long fdId = Long.valueOf(body.get("formationDoctorale").toString());
@@ -301,7 +326,7 @@ public class ProfesseurController {
     private void updateSujetFromMap(Sujet sujet, Map<String, Object> body) {
         if (body.containsKey("titre")) sujet.setTitre((String) body.get("titre"));
         if (body.containsKey("description")) sujet.setDescription((String) body.get("description"));
-        if (body.containsKey("publier")) sujet.setPublier((Boolean) body.get("publier"));
+        sujet.setPublier(false);
 
         if (body.get("formationDoctorale") != null) {
             Long fdId = Long.valueOf(body.get("formationDoctorale").toString());
@@ -368,13 +393,8 @@ public class ProfesseurController {
             }
 
             // 6. Vérifier que le sujet appartient à cette commission
-            boolean sujetDansCommission = examinerService
-                    .findByCommission(commission)
-                    .stream()
-                    .anyMatch(examiner ->
-                            examiner.getSujet() != null
-                                    && examiner.getSujet().getId().equals(sujetId)
-                    );
+            boolean sujetDansCommission = commissionService.sujets(commission, examinerService.findByCommission(commission))
+                    .stream().anyMatch(s -> sujetId.equals(s.getId()));
 
             if (!sujetDansCommission) {
                 return ResponseEntity.status(403).build();
@@ -387,7 +407,8 @@ public class ProfesseurController {
             }
 
             // 8. Récupérer les candidats qui ont postulé à ce sujet
-            List<Postuler> postulers = postulerService.findBySujet(sujet);
+            List<Postuler> postulers = postulerService.findBySujet(sujet).stream()
+                    .filter(p -> Boolean.TRUE.equals(p.getConfirmed())).toList();
 
             List<PostulerCandidateResponse> responses = postulers.stream()
                     .map(dtoMapper::toPostulerCandidateResponse)
@@ -396,7 +417,7 @@ public class ProfesseurController {
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }
@@ -455,6 +476,9 @@ public class ProfesseurController {
             }
 
             // 6. Récupérer les évaluations de ce sujet dans cette commission
+            if (sujet.getProfesseur() == null || !professeur.getId().equals(sujet.getProfesseur().getId())
+                    || commissionService.sujets(commission, examinerService.findByCommission(commission)).stream()
+                        .noneMatch(s -> sujetId.equals(s.getId()))) return ResponseEntity.status(403).build();
             List<Examiner> examiners =
                     examinerService.findByCommissionAndSujet(commission, sujet);
 
@@ -466,12 +490,13 @@ public class ProfesseurController {
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }
 
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/commissions/{commissionId}/sujets/{sujetId}/examiner/{examinerId}/")
     public ResponseEntity<ResultDTO<ExaminerResponse>> updateEvaluation(
             @PathVariable Long commissionId,
@@ -479,6 +504,7 @@ public class ProfesseurController {
             @PathVariable Long examinerId,
             @RequestBody EvaluationRequest request,
             @RequestHeader("Authorization") String authHeader) {
+        fenetres.exiger("NOTES");
 
         try {
             // 1. Vérifier l'utilisateur connecté
@@ -520,26 +546,17 @@ public class ProfesseurController {
             }
 
             // 5. Vérifier la requête
-            if (request == null
-                    || request.getNoteDossier() == null
-                    || request.getNoteEntretien() == null
-                    || request.getDecision() == null) {
+            if (request == null) return ResponseEntity.badRequest().build();
+            String decision = request.getDecision();
+            if (decision != null && !List.of("REJECT", "NOT_ADMIS", "LP", "LA", "ABSENT").contains(decision)) {
                 return ResponseEntity.badRequest().build();
             }
-
-            if (!Float.isFinite(request.getNoteDossier())
-                    || request.getNoteDossier() < 0
-                    || request.getNoteDossier() > 20
-                    || request.getNoteEntretien() < 0
-                    || request.getNoteEntretien() > 20) {
-                return ResponseEntity.badRequest().build();
-            }
-
-            List<String> decisions = List.of(
-                    "REJECT", "NOT_ADMIS", "LP", "LA", "ABSENT"
-            );
-
-            if (!decisions.contains(request.getDecision())) {
+            Float dossier = request.getNoteDossier();
+            Integer entretien = request.getNoteEntretien();
+            boolean sansNotes = dossier == null && entretien == null;
+            if ((sansNotes && !"ABSENT".equals(decision)) || (!sansNotes &&
+                    (dossier == null || entretien == null || !Float.isFinite(dossier)
+                    || dossier < 0 || dossier > 20 || entretien < 0 || entretien > 20))) {
                 return ResponseEntity.badRequest().build();
             }
 
@@ -558,6 +575,19 @@ public class ProfesseurController {
             }
 
             // 7. Enregistrer les notes et la décision
+            if (examiner.getSujet().getProfesseur() == null
+                    || !professeur.getId().equals(examiner.getSujet().getProfesseur().getId())) {
+                return ResponseEntity.status(403).build();
+            }
+            if (java.time.LocalDateTime.of(commission.getDateCommission(),commission.getHeure()).isAfter(
+                    java.time.LocalDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE)))
+                return ResponseEntity.status(409).build();
+            persistence.refresh(examiner, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            if (examiner.getTransmisProf() != null) return ResponseEntity.status(409).build();
+            if (examiner.getCommission().getStatut() != StatutCommission.VALIDEE
+                    || Boolean.TRUE.equals(examiner.getPublier()) || Boolean.TRUE.equals(examiner.getValider())) {
+                return ResponseEntity.status(409).build();
+            }
             Examiner updated = examinerService.updateEvaluation(
                     examinerId,
                     request.getNoteDossier(),
@@ -572,7 +602,7 @@ public class ProfesseurController {
             );
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }
@@ -612,24 +642,20 @@ public class ProfesseurController {
                                         .map(CommissionProfesseurs::getProfesseur)
                                         .collect(Collectors.toList());
 
-                        List<Sujet> sujets = examinerService
-                                .findByCommission(commission)
-                                .stream()
-                                .map(Examiner::getSujet)
-                                .filter(sujet -> sujet != null)
-                                .distinct()
-                                .collect(Collectors.toList());
+                        List<Sujet> sujets = commissionService.sujets(commission, examinerService.findByCommission(commission));
 
-                        return dtoMapper.toCommissionResponse(
-                                commission, participants, sujets
-                        );
+                        CommissionResponse response = dtoMapper.toCommissionResponse(commission, participants, sujets);
+                        response.setSujetsResponsable(sujets.stream()
+                                .filter(s -> s.getProfesseur() != null && s.getProfesseur().getId().equals(professeur.getId()))
+                                .map(Sujet::getId).toList());
+                        return response;
                     })
                     .collect(Collectors.toList());
 
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }
@@ -639,232 +665,31 @@ public class ProfesseurController {
             value = "/commissions/{commissionId}/sujets/{sujetId}/pv/",
             produces = MediaType.APPLICATION_PDF_VALUE
     )
-    public ResponseEntity<byte[]> downloadSujetPV(
-            @PathVariable Long commissionId,
-            @PathVariable Long sujetId,
-            @RequestHeader("Authorization") String authHeader) {
-
-        try {
-            // 1. Vérifier l'utilisateur connecté
-            String token = authHeader.replace("Bearer ", "");
-            String username = jwtTokenService.getUsernameFromToken(token);
-
-            User user = userService.findByUsername(username).orElse(null);
-
-            if (user == null) {
-                return ResponseEntity.status(401).build();
-            }
-
-            // 2. Récupérer le professeur
-            Professeur professeur = professeurService.findByUser(user).orElse(null);
-
-            if (professeur == null) {
-                return ResponseEntity.status(403).build();
-            }
-
-            // 3. Vérifier la commission
-            Commission commission = commissionService.findById(commissionId)
-                    .orElse(null);
-
-            if (commission == null) {
-                return ResponseEntity.notFound().build();
-            }
-
-            // 4. Vérifier que le professeur participe à cette commission
-            boolean participe = commissionProfesseurRepository
-                    .findByProfesseur(professeur)
-                    .stream()
-                    .anyMatch(cp ->
-                            cp.getCommission() != null
-                                    && cp.getCommission().getId().equals(commissionId)
-                    );
-
-            if (!participe) {
-                return ResponseEntity.status(403).build();
-            }
-
-            // 5. Vérifier le sujet
-            Sujet sujet = sujetService.findById(sujetId).orElse(null);
-
-            if (sujet == null) {
-                return ResponseEntity.notFound().build();
-            }
-
-            // 6. Vérifier que le sujet appartient à ce professeur
-            if (sujet.getProfesseur() == null
-                    || !sujet.getProfesseur().getId().equals(professeur.getId())) {
-                return ResponseEntity.status(403).build();
-            }
-
-            // 7. Récupérer TOUS les candidats de ce sujet dans cette commission
-            List<Examiner> examiners =
-                    examinerService.findByCommissionAndSujet(commission, sujet);
-
-            if (examiners.isEmpty()) {
-                return ResponseEntity.notFound().build();
-            }
-
-            // 8. Générer le PDF
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-
-            try (PDDocument document = new PDDocument()) {
-
-                final int rowsPerPage = 25;
-
-                for (int start = 0; start < examiners.size(); start += rowsPerPage) {
-
-                    int end = Math.min(start + rowsPerPage, examiners.size());
-
-                    PDPage page = new PDPage(PDRectangle.A4);
-                    document.addPage(page);
-
-                    try (PDPageContentStream content =
-                                 new PDPageContentStream(document, page)) {
-
-                        float y = 780;
-
-                        y = writePVText(content,
-                                "PROCES VERBAL - COMMISSION", 16, true, 50, y);
-
-                        y -= 15;
-
-                        y = writePVText(content,
-                                "Sujet : " + safePdfText(sujet.getTitre()),
-                                11, true, 50, y);
-
-                        y = writePVText(content,
-                                "Commission : " + commission.getId(),
-                                10, false, 50, y);
-
-                        y = writePVText(content,
-                                "Date : " + commission.getDateCommission(),
-                                10, false, 50, y);
-
-                        y = writePVText(content,
-                                "Heure : " + commission.getHeure(),
-                                10, false, 50, y);
-
-                        y = writePVText(content,
-                                "Lieu : " + safePdfText(commission.getLieu()),
-                                10, false, 50, y);
-
-                        y = writePVText(content,
-                                "Nombre total de candidats : " + examiners.size(),
-                                10, false, 50, y);
-
-                        y -= 15;
-
-                        y = writePVText(content,
-                                "CNE                 DOSSIER       ENTRETIEN       DECISION",
-                                9, true, 50, y);
-
-                        y = writePVText(content,
-                                "---------------------------------------------------------------",
-                                9, false, 50, y);
-
-                        // Afficher tous les candidats, même ceux en attente
-                        for (int i = start; i < end; i++) {
-
-                            Examiner examiner = examiners.get(i);
-
-                            String cne = examiner.getCandidat() != null
-                                    ? examiner.getCandidat().getCne()
-                                    : "-";
-
-                            String noteDossier = examiner.getNoteDossier() != null
-                                    ? examiner.getNoteDossier() + "/20"
-                                    : "-";
-
-                            String noteEntretien = examiner.getNoteEntretien() != null
-                                    ? examiner.getNoteEntretien() + "/20"
-                                    : "-";
-
-                            String decision = examiner.getDecision();
-
-                            if (decision == null || decision.trim().isEmpty()) {
-                                decision = "EN ATTENTE";
-                            }
-
-                            String line = String.format(
-                                    "%-20s %-14s %-16s %s",
-                                    safePdfText(cne),
-                                    noteDossier,
-                                    noteEntretien,
-                                    safePdfText(decision)
-                            );
-
-                            y = writePVText(content, line, 9, false, 50, y);
-                        }
-
-                        y -= 20;
-
-                        writePVText(content,
-                                "Page " + ((start / rowsPerPage) + 1),
-                                9, false, 50, y);
-                    }
-                }
-
-                document.save(output);
-            }
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_PDF);
-
-            headers.setContentDispositionFormData(
-                    "attachment",
-                    "PV_Sujet_" + sujetId + "_Commission_" + commissionId + ".pdf"
-            );
-
-            return ResponseEntity.ok()
-                    .headers(headers)
-                    .body(output.toByteArray());
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(500).build();
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public ResponseEntity<byte[]> downloadSujetPV(@PathVariable Long commissionId,
+            @PathVariable Long sujetId, java.security.Principal principal) throws java.io.IOException {
+        if (principal == null) return ResponseEntity.status(401).build();
+        Professeur professeur = userService.findByUsername(principal.getName())
+                .flatMap(professeurService::findByUser).orElse(null);
+        if (professeur == null) return ResponseEntity.status(403).build();
+        Commission commission = commissionService.findById(commissionId).orElse(null);
+        if (commission == null) return ResponseEntity.notFound().build();
+        List<Professeur> membres = commissionProfesseurRepository.findByCommission(commission).stream()
+                .map(CommissionProfesseurs::getProfesseur).toList();
+        if (membres.stream().noneMatch(p -> professeur.getId().equals(p.getId()))) {
+            return ResponseEntity.status(403).build();
         }
-    }
-
-
-    // Helper pour écrire une ligne dans le PDF
-    private float writePVText(
-            PDPageContentStream content,
-            String text,
-            int fontSize,
-            boolean bold,
-            float x,
-            float y
-    ) throws IOException {
-
-        content.beginText();
-
-        content.setFont(
-                bold ? PDType1Font.HELVETICA_BOLD : PDType1Font.HELVETICA,
-                fontSize
-        );
-
-        content.newLineAtOffset(x, y);
-        content.showText(safePdfText(text));
-        content.endText();
-
-        return y - 18;
-    }
-
-
-    // Conversion des caractères non supportés par Helvetica
-    private String safePdfText(String value) {
-
-        if (value == null) {
-            return "-";
+        Sujet sujet = commissionService.sujets(commission, examinerService.findByCommission(commission)).stream()
+                .filter(s -> sujetId.equals(s.getId())).findFirst().orElse(null);
+        if (sujet == null || sujet.getProfesseur() == null || !professeur.getId().equals(sujet.getProfesseur().getId())) {
+            return ResponseEntity.status(403).build();
         }
-
-        return value
-                .replaceAll("[^\\x20-\\x7E]", "?")
-                .replace("\n", " ")
-                .replace("\r", " ");
+        List<Examiner> examens = examinerService.findByCommissionAndSujet(commission, sujet);
+        var section = new ProcesVerbal.Section(commission, sujet, membres, examens);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).header("Content-Disposition", "attachment; filename=PV-" + commissionId + "-" + sujetId + ".pdf")
+                .body(ProcesVerbal.generer(List.of(section)));
     }
 
-    // GET /api/examiner/ - Get examiner results for current professeur
     @GetMapping("/examiner/")
     public ResponseEntity<ResultDTO<ExaminerResponse>> getExaminerResults(
             @RequestParam(required = false) Integer limit,
@@ -923,7 +748,7 @@ public class ProfesseurController {
             );
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(500).build();
         }
     }
@@ -951,6 +776,7 @@ public class ProfesseurController {
             List<Sujet> sujets = sujetService.findByProfesseur(professeur);
             List<Inscription> allInscriptions = sujets.stream()
                     .flatMap(s -> inscriptionService.findBySujet(s).stream())
+                    .filter(i -> Boolean.TRUE.equals(i.getValider()))
                     .collect(Collectors.toList());
 
             // Apply pagination
@@ -985,9 +811,14 @@ public class ProfesseurController {
             }
 
             List<Sujet> sujets = sujetService.findByProfesseur(professeur);
-            List<Postuler> allPostulers = sujets.stream()
+            List<Sujet> consultables = new ArrayList<>(sujets);
+            for (Commission commission : commissionService.findByProfesseur(professeur)) {
+                consultables.addAll(commissionService.sujets(commission, examinerService.findByCommission(commission)));
+            }
+            List<Postuler> allPostulers = consultables.stream()
                     .flatMap(s -> postulerService.findBySujet(s).stream())
-                    .collect(Collectors.toList());
+                    .collect(Collectors.toMap(Postuler::getId, p -> p, (a, autre) -> a, java.util.LinkedHashMap::new))
+                    .values().stream().toList();
 
             List<PostulerResponse> responses = allPostulers.stream()
                     .map(dtoMapper::toPostulerResponse)

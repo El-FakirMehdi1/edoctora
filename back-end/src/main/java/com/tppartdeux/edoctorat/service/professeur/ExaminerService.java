@@ -84,8 +84,10 @@ public class ExaminerService {
                 .orElseThrow(() -> new RuntimeException("Examiner not found with id: " + id));
         
         examiner.setDecision(examinerDetails.getDecision());
-        examiner.setNoteDossier(examinerDetails.getNoteDossier());
-        examiner.setNoteEntretien(examinerDetails.getNoteEntretien());
+        if (!Boolean.TRUE.equals(examinerDetails.getNotesEnAttente())) {
+            examiner.setNoteDossier(examinerDetails.getNoteDossier());
+            examiner.setNoteEntretien(examinerDetails.getNoteEntretien());
+        }
         examiner.setPublier(examinerDetails.getPublier());
         examiner.setCommission(examinerDetails.getCommission());
         examiner.setSujet(examinerDetails.getSujet());
@@ -106,8 +108,12 @@ public class ExaminerService {
                 .orElseThrow(() ->
                         new RuntimeException("Examiner not found with id: " + id));
 
-        examiner.setNoteDossier(noteDossier);
-        examiner.setNoteEntretien(noteEntretien);
+        if (examiner.getTransmisProf() != null || Boolean.TRUE.equals(examiner.getValider()) || Boolean.TRUE.equals(examiner.getPublier()))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT);
+        // Les colonnes historiques sont obligatoires. Le drapeau masque les valeurs absentes.
+        examiner.setNotesEnAttente(noteDossier == null);
+        examiner.setNoteDossier(noteDossier == null ? 0f : noteDossier);
+        examiner.setNoteEntretien(noteEntretien == null ? 0 : noteEntretien);
         examiner.setDecision(decision);
 
         return examinerRepository.save(examiner);

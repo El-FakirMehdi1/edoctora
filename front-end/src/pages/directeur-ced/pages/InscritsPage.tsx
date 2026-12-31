@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { InscritsTab, ResultDTO, Inscription } from '../components';
-import apiClient from '@/api/api';
+import apiClient from '@/api/directeurCedService';
 
 const InscritsPage: React.FC = () => {
   const [inscrits, setInscrits] = useState<Inscription[]>([]);
@@ -44,7 +44,7 @@ const InscritsPage: React.FC = () => {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'rapport-inscriptions.xlsx';
+      a.download = 'rapport-inscriptions.csv';
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);

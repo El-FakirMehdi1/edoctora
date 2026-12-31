@@ -1,3 +1,23 @@
+import { accessForRequest } from '@/api/authService';
+import Coordonnateur from './pages/coordonnateur/Coordonnateur';
+import { hasRole, isTokenExpired } from '@/utils/authUtils';
+
+function EspaceAutorise({ role, children }: { role: string; children: React.ReactNode }) {
+  const token = localStorage.getItem('accessToken') || localStorage.getItem('access_token') || localStorage.getItem('token');
+  const [echec,marquer]=useState<boolean|null>(null)
+  const expire=isTokenExpired(token)
+  useEffect(()=>{
+    if(!expire||!token||echec)return
+    let active=true
+    accessForRequest().then(t=>{if(active)marquer(!t||isTokenExpired(t))})
+    return ()=>{active=false}
+  },[expire,token,echec])
+  if (!token || echec) return <Navigate to="/login" replace />;
+  if (expire) return <p role="status">Vérification de la session…</p>
+  if (!hasRole(token, role)) return <Navigate to="/login" replace />;
+  return children;
+}
+
 import {
   ToastProvider,
   ToastViewport
@@ -107,72 +127,23 @@ const CanPostuler = ({
   children: JSX.Element
 }) => {
 
-  const [isAllowed, setIsAllowed] =
-      useState<boolean | null>(null);
+  const [isAllowed, setIsAllowed] = useState<boolean | null>(null)
+  const [erreur, setErreur] = useState(false)
 
   useEffect(() => {
+    let actif = true
+    getCandidatParcours().then(({ results }) => {
+      if (!actif) return
+      const types = new Set(results.map(d => d.type))
+      const universitaire = ['BAC+2', 'LICENCE', 'MASTER'].every(t => types.has(t))
+      setIsAllowed(types.has('BAC') && (universitaire || types.has('INGENIEUR')))
+    }).catch(() => {
+      if (actif) setErreur(true)
+    })
+    return () => { actif = false }
+  }, [])
 
-    const checkParcours = async () => {
-
-      const type = localStorage.getItem('parcoursType');
-
-      if (!type) {
-        return setIsAllowed(false);
-      }
-
-      try {
-
-        const res = await getCandidatParcours();
-
-        const diplomes = res.results || [];
-
-        const hasBac = diplomes.some(
-            (d: any) => d.type === 'BAC'
-        );
-
-        if (type === 'UNIVERSITAIRE') {
-
-          const hasBac2 = diplomes.some(
-              (d: any) => d.type === 'BAC+2'
-          );
-
-          const hasLicence = diplomes.some(
-              (d: any) => d.type === 'LICENCE'
-          );
-
-          const hasMaster = diplomes.some(
-              (d: any) => d.type === 'MASTER'
-          );
-
-          setIsAllowed(
-              hasBac && hasBac2 && hasLicence && hasMaster
-          );
-
-        } else if (type === 'INGENIEUR') {
-
-          const hasIngenieur = diplomes.some(
-              (d: any) => d.type === 'INGENIEUR'
-          );
-
-          setIsAllowed(
-              hasBac && hasIngenieur
-          );
-
-        } else {
-
-          setIsAllowed(false);
-        }
-
-      } catch {
-
-        setIsAllowed(false);
-      }
-    };
-
-    checkParcours();
-
-  }, []);
-
+  if (erreur) return <p role="alert">Le parcours est indisponible. Actualisez la page pour réessayer.</p>
   if (isAllowed === null) {
 
     return (
@@ -227,6 +198,7 @@ const App = () => (
         <BrowserRouter>
 
           <Routes>
+            <Route path="/coordonnateur-dashboard" element={<EspaceAutorise role="coordonnateur"><Coordonnateur /></EspaceAutorise>} />
 
             {/* PAGES PUBLIQUES */}
 
@@ -281,7 +253,7 @@ const App = () => (
 
             <Route
                 path="/ced-dashboard"
-                element={<DirecteurCedLayout />}
+                element={<EspaceAutorise role="directeur_ced"><DirecteurCedLayout /></EspaceAutorise>}
             >
 
               <Route
@@ -316,7 +288,7 @@ const App = () => (
 
             <Route
                 path="/labo-dashboard"
-                element={<DirecteurLaboInterface />}
+                element={<EspaceAutorise role="directeur_labo"><DirecteurLaboInterface /></EspaceAutorise>}
             />
 
 
@@ -324,7 +296,7 @@ const App = () => (
 
             <Route
                 path="/scolarite-dashboard"
-                element={<Scolarite />}
+                element={<EspaceAutorise role="scolarite"><Scolarite /></EspaceAutorise>}
             />
 
 
@@ -332,7 +304,7 @@ const App = () => (
 
             <Route
                 path="/professeur-dashboard"
-                element={<ProfesseurLayout />}
+                element={<EspaceAutorise role="professeur"><ProfesseurLayout /></EspaceAutorise>}
             >
 
               <Route
@@ -372,7 +344,7 @@ const App = () => (
 
             <Route
                 path="/candidat-dashboard"
-                element={<CandidatLayout />}
+                element={<EspaceAutorise role="candidat"><CandidatLayout /></EspaceAutorise>}
             >
 
               <Route
@@ -483,7 +455,7 @@ const App = () => (
 
             <Route
                 path="/pole-dashboard"
-                element={<DirecteurPoleLayout />}
+                element={<EspaceAutorise role="directeur_pole"><DirecteurPoleLayout /></EspaceAutorise>}
             >
 
               <Route

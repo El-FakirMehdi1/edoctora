@@ -171,13 +171,13 @@ const PreInscription = () => {
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                   <Input
                     id="password"
-                    type="password"
+                    type="password" maxLength={72}
                     placeholder="Votre mot de passe"
                     className="pl-11"
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     required
-                    minLength={3}
+                    minLength={8} autoComplete="new-password"
                   />
                 </div>
               </div>

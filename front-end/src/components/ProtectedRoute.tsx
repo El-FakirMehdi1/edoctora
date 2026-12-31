@@ -7,7 +7,7 @@ interface JwtPayload {
   authorities?: string[];
   roles?: string[];
   groups?: string[];
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 const ProtectedRoute = ({ children, allowedRoles }: { children: JSX.Element; allowedRoles?: string[] }) => {
@@ -44,7 +44,7 @@ const ProtectedRoute = ({ children, allowedRoles }: { children: JSX.Element; all
         userRoles = decodedToken.groups;
       } else {
         // Fallback: try to extract from other possible fields
-        userRoles = ['candidat']; // default fallback
+        userRoles = [];
       }
 
       // Convert to lowercase for comparison
@@ -61,12 +61,12 @@ const ProtectedRoute = ({ children, allowedRoles }: { children: JSX.Element; all
           return <Navigate to="/labo-dashboard" replace />;
         } else if (userRoles.includes('scolarite')) {
           return <Navigate to="/scolarite-dashboard" replace />;
-        } else if (userRoles.includes('professeur') || userRoles.includes('directeur_pole') || userRoles.includes('directeur_ced') || userRoles.includes('directeur_labo')) {
+        } else if (userRoles.includes('professeur')) {
           return <Navigate to="/professeur-dashboard" replace />;
         } else if (userRoles.includes('directeur_pole')) {
           return <Navigate to="/pole-dashboard" replace />;
         } else {
-          return <Navigate to="/candidat-dashboard" replace />;
+          return <Navigate to={userRoles.includes('candidat') ? '/candidat-dashboard' : '/login'} replace />;
         }
       }
     }

@@ -7,9 +7,11 @@ export interface Commission {
    id:number;
    dateCommission:string;
    heure:string; 
-   valider:boolean;
+   statut?: string;
+   valider: boolean;
    lieu:string;
    labo:number; 
    participants:Professeur[];
+   sujetsResponsable?: number[];
    sujets: Sujet[];
 }

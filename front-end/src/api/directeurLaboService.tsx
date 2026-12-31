@@ -143,7 +143,6 @@ export const DirecteurLaboService = {
     labo: number;
     participantIds: number[];
     sujetIds: number[];
-    candidatCnes: string[];
   }): Promise<CommissionResponse> => {
     try {
       const response = await apiClient.post<CommissionResponse>('/api/commission-with-details/', commissionData);
@@ -176,15 +175,21 @@ export const DirecteurLaboService = {
   },
 
   // Validate commission
-  validateCommission: async (id: number, validationData: { valider: boolean }): Promise<CommissionResponse> => {
-    try {
-      const response = await apiClient.put<CommissionResponse>(`/api/commission/${id}/`, validationData);
-      return response.data;
-    } catch (error) {
-      console.error('Error validating commission:', error);
-      throw error;
-    }
-  },
+ validateCommission: async (
+  id: number,
+  _validationData: { valider: boolean }
+): Promise<CommissionResponse> => {
+  try {
+    const response = await apiClient.put<CommissionResponse>(
+      `/api/commission/${id}/valider/`
+    );
+
+    return response.data;
+  } catch (error) {
+    console.error('Error validating commission:', error);
+    throw error;
+  }
+},
 
   // Get professeurs in labo
   getLaboProfesseurs: async (): Promise<ResultResponse<Professeur>> => {
@@ -230,16 +235,6 @@ export const DirecteurLaboService = {
     }
   },
 
-  // Send convocation to candidat
-  sendConvocation: async (id: number): Promise<void> => {
-    try {
-      await apiClient.post(`/api/convoque-candidat/${id}/`);
-    } catch (error) {
-      console.error('Error sending convocation:', error);
-      throw error;
-    }
-  },
-
   // Get candidats with their postulated sujets and related info (joined data)
   getJoinedCandidats: async (): Promise<PostulerJoinedResponse[]> => {
     try {
@@ -255,7 +250,7 @@ export const DirecteurLaboService = {
   getFormations: async (): Promise<FormationDoctorale[]> => {
     try {
       const response = await apiClient.get<FormationDoctorale[] | ResultResponse<FormationDoctorale>>('/api/formations/');
-      console.log('getFormations response:', response.data);
+
       // Handle both array and paginated response formats
       if (Array.isArray(response.data)) {
         return response.data;
@@ -273,7 +268,7 @@ export const DirecteurLaboService = {
   getCandidateByCNE: async (cne: string): Promise<Candidat> => {
     try {
       // Attempt to get candidate info - this endpoint depends on authentication
-      const response = await apiClient.get<FullCandidatResponse>(`/api/get-candidat-by-cne/${cne}`);
+      const response = await apiClient.get<FullCandidatResponse>(`/api/get-candidat-by-cne/${encodeURIComponent(cne)}`);
       // Map the response to the Candidat interface
       const candidat: Candidat = {
         id: response.data.id,
@@ -337,7 +332,7 @@ export const DirecteurLaboService = {
   // Get diplomes for a specific candidate
   getCandidateDiplomes: async (cne: string): Promise<Diplome[]> => {
     try {
-      const response = await apiClient.get<{results: Diplome[]}>('/api/get-candidat-diplome-by-cne/' + cne);
+      const response = await apiClient.get<{results: Diplome[]}>('/api/get-candidat-diplome-by-cne/' + encodeURIComponent(cne));
       // Extract the diplomes from the paginated response
       return response.data.results || [];
     } catch (error) {
@@ -350,7 +345,7 @@ export const DirecteurLaboService = {
   getProfesseurs: async (): Promise<Professeur[]> => {
     try {
       const response = await apiClient.get<Professeur[] | ResultResponse<Professeur>>('/api/get-professeurs/');
-      console.log('getProfesseurs response:', response.data);
+
       // Handle both array and paginated response formats
       if (Array.isArray(response.data)) {
         return response.data;

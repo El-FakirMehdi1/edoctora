@@ -30,6 +30,9 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
     onValidateCommission
 }) => {
 
+    const [edition, setEdition] = useState<Commission | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [erreur, setErreur] = useState('');
     const [commissions, setCommissions] = useState<Commission[]>([]);
     const [loading, setLoading] = useState(false);
     const [validatingId, setValidatingId] = useState<number | null>(null);
@@ -44,13 +47,14 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
         try {
             const response = await DirecteurLaboService.getAllCommissions();
 
-            console.log('Fetched commissions:', response);
+
 
             const convertedCommissions: Commission[] =
                 (response.results || []).map(commission => ({
                     id: commission.id,
                     dateCommission: commission.dateCommission,
                     heure: commission.heure,
+                    statut: commission.statut,
                     valider: commission.valider,
                     lieu: commission.lieu,
                     labo: commission.labo,
@@ -70,14 +74,14 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
                         };
                     }),
 
-                    sujets: []
+                    sujets: commission.sujets ?? []
                 }));
 
             setCommissions(convertedCommissions);
 
         } catch (error) {
             console.error('Error fetching commissions:', error);
-            setCommissions([]);
+            alert('Impossible de charger les commissions.');
 
         } finally {
             setLoading(false);
@@ -102,6 +106,25 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
     };
 
     // Valider une commission
+    async function modifier(commission: Commission, supprimer = false) {
+        if (supprimer && !window.confirm('Supprimer cette commission en attente ?')) return;
+        setBusy(true);
+        setErreur('');
+        try {
+            if (supprimer) await DirecteurLaboService.deleteCommission(commission.id);
+            else {
+                const { dateCommission, heure, lieu } = commission;
+                await DirecteurLaboService.updateCommission(commission.id, { dateCommission, heure, lieu });
+            }
+            setEdition(null);
+            await fetchCommissions();
+        } catch {
+            setErreur("Opération refusée ou indisponible. Vérifiez le statut de la commission.");
+        } finally {
+            setBusy(false);
+        }
+    }
+
     const handleValidate = async (commissionId: number) => {
 
         setValidatingId(commissionId);
@@ -110,14 +133,7 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
             // Appel Backend
             await onValidateCommission(commissionId);
 
-            // Modifier l'état dans React après succès
-            setCommissions(previous =>
-                previous.map(commission =>
-                    commission.id === commissionId
-                        ? { ...commission, valider: true }
-                        : commission
-                )
-            );
+            await fetchCommissions();
 
         } catch (error) {
             console.error('Error validating commission:', error);
@@ -136,6 +152,20 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
             className="space-y-6"
         >
 
+            {erreur && <p role="alert">{erreur}</p>}
+            {edition && <form className="flex flex-wrap gap-3 rounded-md border p-4" onSubmit={e => {
+                e.preventDefault();
+                void modifier(edition);
+            }}>
+                <input required type="date" aria-label="Date" value={edition.dateCommission}
+                    onChange={e => setEdition({ ...edition, dateCommission: e.target.value })} />
+                <input required type="time" aria-label="Heure" value={edition.heure}
+                    onChange={e => setEdition({ ...edition, heure: e.target.value })} />
+                <input required maxLength={255} className="rounded border p-2" aria-label="Lieu" value={edition.lieu}
+                    onChange={e => setEdition({ ...edition, lieu: e.target.value })} />
+                <Button disabled={busy} type="submit">Enregistrer</Button>
+                <Button disabled={busy} type="button" variant="outline" onClick={() => setEdition(null)}>Annuler</Button>
+            </form>}
             {loading ? (
                 <div className="flex justify-center py-8">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
@@ -185,7 +215,9 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
                                     </TableCell>
 
                                     <TableCell>
-                                        {commission.sujets.length} sujet(s)
+                                        <details><summary className="cursor-pointer">{commission.sujets.length} sujet(s)</summary>
+                                            {commission.sujets.map(s => <p className="mt-1" key={s.id}>{s.titre}</p>)}
+                                        </details>
                                     </TableCell>
 
                                     <TableCell>
@@ -194,12 +226,13 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
 
                                     <TableCell>
 
-                                        {!commission.valider && (
+                                        {!commission.valider && (!commission.statut || commission.statut === 'EN_ATTENTE') && (
 
+                                            <div className="flex flex-wrap gap-2">
                                             <Button
                                                 variant="default"
                                                 size="sm"
-                                                disabled={validatingId === commission.id}
+                                                disabled={busy || validatingId !== null}
                                                 onClick={() => handleValidate(commission.id)}
                                             >
                                                 <CheckCircle className="w-4 h-4 mr-1" />
@@ -208,6 +241,11 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
                                                     ? 'Validation...'
                                                     : 'Valider'}
                                             </Button>
+                                            <Button disabled={busy || validatingId !== null} size="sm" variant="outline"
+                                                onClick={() => setEdition(commission)}>Modifier</Button>
+                                            <Button disabled={busy || validatingId !== null} size="sm" variant="destructive"
+                                                onClick={() => modifier(commission, true)}>Supprimer</Button>
+                                            </div>
 
                                         )}
 

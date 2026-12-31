@@ -1,3 +1,5 @@
+import { usePagination } from '@/components/usePagination'
+import { usePerimetre } from '@/components/usePerimetre'
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -17,6 +19,7 @@ interface PostulerJoinedResponse {
     cne: string;
     nom: string;
     prenom: string;
+    sujetId: number;
     sujetPostule: string;
     directeurNom: string;
     directeurPrenom: string;
@@ -56,12 +59,14 @@ const CandidatesTab: React.FC<CandidatesTabProps> = ({
 
 
 
-    const filteredData = joinedData.filter(data =>
+  const perimetre = usePerimetre('labo')
+  const filteredData = joinedData.filter(data => perimetre.sujet(data.sujetId) && (
         data.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         data.prenom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         data.cne?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         data.sujetPostule?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    ));
+  const {pageRows,pagination}=usePagination(filteredData)
 
     if (loading) {
         return (
@@ -77,6 +82,8 @@ const CandidatesTab: React.FC<CandidatesTabProps> = ({
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}
         >
+            {perimetre.filtres}
+            {pagination}
             <DataTable>
                 <TableHeader>
                     <TableRow>
@@ -89,7 +96,7 @@ const CandidatesTab: React.FC<CandidatesTabProps> = ({
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {filteredData.map((data) => (
+                    {pageRows.map((data) => (
                         <TableRow key={data.id}>
                             <TableCell>
                                 <Button

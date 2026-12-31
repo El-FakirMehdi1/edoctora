@@ -1,3 +1,4 @@
+import { usePeriodes } from '@/components/Campagne';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -109,14 +110,10 @@ const SujetsChoisisPage: React.FC = () => {
     fetchData();
   }, []);
 
+  const {data:periodes}=usePeriodes()
+  const ouvert=(action:string)=>periodes?.some(p=>p.action===action&&p.etat==='Ouverte')
   const handleRemoveSujet = async (sujetId: number) => {
     const sujet = selectedSujets.find(s => s.id === sujetId);
-    
-    // Prevent removal of confirmed sujets
-    if (sujet?.confirmed) {
-      setError('Impossible de supprimer un sujet déjà confirmé.');
-      return;
-    }
     
     if (sujet?.postulerId) {
       try {
@@ -265,24 +262,16 @@ const SujetsChoisisPage: React.FC = () => {
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    {!sujet.confirmed && (
-                      <>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="file"
-                            accept="application/pdf"
-                            className="max-w-[200px] text-sm"
-                          />
-                        </div>
+                    {ouvert("CANDIDATURES") && (
                         <Button
                           variant="ghost"
                           size="sm"
                           className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          aria-label={"Retirer la candidature à "+sujet.titre}
                           onClick={() => handleRemoveSujet(sujet.id)}
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
-                      </>
                     )}
                   </div>
                 </div>
@@ -300,15 +289,15 @@ const SujetsChoisisPage: React.FC = () => {
                     <div>
                       <p className="font-medium text-gray-900">Confirmez vos choix</p>
                       <p className="text-sm text-gray-600">
-                        Une fois confirmés, vos choix de sujets seront envoyés aux professeurs concernés. 
-                        Vous ne pourrez plus modifier votre sélection.
+                        Après confirmation, vos choix sont transmis aux professeurs concernés.
+                        Vous pouvez retirer ou remplacer vos choix jusqu’à la clôture des candidatures.
                       </p>
                     </div>
                   </div>
                   <Button 
                     className="gap-2 whitespace-nowrap"
                     onClick={() => setShowConfirmDialog(true)}
-                    disabled={isConfirming}
+                    disabled={isConfirming || !ouvert("CANDIDATURES")}
                   >
                     {isConfirming ? (
                       <>
@@ -354,7 +343,7 @@ const SujetsChoisisPage: React.FC = () => {
             <DialogTitle>Confirmer vos choix de sujets</DialogTitle>
             <DialogDescription>
               Vous êtes sur le point de confirmer vos choix de sujets de thèse. 
-              Cette action est irréversible.
+              Vous pouvez retirer un sujet confirmé et le remplacer avant la clôture. Confirmez aussi le nouveau sujet.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
@@ -374,7 +363,7 @@ const SujetsChoisisPage: React.FC = () => {
             </Button>
             <Button onClick={handleConfirmSelection} className="gap-2">
               <Send className="w-4 h-4" />
-              Confirmer définitivement
+              Confirmer les candidatures
             </Button>
           </DialogFooter>
         </DialogContent>

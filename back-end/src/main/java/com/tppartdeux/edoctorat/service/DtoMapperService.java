@@ -41,8 +41,8 @@ public class DtoMapperService {
                 .typeDeHandiCape(candidat.getTypeDeHandiCape())
                 .academie(candidat.getAcademie())
                 .telCandidat(candidat.getTelCandidat())
-                .pathCv(candidat.getPathCv())
-                .pathPhoto(candidat.getPathPhoto())
+                .pathCv(candidat.getPathCv()==null ? null : "/api/candidat/info/cv/file")
+                .pathPhoto(candidat.getPathPhoto()==null ? null : "/api/candidat/info/photo/file")
                 .etatDossier(candidat.getEtatDossier())
                 .commentaireScolarite(candidat.getCommentaireScolarite())
                 .situationFamiliale(candidat.getSituationFamiliale())
@@ -72,8 +72,8 @@ public class DtoMapperService {
                 .typeDeHandiCape(candidat.getTypeDeHandiCape())
                 .academie(candidat.getAcademie())
                 .telCandidat(candidat.getTelCandidat())
-                .pathCv(candidat.getPathCv())
-                .pathPhoto(candidat.getPathPhoto())
+                .pathCv(candidat.getPathCv()==null ? null : "/api/candidat/info/cv/file")
+                .pathPhoto(candidat.getPathPhoto()==null ? null : "/api/candidat/info/photo/file")
                 .etatDossier(candidat.getEtatDossier())
                 .situationFamiliale(candidat.getSituationFamiliale())
                 .fonctionaire(candidat.getFonctionaire() != null ? candidat.getFonctionaire().toString() : null)
@@ -105,7 +105,13 @@ public class DtoMapperService {
 
     public SujetResponse toSujetResponse(Sujet sujet) {
         if (sujet == null) return null;
+        var labo = sujet.getProfesseur() == null ? null : sujet.getProfesseur().getLabo();
         return SujetResponse.builder()
+                .laboId(labo == null ? null : labo.getId())
+                .cedId(labo == null || labo.getCed() == null ? null : labo.getCed().getId())
+                .laboratoire(labo == null ? null : labo.getNomLaboratoire())
+                .cedTitre(labo == null || labo.getCed() == null ? null : labo.getCed().getTitre())
+                .dateDepot(sujet.getDateDepot())
                 .id(sujet.getId())
                 .titre(sujet.getTitre())
                 .description(sujet.getDescription())
@@ -122,6 +128,7 @@ public class DtoMapperService {
                 .id(postuler.getId())
                 .pathFile(postuler.getPathFile())
                 .confirmed(postuler.getConfirmed())
+                .selected(postuler.getSelected())
                 .sujet(toSujetResponse(postuler.getSujet()))
                 .candidat(toCandidatResponse(postuler.getCandidat()))
                 .build();
@@ -154,7 +161,7 @@ public class DtoMapperService {
         return AnnexeResponse.builder()
                 .typeAnnexe(annexe.getTypeAnnexe())
                 .titre(annexe.getTitre())
-                .pathFile(annexe.getPathFile())
+                .pathFile(annexe.getPathFile()==null ? null : "/api/candidat/parcours/"+annexe.getDiplome().getId()+"/annexes/"+annexe.getTypeAnnexe())
                 .build();
     }
 
@@ -224,6 +231,8 @@ public class DtoMapperService {
                 .decision(examiner.getDecision())
                 .commission(examiner.getCommission() != null ? examiner.getCommission().getId() : null)
                 .candidat(toCandidatResponse(examiner.getCandidat()))
+                .valider(examiner.getValider())
+                .transmis(examiner.getTransmisProf()!=null)
                 .publier(examiner.getPublier())
                 .build();
     }

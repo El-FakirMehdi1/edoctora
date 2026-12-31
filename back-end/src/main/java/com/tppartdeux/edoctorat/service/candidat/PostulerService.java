@@ -42,8 +42,10 @@ public class PostulerService {
         return postulerRepository.findByCandidat_CneAndSujet_Id(cne, sujetId);
     }
 
-    public List<PostulerJoinedResponse> getCandidatsJoinedData() {
-        List<PostulerJoinedResponse> result = postulerRepository.findAll().stream().map(postuler -> {
+    public List<PostulerJoinedResponse> getCandidatsJoinedData(java.util.function.Predicate<com.tppartdeux.edoctorat.model.professeur.Sujet> autorise) {
+        List<PostulerJoinedResponse> result = postulerRepository.findAll().stream()
+                .filter(p -> p.getSujet() != null && autorise.test(p.getSujet()))
+                .map(postuler -> {
             String cne = postuler.getCandidat().getCne();
             String nom = (postuler.getCandidat().getUser() != null) ? postuler.getCandidat().getUser().getLastName() : null;
             String prenom = (postuler.getCandidat().getUser() != null) ? postuler.getCandidat().getUser().getFirstName() : null;
@@ -71,6 +73,7 @@ public class PostulerService {
                     .cne(cne)
                     .nom(nom)
                     .prenom(prenom)
+                    .sujetId(postuler.getSujet().getId())
                     .sujetPostule(sujetTitre)
                     .directeurNom(directeurNom)
                     .directeurPrenom(directeurPrenom)
@@ -80,7 +83,6 @@ public class PostulerService {
                     .build();
         }).collect(Collectors.toList());
 
-        System.out.println("getCandidatsJoinedData returned: " + result);
         return result;
     }
 

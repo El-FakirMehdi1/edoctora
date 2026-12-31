@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { 
-  Users, 
-  BookOpen, 
-  FileText, 
-  Download, 
-  GraduationCap, 
+import {
+  Users,
+  BookOpen,
+  FileText,
+  Download,
+  GraduationCap,
   Search,
   UserCheck
 } from 'lucide-react';
@@ -54,7 +54,7 @@ const DirecteurCed = () => {
   const [activeTab, setActiveTab] = useState<'candidats' | 'sujets' | 'resultats' | 'inscrits'>('candidats');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
-  
+
   // State for data - using proper types
   const [candidats, setCandidats] = useState<ExaminerResponse[]>([]);
   const [sujets, setSujets] = useState<Sujet[]>([]);
@@ -70,15 +70,15 @@ const DirecteurCed = () => {
       console.log('Calling getCedCandidats...');
       const candidatsResponse = await apiClient.get<ResultDTO<ExaminerResponse>>('/api/get-ced-candidats/');
       setCandidats(candidatsResponse.data.results || []);
-      
+
       // Fetch sujets - backend returns ResultDTO<SujetResponse>
       const sujetsResponse = await apiClient.get<ResultDTO<Sujet>>('/api/get-ced-sujets/');
       setSujets(sujetsResponse.data.results || []);
-      
+
       // Fetch resultats (published examiners) - backend returns ResultDTO<ExaminerResponse>
       const resultatsResponse = await apiClient.get<ResultDTO<ExaminerResponse>>('/api/get-ced-resultats/');
       setResultats(resultatsResponse.data.results || []);
-      
+
       // Fetch inscrits - backend returns ResultDTO<InscriptionResponse>
       const inscritsResponse = await apiClient.get<ResultDTO<Inscription>>('/api/get-ced-inscriptions/');
       setInscrits(inscritsResponse.data.results || []);
@@ -323,8 +323,8 @@ const DirecteurCed = () => {
                             <TableCell className="max-w-xs truncate">{sujet.description}</TableCell>
                             <TableCell>{sujet.professeur ? `${sujet.professeur.nom} ${sujet.professeur.prenom}` : '-'}</TableCell>
                             <TableCell>
-                              {sujet.coDirecteur 
-                                ? `${sujet.coDirecteur.nom} ${sujet.coDirecteur.prenom}` 
+                              {sujet.coDirecteur
+                                ? `${sujet.coDirecteur.nom} ${sujet.coDirecteur.prenom}`
                                 : '-'}
                             </TableCell>
                             <TableCell>{getPublicationBadge(sujet.publier)}</TableCell>

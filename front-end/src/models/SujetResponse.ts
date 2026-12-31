@@ -6,7 +6,7 @@ export interface SujetResponse {
   titre: string;
   description: string;
   motsCles: string;
-  dateDepot: string;
+  dateDepot?: string | null;
   publier: boolean;
   pathFile: string;
   professeur: Professeur;

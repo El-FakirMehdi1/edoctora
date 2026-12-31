@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { ResultatsTab, ResultDTO } from '../components';
 import { ExaminerResponse } from '@/models/ExaminerResponse';
-import apiClient from '@/api/api';
+import apiClient from '@/api/directeurCedService';
 
 const ResultatsPage: React.FC = () => {
   const [resultats, setResultats] = useState<ExaminerResponse[]>([]);
@@ -37,14 +37,14 @@ const ResultatsPage: React.FC = () => {
   );
 
   // Statistics calculations
-  const acceptedCount = resultats.filter(r => 
-    r.decision?.toLowerCase() === 'accepte' || 
-    r.decision?.toLowerCase() === 'accepté' || 
+  const acceptedCount = resultats.filter(r =>
+    r.decision?.toLowerCase() === 'accepte' ||
+    r.decision?.toLowerCase() === 'accepté' ||
     r.decision?.toLowerCase() === 'admis'
   ).length;
-  
-  const refusedCount = resultats.filter(r => 
-    r.decision?.toLowerCase() === 'refuse' || 
+
+  const refusedCount = resultats.filter(r =>
+    r.decision?.toLowerCase() === 'refuse' ||
     r.decision?.toLowerCase() === 'refusé'
   ).length;
 

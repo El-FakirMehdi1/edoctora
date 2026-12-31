@@ -3,7 +3,8 @@ export interface PostulerJoinedResponse {
   cne: string;
   nom: string;
   prenom: string;
-  sujetPostule: string;
+  sujetId: number;
+    sujetPostule: string;
   directeurNom: string;
   directeurPrenom: string;
   codirecteurNom: string;

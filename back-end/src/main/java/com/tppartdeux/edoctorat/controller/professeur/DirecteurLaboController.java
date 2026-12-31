@@ -34,9 +34,42 @@ import java.util.stream.Collectors;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 @CrossOrigin(origins = { "http://localhost:8081", "http://localhost:3000" })
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('DIRECTEUR_LABO')")
 public class DirecteurLaboController {
+    private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission fenetres;
+
 
     private final SujetService sujetService;
+    private final com.tppartdeux.edoctorat.service.professeur.ImportSujets importSujets;
+    private final com.tppartdeux.edoctorat.service.professeur.InscriptionService inscriptionService;
+
+    @PostMapping(value = "/directeur-labo/sujets/import/", consumes = "multipart/form-data")
+    public ResponseEntity<?> importerSujets(java.security.Principal principal,
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean confirmer) throws java.io.IOException {
+        fenetres.exiger("PROPOSITION");
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null || laboratoireService.findByDirecteur(directeur).isEmpty()) {
+            return ResponseEntity.status(403).build();
+        }
+        if (file.getSize() > 1048576) return ResponseEntity.status(413).build();
+        try {
+            return ResponseEntity.ok(importSujets.importer(directeur, file.getBytes(), confirmer));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/directeur-labo/inscrits/")
+    public ResponseEntity<?> inscritsLabo(java.security.Principal principal) {
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null || laboratoireService.findByDirecteur(directeur).isEmpty()) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.ok(inscriptionService.findAll().stream()
+                .filter(i -> i.getSujet() != null && dirige(directeur, i.getSujet().getProfesseur().getLabo()))
+                .map(dtoMapper::toInscriptionResponse).toList());
+    }
     private final CommissionService commissionService;
     private final ProfesseurService professeurService;
     private final LaboratoireService laboratoireService;
@@ -70,28 +103,32 @@ public class DirecteurLaboController {
                 ));
             }
 
+            if (laboratoireService.findByDirecteur(professeur).isEmpty()) return ResponseEntity.status(403).build();
             DirecteurLaboResponse response = dtoMapper.toDirecteurLaboResponse(professeur);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of(
                 "error", "Internal Server Error",
-                "message", "Error retrieving directeur labo information: " + e.getMessage()
+                "message", "Error retrieving directeur labo information: "
             ));
         }
     }
 
     @GetMapping("/labo-candidats-joined/")
-    public ResponseEntity<List<PostulerJoinedResponse>> getCandidatsJoined(
+    public ResponseEntity<List<PostulerJoinedResponse>> getCandidatsJoined(java.security.Principal principal,
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset) {
         try {
-            List<PostulerJoinedResponse> candidatsJoined = postulerService.getCandidatsJoinedData();
+            Professeur directeur = currentProfessor(principal);
+            if (directeur == null) return ResponseEntity.status(403).build();
+            List<PostulerJoinedResponse> candidatsJoined = postulerService.getCandidatsJoinedData(
+                    sujet -> dirige(directeur, sujet.getProfesseur().getLabo()));
 
             int start = offset != null ? offset : 0;
             int end = limit != null ? Math.min(start + limit, candidatsJoined.size()) : candidatsJoined.size();
 
             List<PostulerJoinedResponse> responses = candidatsJoined.subList(start, end);
-            System.out.println("Responses: " + responses);
+
             return ResponseEntity.ok(responses); // <-- tableau direct
         } catch (Exception e) {
             return ResponseEntity.status(500).build();
@@ -99,12 +136,14 @@ public class DirecteurLaboController {
     }
     // GET /api/sujetslabo/ - Get sujets for labo
     @GetMapping("/sujetslabo/")
-    public ResponseEntity<ResultDTO<SujetResponse>> getSujetsLabo(
+    public ResponseEntity<ResultDTO<SujetResponse>> getSujetsLabo(java.security.Principal principal,
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset) {
         try {
-            // For now return all sujets - in production filter by labo
-            List<Sujet> sujets = sujetService.findAll();
+            Professeur directeur = currentProfessor(principal);
+            if (directeur == null) return ResponseEntity.status(403).build();
+            List<Sujet> sujets = sujetService.findAll().stream()
+                    .filter(sujet -> dirige(directeur, sujet.getProfesseur().getLabo())).toList();
 
             int start = offset != null ? offset : 0;
             int end = limit != null ? Math.min(start + limit, sujets.size()) : sujets.size();
@@ -121,24 +160,46 @@ public class DirecteurLaboController {
 
     // POST /api/sujetslabo/ - Create sujet for labo
     @PostMapping("/sujetslabo/")
-    public ResponseEntity<SujetResponse> createSujetLabo(
+    public ResponseEntity<SujetResponse> createSujetLabo(java.security.Principal principal,
             @RequestBody Sujet sujet) {
+        fenetres.exiger("PROPOSITION");
         try {
+            if (!autoriserSujet(currentProfessor(principal), sujet)) return ResponseEntity.status(403).build();
+            sujet.setId(null);
+            sujet.setPublier(false);
             Sujet created = sujetService.create(sujet);
             return new ResponseEntity<>(dtoMapper.toSujetResponse(created), HttpStatus.CREATED);
         } catch (Exception e) {
             return ResponseEntity.status(400).build();
         }
     }
-    
+
+    private boolean autoriserSujet(Professeur directeur, Sujet sujet) {
+        if (sujet.getProfesseur() == null || sujet.getFormationDoctorale() == null
+                || sujet.getTitre() == null || sujet.getTitre().isBlank() || sujet.getTitre().length() > 255) return false;
+        Professeur prof = professeurService.findById(sujet.getProfesseur().getId()).orElseThrow();
+        if (!dirige(directeur, prof.getLabo())) return false;
+        sujet.setProfesseur(prof);
+        sujet.setFormationDoctorale(formationDoctoraleService.findById(sujet.getFormationDoctorale().getId()).orElseThrow());
+        if (sujet.getFormationDoctorale().getCed() == null || prof.getLabo().getCed() == null
+                || !sujet.getFormationDoctorale().getCed().getId().equals(prof.getLabo().getCed().getId())) return false;
+        if (sujet.getCoDirecteur() != null) {
+            Professeur co = professeurService.findById(sujet.getCoDirecteur().getId()).orElseThrow();
+            if (co.getId().equals(prof.getId()) || co.getLabo() == null || !prof.getLabo().getId().equals(co.getLabo().getId())) return false;
+            sujet.setCoDirecteur(co);
+        }
+        return true;
+    }
+
     // GET /api/sujetslabo/{id}/ - Get sujet for labo
     @GetMapping("/sujetslabo/{id}/")
-    public ResponseEntity<SujetResponse> getSujetLabo(@PathVariable Long id) {
+    public ResponseEntity<SujetResponse> getSujetLabo(@PathVariable Long id, java.security.Principal principal) {
         try {
             Sujet sujet = sujetService.findById(id).orElse(null);
             if (sujet == null) {
                 return ResponseEntity.notFound().build();
             }
+            if (!dirige(currentProfessor(principal), sujet.getProfesseur().getLabo())) return ResponseEntity.status(403).build();
             return ResponseEntity.ok(dtoMapper.toSujetResponse(sujet));
         } catch (Exception e) {
             return ResponseEntity.status(401).build();
@@ -146,10 +207,20 @@ public class DirecteurLaboController {
     }
     // PUT /api/sujetslabo/{id}/ - Update sujet for labo
     @PutMapping("/sujetslabo/{id}/")
-    public ResponseEntity<SujetResponse> updateSujetLabo(
+    public ResponseEntity<SujetResponse> updateSujetLabo(java.security.Principal principal,
             @PathVariable Long id,
             @RequestBody Sujet sujetData) {
+        fenetres.exiger("PROPOSITION");
         try {
+            Professeur directeur = currentProfessor(principal);
+            Sujet avant = sujetService.findById(id).orElseThrow();
+            if (!dirige(directeur, avant.getProfesseur().getLabo()) || !autoriserSujet(directeur, sujetData)) {
+                return ResponseEntity.status(403).build();
+            }
+            if (Boolean.TRUE.equals(avant.getPublier()) || !postulerService.findBySujet(avant).isEmpty()) {
+                return ResponseEntity.status(409).build();
+            }
+            sujetData.setPublier(false);
             Sujet updated = sujetService.update(id, sujetData);
             return ResponseEntity.ok(dtoMapper.toSujetResponse(updated));
         } catch (Exception e) {
@@ -159,8 +230,14 @@ public class DirecteurLaboController {
 
     // DELETE /api/sujetslabo/{id}/ - Delete sujet for labo
     @DeleteMapping("/sujetslabo/{id}/")
-    public ResponseEntity<Void> deleteSujetLabo(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteSujetLabo(@PathVariable Long id, java.security.Principal principal) {
+        fenetres.exiger("PROPOSITION");
         try {
+            Sujet avant = sujetService.findById(id).orElseThrow();
+            if (!dirige(currentProfessor(principal), avant.getProfesseur().getLabo())) return ResponseEntity.status(403).build();
+            if (Boolean.TRUE.equals(avant.getPublier()) || !postulerService.findBySujet(avant).isEmpty()) {
+                return ResponseEntity.status(409).build();
+            }
             sujetService.delete(id);
             return ResponseEntity.noContent().build();
         } catch (Exception e) {
@@ -172,14 +249,17 @@ public class DirecteurLaboController {
     @GetMapping("/commission/")
     public ResponseEntity<ResultDTO<CommissionResponse>> getCommissions(
             @RequestParam(required = false) Integer limit,
-            @RequestParam(required = false) Integer offset) {
-        List<Commission> commissions = commissionService.findAll();
+            @RequestParam(required = false) Integer offset, java.security.Principal principal) {
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null) return ResponseEntity.status(403).build();
+        List<Commission> commissions = laboratoireService.findByDirecteur(directeur).stream()
+                .flatMap(labo -> commissionService.findByLabo(labo).stream()).toList();
 
-        int start = offset != null ? offset : 0;
-        int end = limit != null ? Math.min(start + limit, commissions.size()) : commissions.size();
+        int start = offset == null ? 0 : Math.min(Math.max(0, offset), commissions.size());
+        int end = limit == null ? commissions.size() : start + Math.min(Math.max(0, limit), commissions.size() - start);
 
         List<CommissionResponse> responses = commissions.subList(start, end).stream()
-                .map(c -> dtoMapper.toCommissionResponse(c, Collections.emptyList(), Collections.emptyList()))
+                .map(this::commissionResponse)
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(ResultDTO.of(responses, commissions.size(), null, null));
@@ -187,13 +267,27 @@ public class DirecteurLaboController {
 
 
     @GetMapping("/commission/{id}/")
-    public ResponseEntity<?> getCommissionById(@PathVariable Long id) {
+    public ResponseEntity<?> getCommissionById(@PathVariable Long id, java.security.Principal principal) {
 
         Commission commission = commissionService.findById(id).orElse(null);
-
         if (commission == null) {
             return ResponseEntity.notFound().build();
         }
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null || commission.getLabo() == null || commission.getLabo().getDirecteur() == null
+                || !directeur.getId().equals(commission.getLabo().getDirecteur().getId())) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.ok(commissionResponse(commission));
+    }
+
+    private Professeur currentProfessor(java.security.Principal principal) {
+        if (principal == null) return null;
+        return userService.findByUsername(principal.getName())
+                .flatMap(professeurService::findByUser).orElse(null);
+    }
+
+    private CommissionResponse commissionResponse(Commission commission) {
 
         List<Professeur> participants =
                 commissionProfesseurRepository.findByCommission(commission)
@@ -201,36 +295,31 @@ public class DirecteurLaboController {
                         .map(CommissionProfesseurs::getProfesseur)
                         .collect(Collectors.toList());
 
-        List<Sujet> sujets =
-                examinerService.findByCommission(commission)
-                        .stream()
-                        .map(Examiner::getSujet)
-                        .distinct()
-                        .collect(Collectors.toList());
+        List<Sujet> sujets = commissionService.sujets(commission, examinerService.findByCommission(commission));
 
-        CommissionResponse response =
-                dtoMapper.toCommissionResponse(commission, participants, sujets);
-
-        return ResponseEntity.ok(response);
+        return dtoMapper.toCommissionResponse(commission, participants, sujets);
     }
 
 
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/commission/{id}/valider/")
-    public ResponseEntity<?> validerCommission(@PathVariable Long id) {
+    public ResponseEntity<?> validerCommission(@PathVariable Long id, java.security.Principal principal) {
 
         try {
-            Commission commission = commissionService.valider(id);
+            if (principal == null) return ResponseEntity.status(401).build();
+            Professeur directeur = currentProfessor(principal);
+            if (directeur == null) return ResponseEntity.status(403).build();
+            var avant = commissionService.verrouiller(id).orElseThrow();
+            if (!dirige(directeur,avant.getLabo())) return ResponseEntity.status(403).build();
+            if (!fenetres.contient("ENTRETIENS",avant.getDateCommission(),avant.getHeure()))
+                return ResponseEntity.status(409).body(Map.of("message","Entretien hors calendrier"));
+            Commission commission = commissionService.valider(id, directeur.getId());
 
-            return ResponseEntity.ok(
-                    dtoMapper.toCommissionResponse(
-                            commission,
-                            Collections.emptyList(),
-                            Collections.emptyList()
-                    )
-            );
+            return ResponseEntity.ok(commissionResponse(commission));
 
         } catch (RuntimeException e) {
+            if (e instanceof SecurityException) return ResponseEntity.status(403).build();
 
             return ResponseEntity.badRequest().body(
                     Map.of("error", e.getMessage())
@@ -239,211 +328,92 @@ public class DirecteurLaboController {
     }
 
 
-    // POST /api/commission/ - Create commission
-    @PostMapping("/commission/")
-    public ResponseEntity<CommissionResponse> createCommission(@RequestBody Map<String, Object> body) {
-        try {
-            Commission commission = new Commission();
-            if (body.containsKey("dateCommission")) {
-                commission.setDateCommission(LocalDate.parse(body.get("dateCommission").toString()));
-            }
-            if (body.containsKey("heure")) {
-                commission.setHeure(LocalTime.parse(body.get("heure").toString()));
-            }
-            if (body.containsKey("lieu")) {
-                commission.setLieu((String) body.get("lieu"));
-            }
-            if (body.containsKey("labo")) {
-                Long laboId = Long.valueOf(body.get("labo").toString());
-                laboratoireService.findById(laboId).ifPresent(commission::setLabo);
-            }
-
-            Commission created = commissionService.create(commission);
-            return new ResponseEntity<>(
-                    dtoMapper.toCommissionResponse(created, Collections.emptyList(), Collections.emptyList()),
-                    HttpStatus.CREATED);
-        } catch (Exception e) {
-            return ResponseEntity.status(400).build();
+    private List<Long> ids(Map<String, Object> body, String key) {
+        if (!(body.getOrDefault(key, List.of()) instanceof List<?> values)) {
+            throw new IllegalArgumentException("Liste invalide");
         }
+        return values.stream().map(value -> Long.valueOf(value.toString())).distinct().toList();
     }
 
-    // POST /api/commission-with-details/ - Create commission with full details
+    private boolean dirige(Professeur directeur, Laboratoire labo) {
+        return directeur != null && labo != null && labo.getDirecteur() != null
+                && directeur.getId().equals(labo.getDirecteur().getId());
+    }
 
-    @PostMapping("/commission-with-details/")
-    public ResponseEntity<?> createCommissionWithDetails(
-            @RequestBody Map<String, Object> body) {
+    private record Composition(List<Professeur> participants, List<Sujet> sujets) {}
 
+    private Composition composition(Map<String, Object> body, Laboratoire labo) {
+        List<Sujet> sujets = new java.util.ArrayList<>();
+        List<Long> membres = new java.util.ArrayList<>(ids(body, "participantIds"));
+        for (Long id : ids(body, "sujetIds")) {
+            Sujet sujet = sujetService.findById(id).orElseThrow();
+            Professeur responsable = sujet.getProfesseur();
+            if (responsable.getLabo() == null || !labo.getId().equals(responsable.getLabo().getId())) {
+                throw new SecurityException();
+            }
+            sujets.add(sujet);
+            if (!membres.contains(responsable.getId())) membres.add(responsable.getId());
+        }
+        List<Professeur> participants = new java.util.ArrayList<>();
+        for (Long id : membres) {
+            Professeur membre = professeurService.findById(id).orElseThrow();
+            if (membre.getLabo() == null || !labo.getId().equals(membre.getLabo().getId())) {
+                throw new SecurityException();
+            }
+            participants.add(membre);
+        }
+        if (sujets.isEmpty() || participants.isEmpty()) throw new IllegalArgumentException("Composition vide");
+        return new Composition(participants, sujets);
+    }
+
+    @PostMapping({"/commission/", "/commission-with-details/"})
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<?> createCommission(@RequestBody Map<String, Object> body,
+                                               java.security.Principal principal) {
         try {
-            // 1. Validate required fields
-            if (!body.containsKey("dateCommission")
-                    || !body.containsKey("heure")
-                    || !body.containsKey("lieu")
-                    || !body.containsKey("labo")) {
-
-                return ResponseEntity.status(400).body(Map.of(
-                        "error", "Missing required fields",
-                        "message", "dateCommission, heure, lieu, and labo are required"
-                ));
-            }
-
-            // 2. Create the commission
+            Laboratoire labo = laboratoireService.findById(Long.valueOf(body.get("labo").toString())).orElse(null);
+            if (!dirige(currentProfessor(principal), labo)) return ResponseEntity.status(403).build();
             Commission commission = new Commission();
-
-            commission.setDateCommission(
-                    LocalDate.parse(body.get("dateCommission").toString())
-            );
-
-            commission.setHeure(
-                    LocalTime.parse(body.get("heure").toString())
-            );
-
-            commission.setLieu((String) body.get("lieu"));
-
-            // 3. Find and validate laboratory
-            Long laboId = Long.valueOf(body.get("labo").toString());
-
-            Laboratoire labo = laboratoireService.findById(laboId).orElse(null);
-
-            if (labo == null) {
-                return ResponseEntity.status(400).body(Map.of(
-                        "error", "Invalid laboratory ID",
-                        "message", "Laboratoire avec l'ID " + laboId
-                                + " n'existe pas. Veuillez vérifier votre configuration."
-                ));
-            }
-
             commission.setLabo(labo);
+            commission.setDateCommission(LocalDate.parse(body.get("dateCommission").toString()));
+            commission.setHeure(LocalTime.parse(body.get("heure").toString()));
+            commission.setLieu(body.get("lieu").toString().trim());
+            if (!fenetres.contient("ENTRETIENS",commission.getDateCommission(),commission.getHeure()))
+                return ResponseEntity.status(409).body(Map.of("message","Entretien hors calendrier"));
+            if (commission.getLieu().isBlank()) return ResponseEntity.badRequest().build();
 
-            Commission createdCommission = commissionService.create(commission);
-
-            // 4. Add professors as participants
-            if (body.containsKey("participantIds")) {
-
-                @SuppressWarnings("unchecked")
-                List<Integer> participantIds =
-                        (List<Integer>) body.get("participantIds");
-
-                for (Integer profId : participantIds) {
-
-                    professeurService.findById(profId.longValue()).ifPresent(prof -> {
-
-                        CommissionProfesseurs cp = CommissionProfesseurs.builder()
-                                .commission(createdCommission)
-                                .professeur(prof)
-                                .build();
-
-                        commissionProfesseurRepository.save(cp);
-                    });
-                }
+            Composition selection = composition(body, labo);
+            commission.getSujets().addAll(selection.sujets());
+            List<Professeur> participants = selection.participants();
+            Commission created = commissionService.create(commission);
+            for (Professeur membre : participants) {
+                commissionProfesseurRepository.save(CommissionProfesseurs.builder()
+                        .commission(created).professeur(membre).build());
             }
-
-            // 5. Create examiners for selected candidates and subjects
-            if (body.containsKey("sujetIds")
-                    && body.containsKey("candidatCnes")) {
-
-                @SuppressWarnings("unchecked")
-                List<Integer> sujetIds =
-                        (List<Integer>) body.get("sujetIds");
-
-                @SuppressWarnings("unchecked")
-                List<String> candidatCnes =
-                        (List<String>) body.get("candidatCnes");
-
-                for (String cne : candidatCnes) {
-
-                    // Get all applications of this candidate
-                    List<Postuler> postulations =
-                            postulerService.findAllByCandidatCne(cne);
-
-                    for (Postuler postuler : postulations) {
-
-                        Integer sujetId =
-                                postuler.getSujet().getId().intValue();
-
-                        // Only keep subjects selected for this commission
-                        if (sujetIds.contains(sujetId)) {
-
-                            // Create examiner
-                            Examiner examiner = Examiner.builder()
-                                    .commission(createdCommission)
-                                    .sujet(postuler.getSujet())
-                                    .candidat(postuler.getCandidat())
-                                    .noteDossier(0.0f)
-                                    .noteEntretien(0)
-                                    .decision("")
-                                    .publier(false)
-                                    .valider(false)
-                                    .build();
-
-                            examinerService.create(examiner);
-                        }
-                    }
-                }
-            }
-
-            // 6. Get participants for response
-            List<Professeur> participants =
-                    commissionProfesseurRepository.findByCommission(createdCommission)
-                            .stream()
-                            .map(CommissionProfesseurs::getProfesseur)
-                            .collect(Collectors.toList());
-
-            // 7. Get subjects for response
-            List<Sujet> sujets =
-                    examinerService.findByCommission(createdCommission)
-                            .stream()
-                            .map(Examiner::getSujet)
-                            .distinct()
-                            .collect(Collectors.toList());
-
-            // 8. Return created commission
-            return new ResponseEntity<>(
-                    dtoMapper.toCommissionResponse(
-                            createdCommission,
-                            participants,
-                            sujets
-                    ),
-                    HttpStatus.CREATED
-            );
-
-        } catch (java.time.format.DateTimeParseException e) {
-
-            return ResponseEntity.status(400).body(Map.of(
-                    "error", "Invalid date or time format",
-                    "message", "Format de date ou d'heure invalide. "
-                            + "Utilisez YYYY-MM-DD pour la date et HH:mm pour l'heure."
-            ));
-
-        } catch (NumberFormatException e) {
-
-            return ResponseEntity.status(400).body(Map.of(
-                    "error", "Invalid number format",
-                    "message", "L'ID du laboratoire doit être un nombre valide"
-            ));
-
-        } catch (Exception e) {
-
-            e.printStackTrace();
-
-            return ResponseEntity.status(400).body(Map.of(
-                    "error", "Commission creation failed",
-                    "message", "Erreur lors de la création de la commission: "
-                            + e.getMessage()
-            ));
+            return ResponseEntity.status(201).body(dtoMapper.toCommissionResponse(
+                    created, participants, created.getSujets()));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(403).build();
+        } catch (java.time.DateTimeException | IllegalArgumentException | java.util.NoSuchElementException | NullPointerException e) {
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return ResponseEntity.badRequest().body(Map.of("message", "Données de commission invalides"));
         }
     }
 
     // PUT /api/commission/{id}/ - Update commission
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/commission/{id}/")
-    public ResponseEntity<CommissionResponse> updateCommission(
+    public ResponseEntity<CommissionResponse> updateCommission(java.security.Principal principal,
             @PathVariable Long id,
             @RequestBody Map<String, Object> body) {
         try {
-            Commission existing = commissionService.findById(id).orElse(null);
+            Commission existing = commissionService.verrouiller(id).orElse(null);
             if (existing == null) {
                 return ResponseEntity.notFound().build();
             }
 
+            if (!dirige(currentProfessor(principal), existing.getLabo())) return ResponseEntity.status(403).build();
+            if (existing.getStatut() != StatutCommission.EN_ATTENTE) return ResponseEntity.status(409).build();
             if (body.containsKey("dateCommission")) {
                 existing.setDateCommission(LocalDate.parse(body.get("dateCommission").toString()));
             }
@@ -454,31 +424,69 @@ public class DirecteurLaboController {
                 existing.setLieu((String) body.get("lieu"));
             }
 
+            if (!fenetres.contient("ENTRETIENS",existing.getDateCommission(),existing.getHeure()))
+                throw new IllegalArgumentException("Entretien hors calendrier");
+            if (existing.getLieu() == null || existing.getLieu().isBlank()) throw new IllegalArgumentException();
+            if (body.containsKey("participantIds") || body.containsKey("sujetIds")) {
+                if (!body.containsKey("participantIds") || !body.containsKey("sujetIds")) throw new IllegalArgumentException();
+                if (!examinerService.findByCommission(existing).isEmpty()) {
+                    org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+                    return ResponseEntity.status(409).build();
+                }
+                Composition selection = composition(body, existing.getLabo());
+                existing.getSujets().clear();
+                existing.getSujets().addAll(selection.sujets());
+                var anciens = commissionProfesseurRepository.findByCommission(existing);
+                commissionProfesseurRepository.deleteAll(anciens);
+                commissionProfesseurRepository.flush();
+                for (Professeur p : selection.participants()) {
+                    commissionProfesseurRepository.save(CommissionProfesseurs.builder()
+                            .commission(existing).professeur(p).build());
+                }
+            }
             Commission updated = commissionService.update(id, existing);
             return ResponseEntity
-                    .ok(dtoMapper.toCommissionResponse(updated, Collections.emptyList(), Collections.emptyList()));
-        } catch (Exception e) {
-            return ResponseEntity.notFound().build();
+                    .ok(commissionResponse(updated));
+        } catch (RuntimeException e) {
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            if (e instanceof SecurityException) return ResponseEntity.status(403).build();
+            if (e instanceof java.util.NoSuchElementException) return ResponseEntity.notFound().build();
+            if (e instanceof java.time.DateTimeException || e instanceof IllegalArgumentException) return ResponseEntity.badRequest().build();
+            throw e;
         }
     }
 
     // DELETE /api/commission/{id}/ - Delete commission
+    @org.springframework.transaction.annotation.Transactional
     @DeleteMapping("/commission/{id}/")
-    public ResponseEntity<Void> deleteCommission(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteCommission(@PathVariable Long id, java.security.Principal principal) {
         try {
+            Commission target = commissionService.verrouiller(id).orElseThrow();
+            if (!dirige(currentProfessor(principal), target.getLabo())) return ResponseEntity.status(403).build();
+            if (target.getStatut() != StatutCommission.EN_ATTENTE || !examinerService.findByCommission(target).isEmpty()) {
+                return ResponseEntity.status(409).build();
+            }
             commissionService.delete(id);
             return ResponseEntity.noContent().build();
-        } catch (Exception e) {
-            return ResponseEntity.notFound().build();
+        } catch (RuntimeException e) {
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            if (e instanceof SecurityException) return ResponseEntity.status(403).build();
+            if (e instanceof java.util.NoSuchElementException) return ResponseEntity.notFound().build();
+            if (e instanceof java.time.DateTimeException || e instanceof IllegalArgumentException) return ResponseEntity.badRequest().build();
+            throw e;
         }
     }
 
     // GET /api/labo_professeur/ - Get professeurs in labo
     @GetMapping("/labo_professeur/")
     public ResponseEntity<ResultDTO<ProfesseurResponse>> getLaboProfesseurs(
+            java.security.Principal principal,
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset) {
-        List<Professeur> professeurs = professeurService.findAll();
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null) return ResponseEntity.status(403).build();
+        List<Professeur> professeurs = professeurService.findAll().stream()
+                .filter(p -> dirige(directeur, p.getLabo())).toList();
 
         int start = offset != null ? offset : 0;
         int end = limit != null ? Math.min(start + limit, professeurs.size()) : professeurs.size();
@@ -490,12 +498,66 @@ public class DirecteurLaboController {
         return ResponseEntity.ok(ResultDTO.of(responses, professeurs.size(), null, null));
     }
 
+    @GetMapping("/labo/pv/laboratoires/")
+    public ResponseEntity<?> laboratoiresPv(java.security.Principal principal) {
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null) return ResponseEntity.status(403).build();
+        var labos = laboratoireService.findByDirecteur(directeur);
+        if (labos.isEmpty()) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(labos.stream().map(l -> java.util.Map.of(
+                "id", l.getId(), "nom", l.getNomLaboratoire())).toList());
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @GetMapping(value = {"/labo/pv/", "/directeur-labo/pv-global/"}, produces = "application/pdf")
+    public ResponseEntity<byte[]> pvGlobal(java.security.Principal principal, @RequestParam(required = false) Long laboId) throws java.io.IOException {
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null) return ResponseEntity.status(403).build();
+        List<com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.Section> sections = new java.util.ArrayList<>();
+        var labos = laboratoireService.findByDirecteur(directeur);
+        if (laboId != null) labos = labos.stream().filter(l -> laboId.equals(l.getId())).toList();
+        if (labos.isEmpty()) return ResponseEntity.status(403).build();
+        if (labos.size() != 1) return ResponseEntity.status(409).build();
+        java.util.Set<Long> inclus = new java.util.HashSet<>();
+        for (Laboratoire labo : labos) {
+            for (Commission commission : commissionService.findByLabo(labo)) {
+                var membres = commissionProfesseurRepository.findByCommission(commission).stream()
+                        .map(CommissionProfesseurs::getProfesseur).toList();
+                var examens = examinerService.findByCommission(commission);
+                for (Sujet sujet : commissionService.sujets(commission, examens)) {
+                    if (!dirige(directeur, sujet.getProfesseur().getLabo())) continue;
+                    if (examens.stream().noneMatch(e -> sujet.getId().equals(e.getSujet().getId()) && e.valideLabo())) continue;
+                    sections.add(new com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.Section(commission, sujet, membres,
+                            examens.stream().filter(e -> e.getCommission() != null && commission.getId().equals(e.getCommission().getId()))
+                                    .filter(e -> e.getSujet() != null && sujet.getId().equals(e.getSujet().getId()))
+                                    .filter(Examiner::valideLabo)
+                                    .filter(e -> inclus.add(e.getId())).toList()));
+                }
+            }
+        }
+        if (sections.isEmpty()) return ResponseEntity.noContent().build();
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).header("Content-Disposition", "attachment; filename=PV-laboratoire.pdf")
+                .body(com.tppartdeux.edoctorat.service.professeur.ProcesVerbal.generer(sections, labos.getFirst()));
+    }
+
+    private List<Examiner> examensLabo(Professeur directeur) {
+        return laboratoireService.findByDirecteur(directeur).stream()
+                .flatMap(labo -> commissionService.findByLabo(labo).stream())
+                .flatMap(commission -> examinerService.findByCommission(commission).stream())
+                .filter(Examiner::transmis)
+                .filter(examen -> examen.getSujet() != null && examen.getSujet().getProfesseur() != null
+                        && dirige(directeur, examen.getSujet().getProfesseur().getLabo()))
+                .toList();
+    }
+
     // GET /api/labo_candidat/ - Get candidats in labo examiners
     @GetMapping("/labo_candidat/")
-    public ResponseEntity<ResultDTO<ExaminerResponse>> getLaboCandidats(
+    public ResponseEntity<ResultDTO<ExaminerResponse>> getLaboCandidats(java.security.Principal principal,
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset) {
-        List<Examiner> examiners = examinerService.findAll();
+        Professeur directeur = currentProfessor(principal);
+        if (directeur == null) return ResponseEntity.status(403).build();
+        List<Examiner> examiners = examensLabo(directeur);
 
         int start = offset != null ? offset : 0;
         int end = limit != null ? Math.min(start + limit, examiners.size()) : examiners.size();
@@ -510,7 +572,7 @@ public class DirecteurLaboController {
     // GET /api/get-sujet-candidat/{id}/ - Get candidats for a sujet
 
     @GetMapping("/get-sujet-candidat/{id}/")
-    public ResponseEntity<ResultDTO<ExaminerResponse>> getSujetCandidats(@PathVariable Long id) {
+    public ResponseEntity<ResultDTO<ExaminerResponse>> getSujetCandidats(@PathVariable Long id, java.security.Principal principal) {
 
         Sujet sujet = sujetService.findById(id).orElse(null);
 
@@ -518,7 +580,7 @@ public class DirecteurLaboController {
             return ResponseEntity.notFound().build();
         }
 
-        // Get candidates who applied for this subject
+        if (!dirige(currentProfessor(principal), sujet.getProfesseur().getLabo())) return ResponseEntity.status(403).build();
         List<Postuler> postulations = postulerService.findBySujet(sujet);
 
         // Convert Postuler to ExaminerResponse
@@ -541,59 +603,28 @@ public class DirecteurLaboController {
 
     // PUT /api/labo_valider_examiner/{id}/ - Validate examiner
     @PutMapping("/labo_valider_examiner/{id}/")
-    public ResponseEntity<ExaminerResponse> validerExaminer(
-            @PathVariable Long id,
-            @RequestBody Map<String, Object> body) {
-        try {
-            Examiner examiner = examinerService.findById(id).orElse(null);
-            if (examiner == null) {
-                return ResponseEntity.notFound().build();
-            }
-
-            if (body.containsKey("valider")) {
-                examiner.setValider((Boolean) body.get("valider"));
-            }
-            if (body.containsKey("decision")) {
-                examiner.setDecision((String) body.get("decision"));
-            }
-
-            Examiner updated = examinerService.update(id, examiner);
-            return ResponseEntity.ok(dtoMapper.toExaminerResponse(updated));
-        } catch (Exception e) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<Void> validerExaminer() {
+        // Seule la consolidation transactionnelle contrôle désormais la section entière.
+        return ResponseEntity.status(409).build();
     }
 
-    // POST /api/convoque-candidat/{id}/ - Send convocation to candidat
-    @PostMapping("/convoque-candidat/{id}/")
-    public ResponseEntity<?> convoqueCandidat(@PathVariable Long id) {
-        try {
-            Examiner examiner = examinerService.findById(id).orElse(null);
-            if (examiner == null) {
-                return ResponseEntity.notFound().build();
-            }
-            // In production, send notification to candidat
-            return ResponseEntity.ok().build();
-        } catch (Exception e) {
-            return ResponseEntity.status(400).build();
-        }
-    }
 
     // GET /api/getAllFormations/ - Get all formations sous form table
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
     @GetMapping("/formations/")
     public ResponseEntity<ResultDTO<FormationDoctoraleResponse>> getAllFormations(
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) Integer offset) {
         try {
             List<FormationDoctorale> formations = formationDoctoraleService.findAll();
-    
+
             int start = offset != null ? offset : 0;
             int end = limit != null ? Math.min(start + limit, formations.size()) : formations.size();
-    
+
             List<FormationDoctoraleResponse> responses = formations.subList(start, end).stream()
                     .map(dtoMapper::toFormationDoctoraleResponse)
                     .collect(Collectors.toList());
-    
+
             return ResponseEntity.ok(ResultDTO.of(responses, formations.size(), null, null));
         } catch (Exception e) {
             return ResponseEntity.status(500).build();

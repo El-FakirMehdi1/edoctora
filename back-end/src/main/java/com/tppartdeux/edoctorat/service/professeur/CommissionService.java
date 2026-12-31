@@ -5,6 +5,8 @@ import com.tppartdeux.edoctorat.model.professeur.Laboratoire;
 import com.tppartdeux.edoctorat.model.professeur.StatutCommission;
 import com.tppartdeux.edoctorat.repository.professeur.CommissionRepository;
 import lombok.RequiredArgsConstructor;
+import com.tppartdeux.edoctorat.model.professeur.Sujet;
+import com.tppartdeux.edoctorat.model.professeur.Examiner;
 import com.tppartdeux.edoctorat.repository.professeur.CommissionProfesseurRepository;
 import com.tppartdeux.edoctorat.model.professeur.CommissionProfesseurs;
 import com.tppartdeux.edoctorat.model.professeur.Professeur;
@@ -25,6 +27,14 @@ public class CommissionService {
     @Autowired
     private final CommissionRepository commissionRepository;
     private final CommissionProfesseurRepository commissionProfesseurRepository;
+
+    public List<Sujet> sujets(Commission commission, List<Examiner> examens) {
+        var sujets = new java.util.LinkedHashMap<Long, Sujet>();
+        commission.getSujets().forEach(s -> sujets.put(s.getId(), s));
+        examens.stream().map(Examiner::getSujet).filter(java.util.Objects::nonNull)
+                .forEach(s -> sujets.putIfAbsent(s.getId(), s));
+        return List.copyOf(sujets.values());
+    }
 
     //CRUD Functions
     // Create
@@ -61,7 +71,7 @@ public class CommissionService {
         commission.setDateCommission(commissionDetails.getDateCommission());
         commission.setLieu(commissionDetails.getLieu());
         commission.setHeure(commissionDetails.getHeure());
-        commission.setLabo(commissionDetails.getLabo());
+
         
         return commissionRepository.save(commission);
     }
@@ -71,7 +81,10 @@ public class CommissionService {
         if (!commissionRepository.existsById(id)) {
             throw new RuntimeException("Commission not found with id: " + id);
         }
-        commissionRepository.deleteById(id);
+        Commission commission = commissionRepository.findById(id).orElseThrow();
+        commissionProfesseurRepository.deleteAll(commissionProfesseurRepository.findByCommission(commission));
+        commissionProfesseurRepository.flush();
+        commissionRepository.delete(commission);
     }
 
     public void deleteAll() {
@@ -91,12 +104,20 @@ public class CommissionService {
                 .toList();
     }
 
-    public Commission valider(Long id) {
+    public Optional<Commission> verrouiller(Long id) {
+        return commissionRepository.verrouiller(id);
+    }
 
-        Commission commission = commissionRepository.findById(id)
-                .orElseThrow(() ->
-                        new RuntimeException("Commission not found"));
+    public Commission valider(Long id, Long directeurId) {
 
+        Commission commission = commissionRepository.verrouiller(id).orElseThrow();
+
+        Laboratoire labo = commission.getLabo();
+        if (directeurId == null || labo == null || labo.getDirecteur() == null
+                || !directeurId.equals(labo.getDirecteur().getId())) {
+            throw new SecurityException("Acces refuse");
+        }
+        if (commission.getStatut() == StatutCommission.VALIDEE) return commission;
         if (commission.getStatut() != StatutCommission.EN_ATTENTE) {
             throw new RuntimeException(
                     "Cette commission n'est pas en attente");

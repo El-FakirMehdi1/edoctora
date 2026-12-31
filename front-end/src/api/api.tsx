@@ -1,3 +1,6 @@
+import { accessForRequest } from './authService';
+import { isTokenExpired } from '@/utils/authUtils';
+import { clearSession } from '@/utils/session';
 import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
@@ -9,23 +12,25 @@ const instance = axios.create({
   withCredentials: false
 });
 
-// Request interceptor
-instance.interceptors.request.use(
-  (config) => {
-    // Try multiple token storage keys for compatibility
-    const token = localStorage.getItem('accessToken') || 
-                  localStorage.getItem('access_token') || 
-                  localStorage.getItem('token');
-    
-    if (token) {
+// La déclaration historique @types/axios ne reconnaît que les promesses de sa propre interface.
+type Configuration = Parameters<Parameters<typeof instance.interceptors.request.use>[0]>[0]
+const requetes = instance.interceptors.request as unknown as {
+  use: (ajouter:(config:Configuration)=>Promise<Configuration>)=>number
+}
+
+requetes.use(
+  async (config) => {
+    const present=localStorage.getItem('accessToken')
+    const token = present ? await accessForRequest() :
+      localStorage.getItem('access_token') || localStorage.getItem('token');
+    if (present && !token) throw new Error("Session expirée, reconnectez-vous.")
+    if (token && !isTokenExpired(token)) {
       config.headers.Authorization = `Bearer ${token}`;
-    } else {
-      console.warn('No authentication token found in localStorage');
+    }
+    if(token && isTokenExpired(token)) {
+      throw new Error("Session expirée. Reconnectez-vous pour continuer.")
     }
     return config;
-  },
-  (error) => {
-    return Promise.reject(error);
   }
 );
 
@@ -40,42 +45,22 @@ instance.interceptors.response.use(
     if (error.response) {
       // The server responded with a status code outside the 2xx range
       const { status } = error.response;
-      
-      if (status === 401 && !originalRequest._retry) {
-        originalRequest._retry = true;
-        
-        try {
-          // For your app, implement a proper token refresh if needed
-          // For now, just redirect to login
-          console.log('Authentication expired. Redirecting to login');
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          window.location.href = '/login';
-          return Promise.reject(error);
-        } catch (refreshError) {
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          window.location.href = '/login';
-          return Promise.reject(refreshError);
-        }
+      if (status === 401 && originalRequest?.headers?.Authorization === "Bearer "+localStorage.getItem("accessToken")) {
+        clearSession();
+        window.location.assign('/login');
+        return Promise.reject(error);
       }
-      
-      // Add specific error handling for different status codes
       switch (status) {
         case 403: {
-          console.error('Access denied. You do not have permission to access this resource.');
-          console.error('Please check if you are logged in and have a valid authentication token.');
+
+
           error.friendlyMessage = "Accès refusé. Veuillez vous connecter pour accéder à cette ressource.";
           // Check if token exists
           const token = localStorage.getItem('accessToken') || 
                         localStorage.getItem('access_token') || 
                         localStorage.getItem('token');
           if (!token) {
-            console.error('No authentication token found. Redirecting to login...');
+
             setTimeout(() => {
               window.location.href = '/login';
             }, 2000);
@@ -93,11 +78,11 @@ instance.interceptors.response.use(
       }
     } else if (error.request) {
       // The request was made but no response was received
-      console.error('No response received from server');
+
       error.friendlyMessage = "Pas de réponse du serveur. Veuillez vérifier votre connexion internet.";
     } else {
       // Something happened in setting up the request
-      console.error('Error setting up request', error.message);
+
       error.friendlyMessage = "Erreur lors de la préparation de la requête.";
     }
     

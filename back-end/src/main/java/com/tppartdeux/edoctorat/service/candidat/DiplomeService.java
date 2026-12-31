@@ -48,6 +48,15 @@ public class DiplomeService {
         return diplomeRepository.findByCandidat(candidat);
     }
 
+    /** Les deux parcours proposés par le formulaire de candidature. */
+    public boolean parcoursComplet(Candidat candidat) {
+        var types = findByCandidat(candidat).stream()
+                .map(Diplome::getType)
+                .collect(java.util.stream.Collectors.toSet());
+        return types.contains("BAC") && (types.contains("INGENIEUR")
+                || types.containsAll(java.util.Set.of("BAC+2", "LICENCE", "MASTER")));
+    }
+
     public List<Diplome> findByCurrentCandidat(String token) {
         return diplomeRepository.findByCandidat(getCurrentCandidat(token));
     }

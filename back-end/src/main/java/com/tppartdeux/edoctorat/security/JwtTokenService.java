@@ -74,12 +74,17 @@ public class JwtTokenService {
     /**
      * Generate refresh token
      */
-    public String generateRefreshToken(String username){
+    public String generateRefreshToken(String username) {
+        return generateRefreshToken(username, java.util.List.of());
+    }
+
+    public String generateRefreshToken(String username, java.util.List<String> roles) {
         Date now = new Date();
         return Jwts.builder()
                 .setIssuedAt(now)
                 .claim("username", username)
                 .claim("token_type", "refresh")
+                .claim("roles", roles)
                 .signWith(key, SignatureAlgorithm.HS256)
                 .setExpiration(new Date(now.getTime() + getRefreshExperationTime()))
                 .compact();
@@ -170,37 +175,33 @@ public class JwtTokenService {
      * Validate token (checks expiration and signature)
      */
 
+    public java.util.Set<String> rolesSignes(String token) {
+        var identites = extractAllClaims(token).get("roles");
+        if (!(identites instanceof java.util.List<?> liste)) return java.util.Set.of();
+        return liste.stream().filter(String.class::isInstance).map(String.class::cast)
+                .map(r -> r.toLowerCase(java.util.Locale.ROOT))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     public boolean validateToken(String token) {
+        return verifierType(token, "access");
+    }
+
+    public boolean validateRefreshToken(String token) {
+        return verifierType(token, "refresh");
+    }
+
+    private boolean verifierType(String token, String attendu) {
         try {
             Claims claims = extractAllClaims(token);
-
-            System.out.println("Current backend time: " + new Date());
-            System.out.println("Token issued at: " + claims.getIssuedAt());
-            System.out.println("Token expires at: " + claims.getExpiration());
-
-            return !claims.getExpiration().before(new Date());
-
-        } catch (io.jsonwebtoken.ExpiredJwtException e) {
-
-            System.out.println("JWT ERROR: Token expired");
-            System.out.println("Backend time: " + new Date());
-            System.out.println("Token expiration: " +
-                    e.getClaims().getExpiration());
-
-            return false;
-
-        } catch (Exception e) {
-            System.out.println("JWT ERROR: " +
-                    e.getClass().getSimpleName());
-
+            return attendu.equals(claims.get("token_type", String.class))
+                    && claims.getExpiration() != null && claims.getExpiration().after(new Date())
+                    && claims.get("username", String.class) != null;
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException e) {
             return false;
         }
     }
 
-
-    /**
-     * Extract all claims from token
-     */
     private Claims extractAllClaims(String token) {
         return Jwts.parserBuilder()
                 .setSigningKey(key)

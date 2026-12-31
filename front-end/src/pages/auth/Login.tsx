@@ -1,3 +1,4 @@
+import { clearSession } from '@/utils/session';
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -10,11 +11,7 @@ import { toast } from 'sonner';
 import { API_BASE_URL, GOOGLE_CLIENT_ID, UNIFIED_LOGIN_ENDPOINT, GOOGLE_OAUTH_ENDPOINT } from '@/config/auth';
 import { getUserRoleFromToken, isTokenExpired } from '@/utils/authUtils';
 
-declare global {
-  interface Window {
-    google: any;
-  }
-}
+
 
 import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
 
@@ -41,9 +38,11 @@ const Login = () => {
 
   // Fonction pour rediriger selon le rôle
   const redirectToDashboard = (userRole: string) => {
-    const role = userRole.toLowerCase();
+    const role = userRole.trim().replace(/^ROLE_/i, "").toLowerCase();
     
-    if (role.includes('directeur_ced') || role === 'ced') {
+    if (role === 'coordonnateur') {
+      navigate('/coordonnateur-dashboard');
+    } else if (role.includes('directeur_ced') || role === 'ced') {
       navigate('/ced-dashboard');
     } else if (role.includes('directeur_labo') || role === 'labo') {
       navigate('/labo-dashboard');
@@ -60,11 +59,24 @@ const Login = () => {
     }
   };
 
-  const handleGoogleSuccess = async (credentialResponse: any) => {
+  const ouvrirSession = (data: { access?: string; refresh?: string; nom?: string; prenom?: string;
+    email?: string; groups?: string[] }) => {
+    if (!data.access || !data.refresh || isTokenExpired(data.access)) throw new Error("Session invalide");
+    const destination = getUserRoleFromToken(data.access);
+    if (!destination) throw new Error("Aucun groupe autorise");
+    clearSession();
+    localStorage.setItem("accessToken", data.access);
+    localStorage.setItem("refreshToken", data.refresh);
+    localStorage.setItem("user", JSON.stringify({ nom: data.nom, prenom: data.prenom, email: data.email,
+      role: destination, groups: data.groups }));
+    redirectToDashboard(destination);
+  };
+
+  const handleGoogleSuccess = async (credentialResponse: { credential?: string }) => {
+    if (!credentialResponse.credential) { toast.error("Jeton Google absent"); return; }
     setIsGoogleLoading(true);
     try {
-      console.log('Google Sign-In response received');
-      
+
       const res = await fetch(`${API_BASE_URL}${GOOGLE_OAUTH_ENDPOINT}`, {
         method: 'POST',
         headers: {
@@ -76,34 +88,7 @@ const Login = () => {
 
       if (res.ok) {
         const data = await res.json();
-        console.log('OAuth response:', data);
-        
-        // Stocker les tokens
-        if (data.access) {
-          localStorage.setItem('accessToken', data.access);
-        }
-        if (data.refresh) {
-          localStorage.setItem('refreshToken', data.refresh);
-        }
-        
-        toast.success('Connexion réussie avec Google !');
-        
-        // Extraire le rôle de l'utilisateur
-        let userRole = null;
-        if (data.role) {
-          userRole = data.role;
-        } else if (data.groups && data.groups.length > 0) {
-          userRole = data.groups[0];
-        } else if (data.authorities && data.authorities.length > 0) {
-          userRole = data.authorities[0];
-        } else if (data.roles && data.roles.length > 0) {
-          userRole = data.roles[0];
-        } else {
-          userRole = 'professeur'; // Default for OAuth users
-        }
-        
-        // Rediriger selon le rôle
-        redirectToDashboard(userRole);
+        ouvrirSession(data);
       } else {
         const errorData = await res.json().catch(() => ({}));
         console.error('OAuth error:', errorData);
@@ -128,7 +113,7 @@ const Login = () => {
   };
 
   const handleGoogleError = () => {
-    console.log('Google Login Failed');
+
     toast.error('Échec de la connexion Google');
     setIsGoogleLoading(false);
   };
@@ -151,33 +136,7 @@ const Login = () => {
 
       if (response.ok) {
         const data = await response.json();
-        
-        // Stocker les tokens
-        if (data.access) {
-          localStorage.setItem('accessToken', data.access);
-        }
-        if (data.refresh) {
-          localStorage.setItem('refreshToken', data.refresh);
-        }
-        
-        toast.success('Connexion réussie !');
-        
-        // Extraire le rôle
-        let userRole = null;
-        if (data.role) {
-          userRole = data.role;
-        } else if (data.groups && data.groups.length > 0) {
-          userRole = data.groups[0];
-        } else if (data.authorities && data.authorities.length > 0) {
-          userRole = data.authorities[0];
-        } else if (data.roles && data.roles.length > 0) {
-          userRole = data.roles[0];
-        } else {
-          userRole = 'candidat';
-        }
-        
-        // Rediriger selon le rôle
-        redirectToDashboard(userRole);
+        ouvrirSession(data);
       } else {
         const errorData = await response.json().catch(() => ({}));
         

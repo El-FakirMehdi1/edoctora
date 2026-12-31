@@ -33,21 +33,23 @@ export interface ConfigResponse {
 }
 
 export interface NotificationResponse {
-  id: number; type?: string, sujet?: { titre: string }; sujetTitre?: string; dateCommission?: string; heure?: string; lieu?: string;
+  id: number; type?: string, sujet?: { id?: number; titre: string }; sujetTitre?: string; dateCommission?: string; heure?: string; lieu?: string;
   commission?: { dateCommission: string; heure: string; lieu: string; };
 }
 
 export interface PostulationResponse {
   id: number;
-  sujet?: { id: number; titre: string; professeur?: { nom: string; prenom: string }; formationDoctorale?: { titre: string; ced?: { titre: string } }; laboratoire?: string; };
+  sujet?: { id: number; titre: string; professeur?: { nom: string; prenom: string }; formationDoctorale?: { id: number; titre: string; ced?: { titre: string } }; laboratoire?: string; };
   sujetId?: number; sujetTitre?: string; professeurNom?: string; professeurPrenom?: string;
   pathFile?: string; confirmed?: boolean; etat?: string; accepted?: boolean; rejected?: boolean; selected?: boolean;
 }
 
 export interface SujetResponse {
+  laboId?: number; cedId?: number;
+  description?: string;
   id: number; titre?: string; intitule?: string; professeurNom?: string; professeurPrenom?: string;
-  professeur?: { nom: string; prenom: string }; formationDoctoraleTitre?: string;
-  formationDoctorale?: { titre: string; ced?: { titre: string } }; cedTitre?: string; laboratoireTitre?: string; laboratoire?: string;
+  professeur?: { id: number; nom: string; prenom: string }; formationDoctoraleTitre?: string;
+  formationDoctorale?: { id: number; titre: string; ced?: { titre: string } }; cedTitre?: string; laboratoireTitre?: string; laboratoire?: string;
 }
 
 const API_BASE = '/api/candidat';

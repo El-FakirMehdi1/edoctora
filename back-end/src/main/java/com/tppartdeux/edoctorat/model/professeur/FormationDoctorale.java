@@ -36,4 +36,11 @@ public class FormationDoctorale {
 
     @Column(length = 10, nullable = false)
     private String etablissementId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "coordonnateur_professeur_id")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Professeur coordonnateur;
 }

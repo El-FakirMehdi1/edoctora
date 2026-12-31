@@ -23,6 +23,22 @@ public class InscriptionService {
 
     //CRUD Functions
     // Create
+    public record Inscrit(Long id, String formation, String cne, String nom, String prenom, String sujet,
+                          String responsable, java.time.LocalDate depot, boolean valider) {}
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<Inscrit> inscritsCoordonnateur(String identifiant) {
+        return inscriptionRepository.inscritsCoordonnateur(identifiant).stream().map(i -> {
+            var candidat = i.getCandidat();
+            var user = candidat.getUser();
+            var sujet = i.getSujet();
+            var responsable = sujet.getProfesseur().getUser();
+            return new Inscrit(i.getId(), sujet.getFormationDoctorale().getTitre(), candidat.getCne(),
+                    user.getLastName(), user.getFirstName(), sujet.getTitre(),
+                    responsable.getFirstName() + " " + responsable.getLastName(), i.getDateDiposeDossier(), Boolean.TRUE.equals(i.getValider()));
+        }).toList();
+    }
+
     public Inscription create(Inscription inscription) {
         return inscriptionRepository.save(inscription);
     }

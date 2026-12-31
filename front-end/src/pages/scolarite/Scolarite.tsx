@@ -129,10 +129,10 @@ const Scolarite: React.FC = () => {
 
   // Filter candidats based on search term
   const filteredCandidats = candidats.filter(candidat =>
-    candidat.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    candidat.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    candidat.cne.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    candidat.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (candidat.nom||"").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (candidat.prenom||"").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (candidat.cne||"").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (candidat.email||"").toLowerCase().includes(searchTerm.toLowerCase()) ||
     (candidat.sujetPostule && candidat.sujetPostule.toLowerCase().includes(searchTerm.toLowerCase())) ||
     (candidat.formationDoctorale && candidat.formationDoctorale.toLowerCase().includes(searchTerm.toLowerCase()))
   );

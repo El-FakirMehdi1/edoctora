@@ -1,5 +1,9 @@
 package com.tppartdeux.edoctorat.controller.professeur;
 
+import com.tppartdeux.edoctorat.repository.professeur.ExaminerRepository;
+import com.tppartdeux.edoctorat.repository.professeur.FormationDoctoraleRepository;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import com.tppartdeux.edoctorat.dto.ResultDTO;
 import com.tppartdeux.edoctorat.dto.ced.ResultatCedResponse;
 import com.tppartdeux.edoctorat.dto.professeur.*;
@@ -31,6 +35,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('DIRECTEUR_POLE')")
 public class DirecteurPoleController {
 
     private final SujetService sujetService;
@@ -42,12 +47,15 @@ public class DirecteurPoleController {
     private final PostulerService postulerService;
 
     private final ExaminerService examinerService;
+    private final FluxController flux;
+    private final ExaminerRepository examinerRepository;
+    private final FormationDoctoraleRepository formationDoctoraleRepository;
+    private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission periodes;
 
     private final DtoMapperService dtoMapper;
 
     private final DirecteurPoleCalendrierService
             directeurPoleCalendrierService;
-
 
     // =========================================
     // 1. CONSULTER LES CANDIDATS
@@ -75,7 +83,6 @@ public class DirecteurPoleController {
         );
     }
 
-
     // =========================================
     // 2. CONSULTER LES SUJETS
     // =========================================
@@ -100,7 +107,6 @@ public class DirecteurPoleController {
         );
     }
 
-
     // =========================================
     // 3. CONSULTER LES RESULTATS
     // =========================================
@@ -117,29 +123,21 @@ public class DirecteurPoleController {
         List<ResultatCedResponse> resultats =
                 examinerService.findAll()
                         .stream()
+                        .filter(Examiner::visibleAuPole)
                         .map(e -> new ResultatCedResponse(
-
                                 e.getCandidat().getId(),
-
                                 e.getCandidat()
                                         .getUser()
                                         .getLastName(),
-
                                 e.getCandidat()
                                         .getUser()
                                         .getFirstName(),
-
                                 e.getSujet().getTitre(),
-
                                 e.getNoteDossier(),
-
                                 e.getNoteEntretien(),
-
                                 e.getDecision(),
-
                                 e.getPublier(),
-
-                                e.getValider()
+                                e.getValider(), e.getId()
 
                         ))
                         .toList();
@@ -148,7 +146,6 @@ public class DirecteurPoleController {
                 paginer(resultats, limit, offset)
         );
     }
-
 
     // =========================================
     // 4. CONSULTER LES INSCRITS
@@ -177,7 +174,6 @@ public class DirecteurPoleController {
         );
     }
 
-
     // =========================================
     // 5. TELECHARGER LE RAPPORT D'INSCRIPTION
     // =========================================
@@ -198,9 +194,11 @@ public class DirecteurPoleController {
                         .toList();
 
         StringBuilder rapport = new StringBuilder();
+        rapport.append("Date de generation;").append(java.time.LocalDate.now()).append("\n");
+        rapport.append("Inscriptions validees;").append(inscriptions.size()).append("\n\n");
 
         rapport.append(
-                "ID;Nom;Prenom;Sujet;Formation doctorale\n"
+                "ID;Nom;Prenom;Sujet;Formation doctorale;Centre;Laboratoire\n"
         );
 
         for (Inscription inscrit : inscriptions) {
@@ -232,9 +230,17 @@ public class DirecteurPoleController {
                                     .getFormationDoctorale()
                                     .getTitre()
                     ))
+                    .append(";").append(csv(inscrit.getSujet().getFormationDoctorale().getCed().getTitre()))
+                    .append(";").append(csv(inscrit.getSujet().getProfesseur().getLabo() == null ? "" :
+                            inscrit.getSujet().getProfesseur().getLabo().getNomLaboratoire()))
                     .append("\n");
         }
 
+        rapport.append("\nFormation;Inscriptions validees\n");
+        inscriptions.stream().collect(java.util.stream.Collectors.groupingBy(
+                i -> java.util.Objects.toString(i.getSujet().getFormationDoctorale().getTitre(), "-"),
+                java.util.TreeMap::new, java.util.stream.Collectors.counting()))
+                .forEach((formation, nombre) -> rapport.append(csv(formation)).append(";").append(nombre).append("\n"));
         byte[] contenu = rapport.toString()
                 .getBytes(StandardCharsets.UTF_8);
 
@@ -251,23 +257,28 @@ public class DirecteurPoleController {
                 .body(contenu);
     }
 
-
     // =========================================
     // 6. GERER LE CALENDRIER
     // =========================================
 
     // Consulter le calendrier
 
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
     @GetMapping("/professeur/calendrier")
     public ResponseEntity<List<DirecteurPoleCalendrier>> getCalendrier() {
 
         return ResponseEntity.ok(
-                directeurPoleCalendrierService.findAll()
+                directeurPoleCalendrierService.findAll().stream().filter(p -> Boolean.TRUE.equals(p.getDiffuse())).toList()
         );
     }
 
-
     // Ajouter une période
+
+    @GetMapping("/pole/periodes")
+    public List<DirecteurPoleCalendrier> brouillons() { return directeurPoleCalendrierService.findAll(); }
+
+    @PostMapping("/pole/periodes/diffuser")
+    public void diffuser() { directeurPoleCalendrierService.diffuser(); }
 
     @PostMapping("/professeur/calendrier")
     public ResponseEntity<DirecteurPoleCalendrier> ajouterCalendrier(
@@ -283,7 +294,6 @@ public class DirecteurPoleController {
                 .status(HttpStatus.CREATED)
                 .body(nouveau);
     }
-
 
     // Modifier une période
 
@@ -304,7 +314,6 @@ public class DirecteurPoleController {
         return ResponseEntity.ok(modifie);
     }
 
-
     // Supprimer une période
 
     @DeleteMapping("/professeur/calendrier/{id}")
@@ -319,106 +328,180 @@ public class DirecteurPoleController {
         return ResponseEntity.noContent().build();
     }
 
-
-    // =========================================
-    // 7. PUBLIER LA LISTE PRINCIPALE (LP)
     // =========================================
 
-    @PostMapping("/publier-liste-principale/")
-    @Transactional
-    public ResponseEntity<?> publierListePrincipale(
+    public record FormationPublication(Long id, String titre, Long cedId, String cedTitre) {}
+
+    @GetMapping("/pole/publication/formations")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getFormationsPublication(
             Authentication authentication) {
 
         verifierDirecteurPole(authentication);
 
-        int nombre = 0;
+        var formations = formationDoctoraleRepository.findAll().stream()
+                .filter(f -> f.getCed() != null)
+                .map(f -> new FormationPublication(f.getId(), f.getTitre(),
+                        f.getCed().getId(), f.getCed().getTitre()))
+                .toList();
+        return ResponseEntity.ok(formations);
+    }
 
-        List<Examiner> resultats =
-                examinerService.findAll();
+    @GetMapping("/pole/publication/apercu")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getApercuPublication(
+            @RequestParam("cedId")
+            Long cedId,
+            @RequestParam("formationId")
+            Long formationId,
+            @RequestParam("dateDebut")
+            @DateTimeFormat(
+                    iso = DateTimeFormat.ISO.DATE
+            )
+            LocalDate dateDebut,
+            @RequestParam("dateFin")
+            @DateTimeFormat(
+                    iso = DateTimeFormat.ISO.DATE
+            )
+            LocalDate dateFin,
 
-        for (Examiner examiner : resultats) {
+            Authentication authentication) {
 
-            String decision = examiner.getDecision();
+        verifierDirecteurPole(authentication);
 
-            boolean listePrincipale =
-                    "LP".equalsIgnoreCase(decision)
-                            || "accepte".equalsIgnoreCase(decision);
+        verifierFormationPublication(
+                cedId,
+                formationId,
+                dateDebut,
+                dateFin
+        );
 
-            if (listePrincipale
-                    && Boolean.TRUE.equals(examiner.getValider())
-                    && !Boolean.TRUE.equals(examiner.getPublier())) {
+        var evaluations = examinerRepository.findForPublication(formationId, dateDebut, dateFin);
+        var resultats = evaluations.stream().filter(Examiner::visibleAuPole).toList();
 
-                examiner.setPublier(true);
-
-                examinerService.update(
-                        examiner.getId(),
-                        examiner
-                );
-
-                nombre++;
-            }
-        }
+        var lp = resultats.stream().filter(e -> "LP".equals(e.getDecision())).toList();
+        var la = resultats.stream().filter(e -> "LA".equals(e.getDecision())).toList();
 
         return ResponseEntity.ok(
+
                 Map.of(
-                        "message",
-                        nombre + " résultat(s) de la liste principale publié(s)",
-                        "nombrePublies",
-                        nombre
+                        "nombreEvaluations",
+                        evaluations.size(),
+                        "nombreValides",
+                        resultats.size(),
+                        "nombreNonValides",
+                        evaluations.size() - resultats.size(),
+                        "publicationAutorisee",
+                        evaluations.size() == resultats.size() && (!lp.isEmpty() || !la.isEmpty()),
+                        "listePrincipale",
+                        construireListePublication(lp),
+                        "listeAttente",
+                        construireListePublication(la)
                 )
         );
     }
 
+    private void verifierFormationPublication(
+            Long cedId,
+            Long formationId,
+            LocalDate dateDebut,
+            LocalDate dateFin) {
 
-    // =========================================
-    // 8. PUBLIER LA LISTE D'ATTENTE (LA)
-    // =========================================
+        if (dateDebut.isAfter(dateFin)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Période invalide"
+            );
+        }
+
+        FormationDoctorale formation =
+                formationDoctoraleRepository
+                        .findById(formationId)
+                        .orElseThrow(() ->
+
+                                new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND,
+                                        "Formation introuvable"
+                                )
+                        );
+
+        if (formation.getCed() == null || !formation.getCed()
+                .getId()
+                .equals(cedId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Cette formation n'appartient pas à ce CED"
+            );
+        }
+    }
+
+    private List<ResultatPublication> construireListePublication(List<Examiner> resultats) {
+        return resultats.stream().map(e -> {
+            var candidat = e.getCandidat();
+            var user = candidat.getUser();
+            return new ResultatPublication(e.getId(), candidat.getId(), user.getLastName(),
+                    user.getFirstName(), e.getSujet().getTitre(), e.getDecision(),
+                    Boolean.TRUE.equals(e.getValider()), Boolean.TRUE.equals(e.getPublier()));
+        }).toList();
+    }
+
+    public record ResultatPublication(Long id, Long candidatId, String nom, String prenom,
+                                      String sujet, String decision, boolean valider, boolean publier) {}
+
+    private static final class ConflitSujet extends ResponseStatusException {
+        private final String code;
+
+        private ConflitSujet(String code, String message) {
+            super(HttpStatus.CONFLICT, message);
+            this.code = code;
+        }
+    }
+
+    @ExceptionHandler(ConflitSujet.class)
+    public ResponseEntity<Map<String, String>> conflitSujet(ConflitSujet erreur) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("code", erreur.code, "message", erreur.getReason()));
+    }
+
+    private void verifierPublicationSujets() {
+        var periode = periodes.periode("SUJETS").orElseThrow(() -> new ConflitSujet(
+                "SUJETS_NON_DIFFUSEE", "Dans Calendrier, enregistrez et diffusez la période « Publication des sujets »."));
+        if (periode.ouverteA(java.time.Instant.now())) return;
+        var format = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+        throw new ConflitSujet("SUJETS_FERMEE", "Publication des sujets fermée. Période diffusée du "
+                + periode.debut().format(format) + " au " + periode.fin().format(format)
+                + " (heure de Casablanca).");
+    }
+
+    @PatchMapping("/publier-sujets/{id}/")
+    @Transactional
+    public Map<String, Object> changerPublicationSujet(@PathVariable("id") Long id, @RequestParam("publier") boolean publier) {
+        if (publier) {
+            publierSujets(java.util.Set.of(id));
+        } else {
+            var sujet = catalogue.pourPublication(java.util.Set.of(id)).stream().findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sujet introuvable"));
+            verifierPublicationSujets();
+            if (!postulerService.findBySujet(sujet).isEmpty()) {
+                throw new ConflitSujet("CANDIDATURES_EXISTANTES", "Retrait impossible : des candidatures existent pour ce sujet.");
+            }
+            sujet.setPublier(false);
+            catalogue.flush();
+        }
+        return Map.of("id", id, "publier", publier, "message", publier ? "Sujet en ligne" : "Sujet retiré");
+    }
+
+    @PostMapping({"/publier-liste-principale/", "/publier-liste-principale"})
+    public Map<String,Integer> publierListePrincipale(@RequestBody java.util.Set<Long> ids, Authentication auth) {
+        return flux.publier("LP",ids,auth);
+    }
 
     @PostMapping("/publier-liste-attente/")
-    @Transactional
-    public ResponseEntity<?> publierListeAttente(
-            Authentication authentication) {
-
-        verifierDirecteurPole(authentication);
-
-        int nombre = 0;
-
-        List<Examiner> resultats =
-                examinerService.findAll();
-
-        for (Examiner examiner : resultats) {
-
-            String decision = examiner.getDecision();
-
-            boolean listeAttente =
-                    "LA".equalsIgnoreCase(decision)
-                            || "attente".equalsIgnoreCase(decision);
-
-            if (listeAttente
-                    && Boolean.TRUE.equals(examiner.getValider())
-                    && !Boolean.TRUE.equals(examiner.getPublier())) {
-
-                examiner.setPublier(true);
-
-                examinerService.update(
-                        examiner.getId(),
-                        examiner
-                );
-
-                nombre++;
-            }
-        }
-
-        return ResponseEntity.ok(
-                Map.of(
-                        "message",
-                        nombre + " résultat(s) de la liste d'attente publié(s)",
-                        "nombrePublies",
-                        nombre
-                )
-        );
+    public Map<String,Integer> publierListeAttente(@RequestBody java.util.Set<Long> ids, Authentication auth) {
+        return flux.publier("LA",ids,auth);
     }
-
 
     // =========================================
     // ENDPOINTS EXISTANTS CONSERVES
@@ -453,43 +536,34 @@ public class DirecteurPoleController {
         );
     }
 
-
     // Publication des sujets déjà existante
+
+    private final com.tppartdeux.edoctorat.repository.professeur.SujetRepository catalogue;
+
+    @GetMapping("/publication/sujets")
+    @Transactional(readOnly = true)
+    public List<FicheSujet> catalogueSujets() {
+        return catalogue.findAll().stream().map(FicheSujet::of).toList();
+    }
 
     @PatchMapping("/publier-sujets/")
     @Transactional
-    public ResponseEntity<?> publierSujets(
-            Authentication authentication) {
-
-        verifierDirecteurPole(authentication);
-
+    public Map<String, Object> publierSujets(@RequestBody java.util.Set<Long> ids) {
+        verifierPublicationSujets();
+        if (ids==null || ids.isEmpty() || ids.stream().anyMatch(java.util.Objects::isNull)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sélection vide ou invalide");
+        var sujets = catalogue.pourPublication(ids);
+        if (sujets.size() != ids.size()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sujet introuvable");
         int nombre = 0;
-
-        for (Sujet sujet : sujetService.findAll()) {
-
-            if (!Boolean.TRUE.equals(sujet.getPublier())) {
-
-                sujet.setPublier(true);
-
-                sujetService.update(
-                        sujet.getId(),
-                        sujet
-                );
-
-                nombre++;
-            }
+        for (var sujet : sujets) {
+            if (Boolean.TRUE.equals(sujet.getPublier())) continue;
+            var motif = FicheSujet.refusPublication(sujet);
+            if (motif != null) throw new ConflitSujet("SUJET_INELIGIBLE", "Sujet " + sujet.getId() + " : " + motif);
+            sujet.setPublier(true);
+            nombre++;
         }
-
-        return ResponseEntity.ok(
-                Map.of(
-                        "message",
-                        nombre + " sujet(s) publié(s)",
-                        "nombrePublies",
-                        nombre
-                )
-        );
+        catalogue.flush();
+        return Map.of("nombrePublies", nombre, "ignores", ids.size() - nombre);
     }
-
 
     // =========================================
     // METHODES UTILITAIRES
@@ -510,7 +584,6 @@ public class DirecteurPoleController {
                     "Utilisateur non authentifié"
             );
         }
-
         boolean directeurPole =
                 authentication.getAuthorities()
                         .stream()
@@ -528,7 +601,6 @@ public class DirecteurPoleController {
             );
         }
     }
-
 
     // Pagination
 
@@ -567,7 +639,6 @@ public class DirecteurPoleController {
         );
     }
 
-
     // Sécuriser les valeurs du fichier CSV
 
     private String csv(String valeur) {
@@ -575,7 +646,6 @@ public class DirecteurPoleController {
         if (valeur == null) {
             return "\"\"";
         }
-
         String texte = valeur.stripLeading();
 
         if (valeur.startsWith("\t")

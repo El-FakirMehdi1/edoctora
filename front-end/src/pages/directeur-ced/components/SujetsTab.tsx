@@ -50,8 +50,8 @@ export const SujetsTab: React.FC<SujetsTabProps> = ({ sujets }) => {
             <TableCell className="max-w-xs truncate">{sujet.description}</TableCell>
             <TableCell>{sujet.professeur ? `${sujet.professeur.nom} ${sujet.professeur.prenom}` : '-'}</TableCell>
             <TableCell>
-              {sujet.coDirecteur 
-                ? `${sujet.coDirecteur.nom} ${sujet.coDirecteur.prenom}` 
+              {sujet.coDirecteur
+                ? `${sujet.coDirecteur.nom} ${sujet.coDirecteur.prenom}`
                 : '-'}
             </TableCell>
             <TableCell>{getPublicationBadge(sujet.publier)}</TableCell>

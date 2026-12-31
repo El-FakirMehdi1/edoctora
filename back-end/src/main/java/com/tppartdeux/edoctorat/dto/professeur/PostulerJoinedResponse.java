@@ -17,6 +17,7 @@ public class PostulerJoinedResponse {
     private String cne;
     private String nom;
     private String prenom;
+    private Long sujetId;
     private String sujetPostule;
     private String directeurNom;
     private String directeurPrenom;

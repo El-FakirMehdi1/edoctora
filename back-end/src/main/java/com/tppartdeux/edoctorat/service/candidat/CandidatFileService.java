@@ -51,8 +51,11 @@ public class CandidatFileService {
 
     @Transactional(readOnly = true)
     public Resource getFile(String token, String type) throws IOException {
+        return document(getCurrentCandidat(token), type);
+    }
+
+    public Resource document(Candidat candidat, String type) throws IOException {
         validateType(type);
-        Candidat candidat = getCurrentCandidat(token);
         String fileName = "photo".equals(type) ? candidat.getPathPhoto() : candidat.getPathCv();
         if (fileName == null || fileName.isBlank()) {
             throw new FileNotFoundException("No " + type + " is saved for this candidat");
@@ -60,7 +63,7 @@ public class CandidatFileService {
 
         Path directory = getUploadDirectory();
         Path filePath = directory.resolve(fileName).normalize();
-        if (!filePath.startsWith(directory) || !Files.isRegularFile(filePath)) {
+        if (!filePath.startsWith(directory) || !Files.isRegularFile(filePath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             throw new FileNotFoundException("Saved candidat file was not found");
         }
         return new FileSystemResource(filePath);
@@ -84,6 +87,7 @@ public class CandidatFileService {
         }
 
         String extension = getExtension(file.getOriginalFilename());
+        ControleDocument.verifier(file, extension);
         if ("cv".equals(type) && !"pdf".equals(extension)) {
             throw new IllegalArgumentException("CV must be a PDF file");
         }

@@ -71,7 +71,7 @@ public class AuthenticationController {
     // POST /api/login - Unified login endpoint for all actors (JWT token generation)
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody TokenRequest tokenRequest) {
-        System.out.println("!!!!!!!Received unified login request for email: " + tokenRequest.getEmail());
+
         try {
             Optional<TokenResponse> token = userService.unifiedLogin(
                 tokenRequest.getEmail(), 
@@ -98,14 +98,14 @@ public class AuthenticationController {
     @PostMapping("/verify-is-prof/")
     public ResponseEntity<?> verifyIsProfessor(@RequestBody VerifyTokenRequest request) {
         try {
-            System.out.println("!!!!!!!Received verify-is-prof request for token: " + request.getToken());
+
             Optional<AuthProfResponse> authProf = userService.verifyProfessor(request.getToken());
             
             if (authProf.isPresent()) {
-                System.out.println("Google OAuth successful for user");
+
                 return ResponseEntity.ok(authProf.get());
             } else {
-                System.err.println("Google OAuth failed - user not authorized or not found");
+
                 return ResponseEntity.status(401)
                     .body(Map.of(
                         "error", "UNAUTHORIZED",
@@ -113,12 +113,12 @@ public class AuthenticationController {
                     ));
             }
         } catch (Exception e) {
-            System.err.println("Google OAuth exception: " + e.getMessage());
-            e.printStackTrace();
+
+
             return ResponseEntity.status(401)
                 .body(Map.of(
                     "error", "AUTHENTICATION_ERROR",
-                    "message", "Erreur d'authentification Google: " + e.getMessage()
+                    "message", "Erreur d'authentification Google: "
                 ));
         }
     }
@@ -171,7 +171,7 @@ public class AuthenticationController {
             userService.verifyEmail(token);
             return ResponseEntity.ok(Map.of("message", "Email verified successfully"));
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "Requete invalide"));
         }
     }
 
@@ -187,7 +187,7 @@ public class AuthenticationController {
             userService.resendVerificationEmail(email);
             return ResponseEntity.ok(Map.of("message", "Verification email sent"));
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "Requete invalide"));
         }
     }
 
@@ -195,34 +195,34 @@ public class AuthenticationController {
     @GetMapping("/check-verification-status/{email}")
     public ResponseEntity<?> checkVerificationStatus(@PathVariable String email) {
         try {
-            Optional<UserInfoResponse> userInfo = userService.getUserInfoFromToken("", "candidat");
+
             
             return ResponseEntity.ok(Map.of(
                 "email", email,
-                "isVerified", true
+                "isVerified", userService.verifie(email)
             ));
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "Requete invalide"));
         }
     }
 
     // POST /api/register/candidat/ - Register new candidat
     @PostMapping("/register/candidat/")
     public ResponseEntity<?> registerCandidat(@RequestBody Map<String, Object> payload) {
-        System.out.println("========== REGISTRATION DEBUG ==========");
-        System.out.println("Payload received: " + payload);
-        System.out.println("Email: " + payload.get("email"));
-        System.out.println("Nom: " + payload.get("nom"));
-        System.out.println("Prenom: " + payload.get("prenom"));
-        System.out.println("=======================================");
-        
+
+
+
+
+
+
         try {
             userService.registerCandidat(payload);
             return ResponseEntity.ok(Map.of("message", "Registration successful"));
         } catch (RuntimeException e) {
-            System.err.println("ERROR: " + e.getMessage());
-            e.printStackTrace();
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            if (e instanceof IllegalStateException) {
+                return ResponseEntity.status(503).body(Map.of("error", "Envoi impossible. Inscription non enregistree."));
+            }
+            return ResponseEntity.badRequest().body(Map.of("error", "Informations invalides ou adresse deja utilisee."));
         }
     }
 
@@ -269,7 +269,7 @@ public class AuthenticationController {
             userService.performPasswordReset(request.getPassword(), request.getToken());
             return ResponseEntity.ok().build();
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "Requete invalide"));
         }
     }
     
@@ -301,7 +301,7 @@ public class AuthenticationController {
                 return ResponseEntity.status(404).body(Map.of("error", "User not found"));
             }
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("error", "Requete invalide"));
         }
     }
 }

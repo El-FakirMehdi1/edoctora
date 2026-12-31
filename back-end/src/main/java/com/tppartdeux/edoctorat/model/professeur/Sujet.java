@@ -17,6 +17,15 @@ public class Sujet {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Setter(AccessLevel.NONE)
+    @Column(name = "date_depot", updatable = false)
+    private java.time.LocalDateTime dateDepot;
+
+    @PrePersist
+    private void enregistrerDepot() {
+        dateDepot = java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    }
+
     @Column(length = 255, nullable = false)
     private String titre;
 

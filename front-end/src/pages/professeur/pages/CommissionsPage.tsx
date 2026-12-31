@@ -1,3 +1,5 @@
+import { usePerimetre } from '@/components/usePerimetre'
+import DownloadPV from '@/components/DownloadPV';
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -47,7 +49,7 @@ import { ExaminerResponse } from '@/models/ExaminerResponse';
 type EvaluationDraft = {
   noteDossier: number;
   noteEntretien: number;
-  decision: EvaluationRequest['decision'] | '';
+  decision: NonNullable<EvaluationRequest['decision']> | '';
 };
 
 const CommissionsPage: React.FC = () => {
@@ -114,10 +116,11 @@ const CommissionsPage: React.FC = () => {
     }
   };
 
-  const filteredCommissions = commissions.filter(commission =>
+  const perimetre = usePerimetre('professeur')
+  const filteredCommissions = commissions.filter(commission => (perimetre.tous || commission.sujets?.some(s=>perimetre.sujet(s.id))) && (
     commission.lieu?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     commission.dateCommission?.includes(searchTerm)
-  );
+  ));
 
   const getStatusBadge = (valider: boolean) => {
     return valider ? (
@@ -274,10 +277,10 @@ const CommissionsPage: React.FC = () => {
         ];
 
         drafts[examiner.id] = {
-          noteDossier: examiner.noteDossier ?? 0,
-          noteEntretien: examiner.noteEntretien ?? 0,
+          noteDossier: examiner.noteDossier ?? Number.NaN,
+          noteEntretien: examiner.noteEntretien ?? Number.NaN,
           decision: allowedDecisions.includes(examiner.decision)
-            ? examiner.decision as EvaluationRequest['decision']
+            ? examiner.decision as NonNullable<EvaluationRequest['decision']>
             : '',
         };
       });
@@ -315,10 +318,10 @@ const CommissionsPage: React.FC = () => {
 
     const draft = evaluationDrafts[examiner.id];
 
-    if (!draft || draft.decision === '') {
-      alert('Veuillez sélectionner une décision.');
-      return;
-    }
+    if (!draft) return;
+    const absenceSansNotes = draft.decision === 'ABSENT'
+      && Number.isNaN(draft.noteDossier)
+      && Number.isNaN(draft.noteEntretien);
 
     if (
       draft.noteDossier < 0 ||
@@ -331,8 +334,8 @@ const CommissionsPage: React.FC = () => {
     }
 
     if (
-      !Number.isFinite(draft.noteDossier) ||
-      !Number.isFinite(draft.noteEntretien)
+      !absenceSansNotes && (!Number.isFinite(draft.noteDossier) ||
+      !Number.isFinite(draft.noteEntretien))
     ) {
       alert('Veuillez saisir des notes valides.');
       return;
@@ -342,9 +345,9 @@ const CommissionsPage: React.FC = () => {
 
     try {
       const evaluation: EvaluationRequest = {
-        noteDossier: draft.noteDossier,
-        noteEntretien: draft.noteEntretien,
-        decision: draft.decision,
+        noteDossier: absenceSansNotes ? null : draft.noteDossier,
+        noteEntretien: absenceSansNotes ? null : draft.noteEntretien,
+        decision: draft.decision || null,
       };
 
       const updated = await ProfesseurService.updateEvaluation(
@@ -413,7 +416,8 @@ const CommissionsPage: React.FC = () => {
             />
           </div>
 
-          {filteredCommissions.length === 0 ? (
+          {perimetre.filtres}
+        {filteredCommissions.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Calendar className="w-12 h-12 mx-auto mb-4 opacity-50" />
               <p>Aucune commission trouvée</p>
@@ -469,6 +473,10 @@ const CommissionsPage: React.FC = () => {
 
                       <TableCell>
                         {commission.sujets?.length || 0} sujet(s)
+                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id) && perimetre.sujet(s.id)).map(s => (
+                          <DownloadPV key={s.id} label={'PV ? ' + s.titre}
+                            path={`/api/commissions/${commission.id}/sujets/${s.id}/pv/`} />
+                        ))}
                       </TableCell>
 
                       <TableCell>
@@ -480,7 +488,7 @@ const CommissionsPage: React.FC = () => {
                           <Button
                             size="sm"
                             onClick={() => openConvocation(commission)}
-                            disabled={!commission.sujets?.length}
+                            disabled={!commission.valider || !commission.sujetsResponsable?.length}
                           >
                             <Send className="w-4 h-4 mr-2" />
                             Convoquer
@@ -490,7 +498,7 @@ const CommissionsPage: React.FC = () => {
                             size="sm"
                             variant="outline"
                             onClick={() => openEvaluation(commission)}
-                            disabled={!commission.sujets?.length}
+                            disabled={!commission.valider || !commission.sujetsResponsable?.length}
                           >
                             <ClipboardCheck className="w-4 h-4 mr-2" />
                             Examiner
@@ -537,12 +545,16 @@ const CommissionsPage: React.FC = () => {
 
                     <div>
                       {commission.sujets?.length || 0} sujet(s)
+                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id) && perimetre.sujet(s.id)).map(s => (
+                          <DownloadPV key={s.id} label={'PV ? ' + s.titre}
+                            path={`/api/commissions/${commission.id}/sujets/${s.id}/pv/`} />
+                        ))}
                     </div>
 
                     <Button
                       className="w-full mt-3"
                       onClick={() => openConvocation(commission)}
-                      disabled={!commission.sujets?.length}
+                      disabled={!commission.valider || !commission.sujetsResponsable?.length}
                     >
                       <Send className="w-4 h-4 mr-2" />
                       Convoquer
@@ -552,7 +564,7 @@ const CommissionsPage: React.FC = () => {
                       variant="outline"
                       className="w-full"
                       onClick={() => openEvaluation(commission)}
-                      disabled={!commission.sujets?.length}
+                      disabled={!commission.valider || !commission.sujetsResponsable?.length}
                     >
                       <ClipboardCheck className="w-4 h-4 mr-2" />
                       Examiner
@@ -609,7 +621,7 @@ const CommissionsPage: React.FC = () => {
             >
               <option value="">-- Choisir un sujet --</option>
 
-              {activeCommission?.sujets?.map(sujet => (
+              {activeCommission?.sujets?.filter(s => activeCommission.sujetsResponsable?.includes(s.id)).map(sujet => (
                 <option key={sujet.id} value={sujet.id}>
                   {sujet.titre}
                 </option>
@@ -738,7 +750,7 @@ const CommissionsPage: React.FC = () => {
             >
               <option value="">-- Choisir un sujet --</option>
 
-              {evaluationCommission?.sujets?.map(sujet => (
+              {evaluationCommission?.sujets?.filter(s => evaluationCommission.sujetsResponsable?.includes(s.id)).map(sujet => (
                 <option key={sujet.id} value={sujet.id}>
                   {sujet.titre}
                 </option>
@@ -762,10 +774,12 @@ const CommissionsPage: React.FC = () => {
                 2. Évaluer les candidats
               </h3>
 
+              <p className="text-sm">Après enregistrement, transmettez la section depuis Résultats. Pour une absence, vous pouvez laisser les deux notes vides.</p>
               {examiners.map(examiner => {
                 const draft = evaluationDrafts[examiner.id];
 
                 if (!draft) return null;
+                const verrouille = examiner.transmis || examiner.valider || examiner.publier;
 
                 return (
                   <Card key={examiner.id}>
@@ -786,7 +800,9 @@ const CommissionsPage: React.FC = () => {
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {verrouille && <p>Évaluation transmise au laboratoire · lecture seule</p>}
+                      <fieldset disabled={verrouille} className="space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* Note dossier */}
                         <div className="space-y-2">
                           <label className="text-sm font-medium">
@@ -794,17 +810,18 @@ const CommissionsPage: React.FC = () => {
                           </label>
 
                           <Input
+                            aria-label="Note dossier sur 20"
                             type="number"
                             min="0"
                             max="20"
                             step="0.5"
-                            value={draft.noteDossier}
+                            value={Number.isFinite(draft.noteDossier) ? draft.noteDossier : ''}
                             onChange={e =>
                               updateDraft(
                                 examiner.id,
                                 'noteDossier',
                                 e.target.value === ''
-                                  ? 0
+                                  ? Number.NaN
                                   : Number(e.target.value)
                               )
                             }
@@ -818,17 +835,18 @@ const CommissionsPage: React.FC = () => {
                           </label>
 
                           <Input
+                            aria-label="Note entretien sur 20"
                             type="number"
                             min="0"
                             max="20"
                             step="0.5"
-                            value={draft.noteEntretien}
+                            value={Number.isFinite(draft.noteEntretien) ? draft.noteEntretien : ''}
                             onChange={e =>
                               updateDraft(
                                 examiner.id,
                                 'noteEntretien',
                                 e.target.value === ''
-                                  ? 0
+                                  ? Number.NaN
                                   : Number(e.target.value)
                               )
                             }
@@ -843,6 +861,7 @@ const CommissionsPage: React.FC = () => {
                         </label>
 
                         <select
+                          aria-label="Décision du candidat"
                           className="w-full border rounded-md p-2 bg-background"
                           value={draft.decision}
                           onChange={e =>
@@ -853,11 +872,11 @@ const CommissionsPage: React.FC = () => {
                             )
                           }
                         >
-                          <option value="">-- Choisir une décision --</option>
-                          <option value="REJECT">Reject</option>
+                          <option value="">En cours (brouillon)</option>
+                          <option value="REJECT">Refusé</option>
                           <option value="NOT_ADMIS">Non admis</option>
                           <option value="LP">Liste principale (LP)</option>
-                          <option value="LA">Liste d'attente (LA)</option>
+                          <option value="LA">Liste d’attente (LA)</option>
                           <option value="ABSENT">Absent</option>
                         </select>
                       </div>
@@ -872,9 +891,10 @@ const CommissionsPage: React.FC = () => {
 
                           {savingExaminerId === examiner.id
                             ? 'Enregistrement...'
-                            : 'Enregistrer'}
+                            : 'Enregistrer le brouillon'}
                         </Button>
                       </div>
+                      </fieldset>
                     </CardContent>
                   </Card>
                 );

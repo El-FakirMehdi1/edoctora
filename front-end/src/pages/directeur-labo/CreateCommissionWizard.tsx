@@ -13,15 +13,6 @@ import { SujetResponse } from '@/models/SujetResponse';
 import { DirecteurLaboService } from '@/api/directeurLaboService';
 import { useToast } from '@/hooks/use-toast';
 
-interface Candidate {
-    cne: string;
-    nom: string;
-    prenom: string;
-    email: string;
-    sujetId: number;
-    sujetTitre: string;
-}
-
 interface CreateCommissionWizardProps {
     isOpen: boolean;
     onClose: () => void;
@@ -55,9 +46,6 @@ const CreateCommissionWizard: React.FC<CreateCommissionWizardProps> = ({
     const [filteredSujets, setFilteredSujets] = useState<SujetResponse[]>([]);
     const [selectedSujets, setSelectedSujets] = useState<number[]>([]);
 
-    // Step 4: Candidates (from selected subjects)
-    const [availableCandidates, setAvailableCandidates] = useState<Candidate[]>([]);
-    const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]); // CNE list
 
     // Fetch professors and subjects on mount
     useEffect(() => {
@@ -82,56 +70,11 @@ const CreateCommissionWizard: React.FC<CreateCommissionWizardProps> = ({
         setSelectedSujets([]);
     }, [selectedProfesseurs, allSujets]);
 
-    const fetchCandidatesForSujets = useCallback(async () => {
-        setLoading(true);
-        try {
-            const allCandidates: Candidate[] = [];
-            for (const sujetId of selectedSujets) {
-                try {
-                    const response = await DirecteurLaboService.getSujetCandidats(sujetId);
-                    console.log("Sujet ID:", sujetId);
-console.log("Candidates response:", response);
-console.log("Response results:", response?.results);
-
-                    const sujet = allSujets.find(s => s.id === sujetId);
-                    if (response.results) {
-                        response.results.forEach(examiner => {
-                            if (examiner.candidat && !allCandidates.find(c => c.cne === examiner.cne)) {
-                                allCandidates.push({
-                                    cne: examiner.cne || examiner.candidat.cne,
-                                    nom: examiner.candidat.nom,
-                                    prenom: examiner.candidat.prenom,
-                                    email: examiner.candidat.email || '',
-                                    sujetId: sujetId,
-                                    sujetTitre: sujet?.titre || ''
-                                });
-                            }
-                        });
-                    }
-                } catch (e) {
-                    console.error(`Error fetching candidates for sujet ${sujetId}:`, e);
-                }
-            }
-            setAvailableCandidates(allCandidates);
-        } finally {
-            setLoading(false);
-        }
-    }, [selectedSujets, allSujets]);
-
-    // Fetch candidates when subjects are selected
-    useEffect(() => {
-        if (selectedSujets.length > 0) {
-            fetchCandidatesForSujets();
-        } else {
-            setAvailableCandidates([]);
-        }
-        setSelectedCandidates([]);
-    }, [selectedSujets, fetchCandidatesForSujets]);
 
     const fetchProfesseurs = async () => {
         try {
-            const response = await DirecteurLaboService.getProfesseurs();
-            setAllProfesseurs(response || []);
+            const response = await DirecteurLaboService.getLaboProfesseurs();
+            setAllProfesseurs(response.results || []);
         } catch (error) {
             console.error('Error fetching professeurs:', error);
             setAllProfesseurs([]);
@@ -164,13 +107,6 @@ console.log("Response results:", response?.results);
         );
     };
 
-    const handleCandidateToggle = (cne: string) => {
-        setSelectedCandidates(prev => 
-            prev.includes(cne)
-                ? prev.filter(c => c !== cne)
-                : [...prev, cne]
-        );
-    };
 
     const canProceedToNextStep = (): boolean => {
         switch (currentStep) {
@@ -180,15 +116,13 @@ console.log("Response results:", response?.results);
                 return selectedProfesseurs.length > 0;
             case 3:
                 return selectedSujets.length > 0;
-            case 4:
-                return selectedCandidates.length > 0;
             default:
                 return false;
         }
     };
 
     const handleNext = () => {
-        if (currentStep < 4) {
+        if (currentStep < 3) {
             setCurrentStep(currentStep + 1);
         }
     };
@@ -220,7 +154,6 @@ console.log("Response results:", response?.results);
                 labo: laboratoireId,
                 participantIds: selectedProfesseurs,
                 sujetIds: selectedSujets,
-                candidatCnes: selectedCandidates
             };
 
             await DirecteurLaboService.createCommissionWithDetails(commissionData);
@@ -250,7 +183,6 @@ console.log("Response results:", response?.results);
         setFormData({ dateCommission: '', heure: '', lieu: '' });
         setSelectedProfesseurs([]);
         setSelectedSujets([]);
-        setSelectedCandidates([]);
     };
 
     const handleClose = () => {
@@ -262,7 +194,6 @@ console.log("Response results:", response?.results);
         { number: 1, title: 'Informations', icon: Calendar },
         { number: 2, title: 'Professeurs', icon: Users },
         { number: 3, title: 'Sujets', icon: BookOpen },
-        { number: 4, title: 'Candidats', icon: GraduationCap }
     ];
 
     return (
@@ -436,53 +367,7 @@ console.log("Response results:", response?.results);
                         </div>
                     )}
 
-                    {/* Step 4: Select Candidates */}
-                    {currentStep === 4 && (
-                        <div className="space-y-4">
-                            <div className="flex justify-between items-center">
-                                <h3 className="text-lg font-semibold">Sélectionner les candidats</h3>
-                                <Badge variant="secondary">
-                                    {selectedCandidates.length} sélectionné(s)
-                                </Badge>
-                            </div>
-                            {loading ? (
-                                <div className="flex justify-center py-8">
-                                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-                                </div>
-                            ) : availableCandidates.length > 0 ? (
-                                <div className="grid grid-cols-1 gap-3 max-h-[400px] overflow-y-auto">
-                                    {availableCandidates.map((candidate) => (
-                                        <Card 
-                                            key={candidate.cne}
-                                            className={`cursor-pointer transition-all hover:shadow-md ${
-                                                selectedCandidates.includes(candidate.cne) 
-                                                    ? 'ring-2 ring-primary bg-primary/5' 
-                                                    : ''
-                                            }`}
-                                            onClick={() => handleCandidateToggle(candidate.cne)}
-                                        >
-                                            <CardContent className="p-4 flex items-center gap-3">
-                                                <Checkbox 
-                                                    checked={selectedCandidates.includes(candidate.cne)}
-                                                    onChange={() => {}}
-                                                />
-                                                <div className="flex-1">
-                                                    <p className="font-medium">{candidate.prenom} {candidate.nom}</p>
-                                                    <p className="text-sm text-muted-foreground">
-                                                        CNE: {candidate.cne} | Sujet: {candidate.sujetTitre}
-                                                    </p>
-                                                </div>
-                                            </CardContent>
-                                        </Card>
-                                    ))}
-                                </div>
-                            ) : (
-                                <p className="text-center text-muted-foreground py-8">
-                                    Aucun candidat trouvé pour les sujets sélectionnés
-                                </p>
-                            )}
-                        </div>
-                    )}
+
                 </motion.div>
 
                 {/* Navigation Buttons */}
@@ -495,7 +380,7 @@ console.log("Response results:", response?.results);
                         {currentStep === 1 ? 'Annuler' : 'Retour'}
                     </Button>
                     
-                    {currentStep < 4 ? (
+                    {currentStep < 3 ? (
                         <Button
                             onClick={handleNext}
                             disabled={!canProceedToNextStep()}

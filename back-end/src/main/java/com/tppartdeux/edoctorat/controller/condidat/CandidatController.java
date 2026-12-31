@@ -63,6 +63,21 @@ public class CandidatController {
     private final DiplomeService diplomeService;
     private final AnnexeService annexeService;
     private final PostulerService postulerService;
+    private final com.tppartdeux.edoctorat.repository.candidat.CandidatRepository candidats;
+    private final com.tppartdeux.edoctorat.service.professeur.PeriodesAdmission periodes;
+    private final com.tppartdeux.edoctorat.service.professeur.ExaminerService examinerService;
+    private final com.tppartdeux.edoctorat.service.professeur.InscriptionService inscriptionService;
+
+    private Candidat proprietaire(java.security.Principal principal) {
+        return userService.findByUsername(principal.getName()).flatMap(candidatService::findByUser)
+                .flatMap(c -> candidats.verrouiller(c.getId())).orElseThrow();
+    }
+
+    private boolean modifiable(Candidat candidat, Postuler postuler) {
+        return postuler != null && candidat.getId().equals(postuler.getCandidat().getId())
+                && !Boolean.TRUE.equals(postuler.getSelected()) && periodes.peutPostuler();
+    }
+
     private final SujetService sujetService;
     private final UserService userService;
     private final JwtTokenService jwtTokenService;
@@ -85,7 +100,7 @@ public class CandidatController {
 
             return ResponseEntity.ok(dtoMapper.toCandidatResponse(candidat));
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(401).build();
         }
     }
@@ -129,8 +144,6 @@ public class CandidatController {
         if (data.containsKey("ville")) candidat.setVille((String) data.get("ville"));
         if (data.containsKey("telCandidat")) candidat.setTelCandidat((String) data.get("telCandidat"));
         if (data.containsKey("sexe")) candidat.setSexe((String) data.get("sexe"));
-        if (data.containsKey("pathPhoto")) candidat.setPathPhoto((String) data.get("pathPhoto"));
-        if (data.containsKey("pathCv")) candidat.setPathCv((String) data.get("pathCv"));
     }
 
     @PostMapping(value = "/info/{type}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -152,11 +165,18 @@ public class CandidatController {
             @RequestHeader("Authorization") String authHeader,
             @PathVariable String type) throws IOException {
         String token = authHeader.replace("Bearer ", "");
-        Resource file = candidatFileService.getFile(token, type);
-        MediaType contentType = MediaType.parseMediaType(Files.probeContentType(file.getFile().toPath()));
+        Resource file;
+        try {
+            file = candidatFileService.getFile(token, type);
+        } catch (java.io.FileNotFoundException | java.util.NoSuchElementException manque) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalArgumentException typeInvalide) {
+            return ResponseEntity.badRequest().build();
+        }
+        MediaType contentType = MediaType.parseMediaType(java.util.Objects.toString(Files.probeContentType(file.getFile().toPath()),"application/octet-stream"));
         String disposition = "cv".equals(type) ? "attachment" : "inline";
 
-        return ResponseEntity.ok()
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
                 .contentType(contentType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition + "; filename=\"" + file.getFilename() + "\"")
                 .body(file);
@@ -266,10 +286,11 @@ public class CandidatController {
 
     @GetMapping("/get-base-config/")
     public ResponseEntity<ConfigResponse> getBaseConfig() {
+        var periode = periodes.candidatures();
         ConfigResponse config = ConfigResponse.builder()
                 .maxSujetPostuler(3)
-                .dateDebutPostulerSujetCandidat(LocalDate.now().minusMonths(1))
-                .dateFinPostulerSujetCandidat(LocalDate.now().plusMonths(2))
+                .dateDebutPostulerSujetCandidat(periode.map(p -> p.getDateDebut()).orElse(null))
+                .dateFinPostulerSujetCandidat(periode.map(p -> p.getDateFin()).orElse(null))
                 .dateDebutModifierSujetProf(LocalDate.now().minusMonths(2))
                 .dateFinModifierSujetProf(LocalDate.now().plusMonths(1))
                 .build();
@@ -278,14 +299,16 @@ public class CandidatController {
 
     // --- SUJETS PUBLIÉS ---
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     @GetMapping("/get-published-subjects")
     public ResponseEntity<ResultDTO<SujetResponse>> getPublishedSubjects(
             @RequestParam(defaultValue = "10") Integer limit,
             @RequestParam(defaultValue = "0") Integer offset) {
 
-        List<Sujet> sujetsList = sujetService.findByPublier(true);
-        int start = Math.min(offset, sujetsList.size());
-        int end = Math.min(start + limit, sujetsList.size());
+        List<Sujet> sujetsList = sujetService.findByPublier(true).stream()
+                .sorted(java.util.Comparator.comparing(Sujet::getId)).toList();
+        int start = Math.min(Math.max(0, offset), sujetsList.size());
+        int end = start + Math.min(Math.max(0, limit), sujetsList.size() - start);
 
         List<SujetResponse> responses = sujetsList.subList(start, end)
                 .stream().map(dtoMapper::toSujetResponse).collect(Collectors.toList());
@@ -298,6 +321,7 @@ public class CandidatController {
 
     // --- POSTULATIONS ---
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     @GetMapping("/postules/")
     public ResponseEntity<ResultDTO<PostulerResponse>> getCandidatPostules(@RequestHeader("Authorization") String authHeader) {
         try {
@@ -317,6 +341,7 @@ public class CandidatController {
         }
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/postules/")
     public ResponseEntity<PostulerResponse> postuler(
             @RequestHeader("Authorization") String authHeader,
@@ -331,44 +356,70 @@ public class CandidatController {
             if (candidat == null) return ResponseEntity.notFound().build();
 
             Long sujetId = Long.valueOf(body.get("sujet").toString());
-            Sujet sujet = sujetService.findById(sujetId).orElse(null);
+            Sujet sujet = sujetService.verrouillerPourCandidature(sujetId).orElse(null);
             if (sujet == null) return ResponseEntity.notFound().build();
 
-            Postuler postuler = Postuler.builder().candidat(candidat).sujet(sujet).build();
+            candidat = candidats.verrouiller(candidat.getId()).orElseThrow();
+            if (!Boolean.TRUE.equals(sujet.getPublier()) || !periodes.peutPostuler()
+                    || !diplomeService.parcoursComplet(candidat)) return ResponseEntity.status(403).build();
+            List<Postuler> existantes = postulerService.findByCandidat(candidat);
+            if (existantes.size() >= 3 || existantes.stream().anyMatch(p -> sujetId.equals(p.getSujet().getId())
+                    || Boolean.TRUE.equals(p.getSelected()))) return ResponseEntity.status(409).build();
+            Postuler postuler = Postuler.builder().candidat(candidat).sujet(sujet)
+                    .selected(false).confirmed(false).build();
             Postuler created = postulerService.create(postuler);
             return new ResponseEntity<>(dtoMapper.toPostulerResponse(created), HttpStatus.CREATED);
         } catch (Exception e) {
-            return ResponseEntity.status(400).build();
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return ResponseEntity.badRequest().build();
         }
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PatchMapping("/postules/{id}/")
-    public ResponseEntity<PostulerResponse> updatePostuler(
+    public ResponseEntity<PostulerResponse> updatePostuler(java.security.Principal principal,
             @PathVariable Long id,
             @RequestBody Map<String, Object> body) {
         try {
+            Candidat titulaire = proprietaire(principal);
             Postuler postuler = postulerService.findById(id).orElse(null);
             if (postuler == null) return ResponseEntity.notFound().build();
 
-            if (body.containsKey("pathFile")) postuler.setPathFile((String) body.get("pathFile"));
+            if (postuler.getCandidat()==null || !postuler.getCandidat().getId().equals(titulaire.getId()))
+                return ResponseEntity.status(403).build();
+            if (!modifiable(titulaire, postuler)) return ResponseEntity.status(403).build();
+            if (body.containsKey("pathFile") && !java.util.Objects.equals(body.get("pathFile"), postuler.getPathFile())) {
+                return ResponseEntity.badRequest().build();
+            }
 
             Postuler updated = postulerService.update(id, postuler);
             return ResponseEntity.ok(dtoMapper.toPostulerResponse(updated));
         } catch (Exception e) {
-            return ResponseEntity.notFound().build();
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return ResponseEntity.badRequest().build();
         }
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @DeleteMapping("/postules/{id}")
-    public ResponseEntity<Void> deletePostuler(@PathVariable Long id) {
+    public ResponseEntity<Void> deletePostuler(@PathVariable Long id, java.security.Principal principal) {
         try {
+            Candidat candidat = proprietaire(principal);
+            if (candidat == null) return ResponseEntity.status(403).build();
+            candidats.verrouiller(candidat.getId()).orElseThrow();
+            var retrait = postulerService.findById(id).orElse(null);
+            if (retrait != null && modifiable(candidat, retrait) && examinerService.findByCandidat(candidat).stream()
+                    .anyMatch(e -> e.getSujet().getId().equals(retrait.getSujet().getId()))) return ResponseEntity.status(409).build();
+            if (!modifiable(candidat, retrait)) return ResponseEntity.status(403).build();
             postulerService.delete(id);
             return ResponseEntity.noContent().build();
         } catch (Exception e) {
-            return ResponseEntity.notFound().build();
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return ResponseEntity.badRequest().build();
         }
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/postules/confirm")
     public ResponseEntity<ResultDTO<PostulerResponse>> confirmPostulations(
             @RequestHeader("Authorization") String authHeader,
@@ -382,32 +433,72 @@ public class CandidatController {
             Candidat candidat = candidatService.findByUser(user).orElse(null);
             if (candidat == null) return ResponseEntity.notFound().build();
 
-            @SuppressWarnings("unchecked")
-            List<Integer> postulationIds = (List<Integer>) body.get("postulationIds");
-            if (postulationIds == null || postulationIds.isEmpty()) return ResponseEntity.badRequest().build();
-
-            List<Postuler> confirmedPostulations = new java.util.ArrayList<>();
-            for (Integer postulationId : postulationIds) {
-                Postuler postuler = postulerService.findById(postulationId.longValue()).orElse(null);
-                if (postuler != null && postuler.getCandidat().getId().equals(candidat.getId())) {
-                    postuler.setConfirmed(true);
-                    confirmedPostulations.add(postulerService.update(postuler.getId(), postuler));
-                }
+            Candidat titulaire = candidats.verrouiller(candidat.getId()).orElseThrow();
+            if (!periodes.peutPostuler() || !diplomeService.parcoursComplet(titulaire)) {
+                return ResponseEntity.status(403).build();
             }
-
+            if (!(body.get("postulationIds") instanceof List<?> demandes) || demandes.isEmpty()
+                    || demandes.size() > 3) return ResponseEntity.badRequest().build();
+            List<Long> ids = demandes.stream().map(v -> Long.valueOf(v.toString())).distinct().toList();
+            List<Postuler> confirmedPostulations = postulerService.findByCandidat(titulaire).stream()
+                    .filter(p -> ids.contains(p.getId()) && Boolean.TRUE.equals(p.getSujet().getPublier())).toList();
+            if (confirmedPostulations.size() != ids.size()) return ResponseEntity.status(403).build();
+            confirmedPostulations.forEach(p -> p.setConfirmed(true));
             List<PostulerResponse> responses = confirmedPostulations.stream()
                     .map(dtoMapper::toPostulerResponse).collect(Collectors.toList());
 
             return ResponseEntity.ok(ResultDTO.of(responses));
         } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(400).build();
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return ResponseEntity.badRequest().build();
         }
     }
 
     // --- NOTIFICATIONS ---
 
     // GET /api/candidat/notifications
+    @PostMapping("/depot")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<Void> declarerDepot(java.security.Principal principal) {
+        periodes.exiger("DEPOT");
+        var moi = proprietaire(principal);
+        var inscriptions = inscriptionService.findByCandidat(moi);
+        if (inscriptions.size()!=1) return ResponseEntity.status(409).build();
+        var dossier = inscriptions.getFirst();
+        var sujet = dossier.getSujet().getId();
+        if (Boolean.TRUE.equals(dossier.getValider()) || postulerService.findByCandidat(moi).stream()
+                .noneMatch(p -> Boolean.TRUE.equals(p.getSelected()) && sujet.equals(p.getSujet().getId())))
+            return ResponseEntity.status(409).build();
+        if (dossier.getDateDiposeDossier()==null)
+            dossier.setDateDiposeDossier(java.time.LocalDate.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE));
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/suivi")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Map<String,Object> suivi(java.security.Principal principal) {
+        var user = userService.findByUsername(principal.getName()).orElseThrow();
+        var moi = candidatService.findByUser(user).orElseThrow();
+        var choix = postulerService.findByCandidat(moi);
+        var notes = examinerService.findByCandidat(moi);
+        var dossier = inscriptionService.findByCandidat(moi);
+        Map<String,Object> suivi = new java.util.LinkedHashMap<>();
+        suivi.put("total", choix.size());
+        suivi.put("confirmes", choix.stream().filter(p -> Boolean.TRUE.equals(p.getConfirmed())).count());
+        suivi.put("commentaire", moi.getCommentaireScolarite());
+        suivi.put("etat", moi.getEtatDossier());
+        suivi.put("inscription", dossier.isEmpty() ? "Aucun choix final" :
+                Boolean.TRUE.equals(dossier.getFirst().getValider()) ? "Validée" :
+                dossier.getFirst().getDateDiposeDossier() == null ? "En attente de dépôt" : moi.getEtatDossier()==null ? "Dépôt déclaré" : "Dossier à compléter");
+        suivi.put("resultats", notes.stream().filter(e -> Boolean.TRUE.equals(e.getPublier()))
+                .map(e -> Map.of("reference",e.getId(),"sujet", e.getSujet().getTitre(), "decision", java.util.Objects.toString(e.getDecision(), "-"))).toList());
+        suivi.put("convocations", notificationService.findByCandidat(moi).stream()
+                .filter(n -> "CONVOCATION".equals(n.getType()) && n.getCommission()!=null && n.getSujet()!=null)
+                .map(n -> Map.of("sujet", n.getSujet().getTitre(), "jour", java.util.Objects.toString(n.getCommission().getDateCommission(),"-"),
+                        "heure", java.util.Objects.toString(n.getCommission().getHeure(),"-"), "lieu", java.util.Objects.toString(n.getCommission().getLieu(),"-"))).toList());
+        return suivi;
+    }
+
     @GetMapping("/notifications")
     public ResponseEntity<ResultDTO<NotificationResponse>> getCandidatNotifications(
             @RequestHeader("Authorization") String authHeader) {
@@ -439,7 +530,19 @@ public class CandidatController {
                     notificationService.findByCandidat(candidat);
 
             // 5. Transformer les Entities en DTO
+            var evaluations = examinerService.findByCandidat(candidat);
+            var inscriptions = inscriptionService.findByCandidat(candidat);
             List<NotificationResponse> responses = notifications.stream()
+                    .filter(n -> !"INSCRIPTION_VALIDEE".equals(n.getType()) && !"DOSSIER_INCOMPLET".equals(n.getType())
+                            || inscriptions.stream().anyMatch(i -> n.getSujet() != null
+                                && i.getSujet().getId().equals(n.getSujet().getId())
+                                && Boolean.TRUE.equals(i.getValider()) == "INSCRIPTION_VALIDEE".equals(n.getType())))
+                    .filter(n -> n.getType() == null || !n.getType().startsWith("RESULTAT_")
+                            || evaluations.stream().anyMatch(e ->
+                                Boolean.TRUE.equals(e.getPublier()) && n.getCommission() != null && n.getSujet() != null
+                                && e.getCommission().getId().equals(n.getCommission().getId())
+                                && e.getSujet().getId().equals(n.getSujet().getId())
+                                && n.getType().equals("RESULTAT_" + e.getDecision())))
                     .map(dtoMapper::toNotificationResponse)
                     .collect(Collectors.toList());
 
@@ -447,11 +550,12 @@ public class CandidatController {
             return ResponseEntity.ok(ResultDTO.of(responses));
 
         } catch (Exception e) {
-            e.printStackTrace();
+
             return ResponseEntity.status(401).build();
         }
     }
     // POST /api/candidat/postules/final-choice
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/postules/final-choice")
     public ResponseEntity<?> chooseFinalSujet(
             @RequestHeader("Authorization") String authHeader,
@@ -465,6 +569,7 @@ public class CandidatController {
             Candidat candidat = candidatService.findByUser(user).orElse(null);
             if (candidat == null) return ResponseEntity.notFound().build();
 
+            candidats.verrouiller(candidat.getId()).orElseThrow();
             Long postulationId = Long.valueOf(body.get("postulationId").toString());
             Postuler chosen = postulerService.findById(postulationId).orElse(null);
             if (chosen == null || !chosen.getCandidat().getId().equals(candidat.getId())) {
@@ -472,6 +577,23 @@ public class CandidatController {
             }
 
             // 1. Marquer ce sujet comme sélectionné
+            var decisionsPubliees = examinerService.findByCandidat(candidat).stream()
+                    .filter(e -> e.getSujet().getId().equals(chosen.getSujet().getId())
+                            && Boolean.TRUE.equals(e.getPublier()) && Boolean.TRUE.equals(e.getValider())).toList();
+            boolean admis = !decisionsPubliees.isEmpty() && decisionsPubliees.stream().allMatch(e ->
+                    "LP".equalsIgnoreCase(e.getDecision()) || "accepte".equalsIgnoreCase(e.getDecision()));
+            if (!periodes.active("CHOIX")) return ResponseEntity.status(403).build();
+            if (!admis || !Boolean.TRUE.equals(chosen.getConfirmed())) return ResponseEntity.status(403).build();
+            var inscriptions = inscriptionService.findByCandidat(candidat);
+            if (inscriptions.stream().anyMatch(i -> !i.getSujet().getId().equals(chosen.getSujet().getId()))) {
+                return ResponseEntity.status(409).build();
+            }
+            if (postulerService.findByCandidat(candidat).stream().anyMatch(p ->
+                    Boolean.TRUE.equals(p.getSelected()) && !p.getId().equals(chosen.getId()))) return ResponseEntity.status(409).build();
+            if (inscriptions.isEmpty()) {
+                inscriptionService.create(com.tppartdeux.edoctorat.model.professeur.Inscription.builder()
+                        .sujet(chosen.getSujet()).candidat(candidat).valider(false).build());
+            }
             chosen.setSelected(true);
             chosen.setConfirmed(true);
             postulerService.update(chosen.getId(), chosen);
@@ -487,8 +609,8 @@ public class CandidatController {
 
             return ResponseEntity.ok(Map.of("message", "Choix final enregistré avec succès !"));
         } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(400).body(Map.of("error", e.getMessage()));
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return ResponseEntity.badRequest().build();
         }
     }
 }

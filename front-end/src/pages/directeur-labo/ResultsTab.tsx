@@ -1,3 +1,4 @@
+import DecisionBadge from '@/components/DecisionBadge';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -14,29 +15,33 @@ import { Examiner } from '@/models/Examiner';
 
 interface ResultsTabProps {
     results: Examiner[];
+    onReload: () => void;
     searchTerm: string;
-    onViewCandidateDetails: (candidateData: any) => Promise<void>;
+    onViewCandidateDetails: (candidateData: { cne: string; nom: string; prenom: string }) => Promise<void>;
 }
 
 const ResultsTab: React.FC<ResultsTabProps> = ({ results, searchTerm, onViewCandidateDetails }) => {
-    const filteredResults = results.filter(result =>
-        result.candidat?.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        result.candidat?.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        result.sujet?.titre.toLowerCase().includes(searchTerm.toLowerCase())
+    const [commission, setCommission] = React.useState('');
+    const [decision, setDecision] = React.useState('');
+    const [professeur, setProfesseur] = React.useState('');
+    const [sujet, setSujet] = React.useState('');
+    const responsable = (row: Examiner) =>
+        [row.sujet?.professeur?.prenom, row.sujet?.professeur?.nom].filter(Boolean).join(' ');
+    const choix = (label: string, value: string, setter: (value: string) => void, values: string[]) => (
+        <select className="rounded-md border p-2 text-sm" aria-label={label} value={value}
+                onChange={event => setter(event.target.value)}>
+            <option value="">{label}</option>
+            {[...new Set(values.filter(Boolean))].sort().map(item => <option key={item}>{item}</option>)}
+        </select>
     );
-
-    const getDecisionBadge = (decision: string) => {
-        switch (decision.toLowerCase()) {
-            case 'admis':
-                return <Badge className="bg-green-500">Admis</Badge>;
-            case 'ajourné':
-                return <Badge className="bg-yellow-500">Ajourné</Badge>;
-            case 'refusé':
-                return <Badge className="bg-red-500">Refusé</Badge>;
-            default:
-                return <Badge variant="secondary">{decision}</Badge>;
-        }
-    };
+    const filteredResults = results.filter(row =>
+        (!commission || String(row.commission) === commission) &&
+        (!decision || (row.decision?.trim() || 'En attente') === decision) &&
+        (!professeur || responsable(row) === professeur) &&
+        (!sujet || row.sujet?.titre === sujet) &&
+        [row.cne, row.candidat?.nom, row.candidat?.prenom, row.sujet?.titre, responsable(row)]
+            .some(value => value?.toLowerCase().includes(searchTerm.trim().toLowerCase()))
+    );
 
     return (
         <motion.div
@@ -44,6 +49,12 @@ const ResultsTab: React.FC<ResultsTabProps> = ({ results, searchTerm, onViewCand
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}
         >
+            <div className="mb-4 flex flex-wrap gap-2">
+                {choix('Commission', commission, setCommission, results.map(r => String(r.commission ?? '')))}
+                {choix('Sujet', sujet, setSujet, results.map(r => r.sujet?.titre))}
+                {choix('Professeur', professeur, setProfesseur, results.map(responsable))}
+                {choix('Décision', decision, setDecision, results.map(r => r.decision?.trim() || 'En attente'))}
+            </div>
             <DataTable>
                 <TableHeader>
                     <TableRow>
@@ -52,7 +63,10 @@ const ResultsTab: React.FC<ResultsTabProps> = ({ results, searchTerm, onViewCand
                         <TableHead>Sujet</TableHead>
                         <TableHead>Note de dossier</TableHead>
                         <TableHead>Note d'entretien</TableHead>
-                        <TableHead>Moyenne générale</TableHead>
+                        <TableHead>Responsable</TableHead>
+                        <TableHead>Commission</TableHead>
+                        <TableHead>Validation</TableHead>
+                        <TableHead>Publication</TableHead>
                         <TableHead>Décision</TableHead>
                     </TableRow>
                 </TableHeader>
@@ -85,10 +99,16 @@ const ResultsTab: React.FC<ResultsTabProps> = ({ results, searchTerm, onViewCand
                             </TableCell>
                             <TableCell>{result.candidat?.nom} {result.candidat?.prenom}</TableCell>
                             <TableCell>{result.sujet?.titre}</TableCell>
-                            <TableCell>{result.noteDossier}/20</TableCell>
-                            <TableCell>{result.noteEntretien}</TableCell>
-                            <TableCell>{((result.noteDossier + result.noteEntretien) / 2).toFixed(2)}/20</TableCell>
-                            <TableCell>{getDecisionBadge(result.decision)}</TableCell>
+
+                            <TableCell>{result.noteDossier ?? '-'}</TableCell>
+                            <TableCell>{result.noteEntretien ?? '-'}</TableCell>
+                            <TableCell>{responsable(result) || '-'}</TableCell>
+                            <TableCell>{result.commission ?? '-'}</TableCell>
+                            <TableCell>
+                                {result.valider ? "Validé" : "Voir consolidation"}
+                            </TableCell>
+                            <TableCell>{result.publier ? 'Publié' : 'Non publié'}</TableCell>
+                            <TableCell><DecisionBadge decision={result.decision} /></TableCell>
                         </TableRow>
                     ))}
                 </TableBody>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   Plus,
@@ -10,6 +10,23 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from '@/components/ui/alert-dialog';
 
 import directeurPoleService from '@/api/directeurPoleService';
 
@@ -19,13 +36,108 @@ import type {
 } from '@/api/directeurPoleService';
 
 
+// Actions planifiables (le calendrier ne publie rien automatiquement)
+
+// Événements planifiables, dans l'ordre, avec les personnes concernées par défaut
+const EVENEMENTS: { code: string; libelle: string; pourParDefaut: string }[] = [
+  { code: 'PROPOSITION', libelle: 'Proposition des sujets', pourParDefaut: 'Professeur' },
+  { code: 'COMPTES', libelle: 'Création des comptes', pourParDefaut: 'Candidat' },
+  { code: 'SUJETS', libelle: 'Publication des sujets', pourParDefaut: 'Candidat' },
+  { code: 'CANDIDATURES', libelle: 'Choix des sujets', pourParDefaut: 'Candidat' },
+  { code: 'ENTRETIENS', libelle: 'Commissions et PV', pourParDefaut: 'Professeur' },
+  { code: 'LP', libelle: 'Publication des résultats : liste principale (LP)', pourParDefaut: 'Candidat' },
+  { code: 'INSCRIPTION_LP', libelle: 'Inscription des admis (LP)', pourParDefaut: 'Candidat' },
+  { code: 'LA', libelle: "Publication des résultats : liste d'attente (LA)", pourParDefaut: 'Candidat' },
+  { code: 'INSCRIPTION_LA', libelle: "Inscription liste d'attente (LA)", pourParDefaut: 'Candidat' },
+  { code: 'CONVOCATIONS', libelle: 'Convocations', pourParDefaut: 'Professeur' },
+  { code: 'NOTES', libelle: 'Évaluations', pourParDefaut: 'Professeur' },
+  { code: 'CHOIX', libelle: 'Choix final', pourParDefaut: 'Candidat' },
+  { code: 'DEPOT', libelle: 'Dépôt des dossiers', pourParDefaut: 'Candidat' },
+  { code: 'INSCRIPTION', libelle: 'Inscription administrative', pourParDefaut: 'Candidat' }
+];
+
+const afficherPeriode = (p: DirecteurPoleCalendrier) => ({
+  ...p, action: EVENEMENTS.find(e => e.code === p.action)?.libelle ?? p.action
+});
+
+const ACTIONS = EVENEMENTS.map(e => e.libelle);
+
+const DESTINATAIRES = ['Candidat', 'Professeur'];
+
+// Ancien nom ou valeur hors liste : Candidat par défaut (toujours modifiable)
+const destinataireParDefaut = (action: string): string =>
+    EVENEMENTS.find(e => e.libelle === action)?.pourParDefaut ?? 'Candidat';
+
+const MESSAGE_DATES =
+    'La fin doit suivre le début de la période.';
+
+const secondes = (heure = '') => {
+  const [h, m, s = 0] = heure.split(':').map(Number);
+  return h * 3600 + m * 60 + s;
+};
+
 const formulaireVide: CalendrierRequest = {
 
   action: '',
   dateDebut: '',
   dateFin: '',
+  heureDebut: '00:00',
+  heureFin: '23:59:59',
   pour: ''
 
+};
+
+const formaterDate = (date: string): string => {
+  if (!date) return '-';
+  const [annee, mois, jour] = date.split('-');
+  return jour && mois && annee ? `${jour}/${mois}/${annee}` : date;
+};
+
+// Garde une valeur existante hors liste (périodes déjà enregistrées)
+const avecValeurExistante = (options: string[], valeur: string): string[] =>
+    valeur && !options.includes(valeur) ? [...options, valeur] : options;
+
+// Traduit une erreur API en message clair pour l'utilisateur.
+// Le texte renvoyé par le serveur (SQL, trace technique...) n'est jamais
+// affiché : il reste uniquement dans la console.
+const messageErreurApi = (
+    erreur: unknown,
+    messageServeur: string,
+    messageConnexion: string
+): string => {
+
+  const reponse = (erreur as {
+    response?: { status?: number; data?: unknown }
+  })?.response;
+
+  console.error(
+      'Erreur API calendrier',
+      reponse?.status ?? 'sans réponse',
+      reponse?.data ?? erreur
+  );
+
+  const status = reponse?.status;
+
+  if (status === undefined) {
+    return messageConnexion;
+  }
+
+  if (status >= 500) {
+    return messageServeur;
+  }
+
+  switch (status) {
+    case 400:
+      return 'Données invalides. Vérifiez les champs et que la date de fin '
+          + 'n\'est pas antérieure à la date de début.';
+    case 401:
+    case 403:
+      return 'Action réservée au directeur de pôle.';
+    case 404:
+      return 'Cette période n\'existe plus.';
+    default:
+      return messageServeur;
+  }
 };
 
 
@@ -50,6 +162,9 @@ const CalendrierPage: React.FC = () => {
 
   const [message, setMessage] = useState('');
 
+  const [aSupprimer, setASupprimer] =
+      useState<DirecteurPoleCalendrier | null>(null);
+
 
   // Consulter les périodes
 
@@ -61,9 +176,9 @@ const CalendrierPage: React.FC = () => {
     try {
 
       const data =
-          await directeurPoleService.getCalendrier();
+          await directeurPoleService.getBrouillons();
 
-      setCalendrier(data);
+      setCalendrier(data.map(afficherPeriode));
 
     } catch (error) {
 
@@ -85,6 +200,26 @@ const CalendrierPage: React.FC = () => {
     void fetchCalendrier();
 
   }, []);
+
+
+  // Périodes triées par date de début
+
+  const calendrierTrie = useMemo(
+      () => [...calendrier].sort((a, b) =>
+          a.dateDebut.localeCompare(b.dateDebut)
+          || a.dateFin.localeCompare(b.dateFin)
+          || a.id - b.id
+      ),
+      [calendrier]
+  );
+
+
+  const datesInvalides =
+      !!formulaire.dateDebut
+      && !!formulaire.dateFin
+      && (formulaire.dateFin < formulaire.dateDebut ||
+          (formulaire.dateFin === formulaire.dateDebut &&
+           secondes(formulaire.heureFin) <= secondes(formulaire.heureDebut)));
 
 
   // Ouvrir le formulaire d'ajout
@@ -118,6 +253,8 @@ const CalendrierPage: React.FC = () => {
       dateDebut: item.dateDebut,
 
       dateFin: item.dateFin,
+      heureDebut: item.heureDebut ?? '00:00',
+      heureFin: item.heureFin ?? '23:59:59',
 
       pour: item.pour
 
@@ -145,6 +282,34 @@ const CalendrierPage: React.FC = () => {
   };
 
 
+  // Choisir une action : destinataire rempli automatiquement (modifiable)
+
+  const changerAction = (action: string) => {
+
+    setFormulaire(prev => ({
+      ...prev,
+      action,
+      pour: destinataireParDefaut(action)
+    }));
+  };
+
+
+  const diffuser = async () => {
+    if (saving || !window.confirm('Diffuser le calendrier et appliquer les dates aux espaces concernés ?')) return;
+    setSaving(true);
+    setMessage('');
+    setError('');
+    try {
+      await directeurPoleService.diffuserCalendrier();
+      setMessage('Calendrier diffusé.');
+      await fetchCalendrier();
+    } catch {
+      setError('Diffusion impossible. Vérifiez les horaires et les chevauchements.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // Ajouter ou modifier une période
 
   const enregistrer = async (
@@ -168,11 +333,9 @@ const CalendrierPage: React.FC = () => {
       return;
     }
 
-    if (formulaire.dateDebut > formulaire.dateFin) {
+    if (datesInvalides) {
 
-      setError(
-          'La date de début ne peut pas dépasser la date de fin.'
-      );
+      setError(MESSAGE_DATES);
 
       return;
     }
@@ -180,18 +343,22 @@ const CalendrierPage: React.FC = () => {
     setSaving(true);
 
     try {
+      const periode = {
+        ...formulaire,
+        action: EVENEMENTS.find(e => e.libelle === formulaire.action)?.code ?? formulaire.action
+      };
 
       if (idModification !== null) {
 
         const modifie =
             await directeurPoleService.modifierCalendrier(
                 idModification,
-                formulaire
+                periode
             );
 
         setCalendrier(prev =>
             prev.map(item =>
-                item.id === modifie.id ? modifie : item
+                item.id === modifie.id ? afficherPeriode(modifie) : item
             )
         );
 
@@ -201,10 +368,10 @@ const CalendrierPage: React.FC = () => {
 
         const nouveau =
             await directeurPoleService.ajouterCalendrier(
-                formulaire
+                periode
             );
 
-        setCalendrier(prev => [...prev, nouveau]);
+        setCalendrier(prev => [...prev, afficherPeriode(nouveau)]);
 
         setMessage('Période ajoutée avec succès.');
       }
@@ -217,10 +384,12 @@ const CalendrierPage: React.FC = () => {
 
     } catch (error) {
 
-      console.error(error);
-
       setError(
-          "Impossible d'enregistrer la période. Vérifiez votre connexion et les données saisies."
+          messageErreurApi(
+              error,
+              "Impossible d'enregistrer la période. Réessayez plus tard.",
+              "Impossible d'enregistrer la période. Vérifiez votre connexion."
+          )
       );
 
     } finally {
@@ -230,17 +399,15 @@ const CalendrierPage: React.FC = () => {
   };
 
 
-  // Supprimer une période
+  // Supprimer une période (après confirmation)
 
-  const supprimer = async (
-      item: DirecteurPoleCalendrier
-  ) => {
+  const confirmerSuppression = async () => {
 
-    const confirmation = window.confirm(
-        `Voulez-vous vraiment supprimer "${item.action}" ?`
-    );
+    const item = aSupprimer;
 
-    if (!confirmation) {
+    setASupprimer(null);
+
+    if (!item) {
       return;
     }
 
@@ -268,15 +435,26 @@ const CalendrierPage: React.FC = () => {
 
     } catch (error) {
 
-      console.error(error);
-
-      setError('Impossible de supprimer la période.');
+      setError(
+          messageErreurApi(
+              error,
+              'Impossible de supprimer la période. Réessayez plus tard.',
+              'Impossible de supprimer la période. Vérifiez votre connexion.'
+          )
+      );
 
     } finally {
 
       setSaving(false);
     }
   };
+
+
+  const optionsAction =
+      avecValeurExistante(ACTIONS, formulaire.action);
+
+  const optionsDestinataire =
+      avecValeurExistante(DESTINATAIRES, formulaire.pour);
 
 
   // Interface du calendrier
@@ -292,15 +470,30 @@ const CalendrierPage: React.FC = () => {
           <div className="flex flex-wrap items-center
                         justify-between gap-4 mb-6">
 
-            <h2 className="text-xl font-semibold
-                         flex items-center gap-2">
+            <div>
 
-              <CalendarDays className="w-5 h-5" />
+              <h2 className="text-xl font-semibold
+                           flex items-center gap-2">
 
-              Gestion du calendrier
+                <CalendarDays className="w-5 h-5" />
 
-            </h2>
+                Gestion du calendrier
 
+              </h2>
+
+              <p className="mt-1 text-sm text-muted-foreground">
+
+                Planifiez ici les dates. Pour publier les résultats, utilisez l'onglet Publication.
+
+              </p>
+
+            </div>
+
+            {calendrier.some(p => !p.diffuse) && !showForm && (
+              <Button variant="outline" disabled={saving || loading} onClick={diffuser}>
+                Diffuser le calendrier
+              </Button>
+            )}
             <Button
                 onClick={ouvrirAjout}
                 disabled={saving || loading}
@@ -320,7 +513,7 @@ const CalendrierPage: React.FC = () => {
           {error && (
 
               <div className="bg-red-50 text-red-600
-                          p-3 rounded-md mb-4">
+                          p-3 rounded-md mb-4" role="alert">
 
                 {error}
 
@@ -347,6 +540,7 @@ const CalendrierPage: React.FC = () => {
               <form
                   onSubmit={enregistrer}
                   className="border rounded-lg p-5 mb-6 space-y-4"
+                  noValidate
               >
 
                 <h3 className="font-semibold text-lg">
@@ -358,101 +552,180 @@ const CalendrierPage: React.FC = () => {
                 </h3>
 
 
-                <div>
-
-                  <label className="block mb-2 text-sm font-medium">
-
-                    Action
-
-                  </label>
-
-                  <Input
-                      placeholder="Ex : Dépôt des candidatures"
-                      value={formulaire.action}
-                      maxLength={500}
-                      required
-                      onChange={e =>
-                          setFormulaire({
-                            ...formulaire,
-                            action: e.target.value
-                          })
-                      }
-                  />
-
-                </div>
-
-
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
+                  {/* Action */}
+
                   <div>
 
-                    <label className="block mb-2 text-sm font-medium">
+                    <label
+                        htmlFor="calendrier-action"
+                        className="block mb-2 text-sm font-medium"
+                    >
 
-                      Date de début
+                      Événement *
 
                     </label>
 
-                    <Input
-                        type="date"
-                        required
-                        value={formulaire.dateDebut}
-                        onChange={e =>
-                            setFormulaire({
-                              ...formulaire,
-                              dateDebut: e.target.value
-                            })
-                        }
-                    />
+                    <Select
+                        value={formulaire.action || undefined}
+                        onValueChange={changerAction}
+                    >
+
+                      <SelectTrigger id="calendrier-action">
+
+                        <SelectValue placeholder="Choisir un événement" />
+
+                      </SelectTrigger>
+
+                      <SelectContent>
+
+                        {optionsAction.map(action => (
+
+                            <SelectItem key={action} value={action}>
+                              {action}
+                            </SelectItem>
+
+                        ))}
+
+                      </SelectContent>
+
+                    </Select>
 
                   </div>
 
 
-                  <div>
+                  {/* Destinataire et dates */}
 
-                    <label className="block mb-2 text-sm font-medium">
+                  <div className="space-y-4">
 
-                      Date de fin
+                    <div>
 
-                    </label>
+                      <label
+                          htmlFor="calendrier-destinataire"
+                          className="block mb-2 text-sm font-medium"
+                      >
 
-                    <Input
-                        type="date"
-                        required
-                        min={formulaire.dateDebut || undefined}
-                        value={formulaire.dateFin}
-                        onChange={e =>
-                            setFormulaire({
-                              ...formulaire,
-                              dateFin: e.target.value
-                            })
-                        }
-                    />
+                        Personnes concernées *
+
+                      </label>
+
+                      <Select
+                          value={formulaire.pour || undefined}
+                          onValueChange={pour =>
+                              setFormulaire(prev => ({ ...prev, pour }))
+                          }
+                      >
+
+                        <SelectTrigger id="calendrier-destinataire">
+
+                          <SelectValue placeholder="Choisir les personnes concernées" />
+
+                        </SelectTrigger>
+
+                        <SelectContent>
+
+                          {optionsDestinataire.map(pour => (
+
+                              <SelectItem key={pour} value={pour}>
+                                {pour}
+                              </SelectItem>
+
+                          ))}
+
+                        </SelectContent>
+
+                      </Select>
+
+                      <p className="mt-1 text-xs text-muted-foreground">
+
+                        Rempli automatiquement selon l'événement, modifiable.
+
+                      </p>
+
+                    </div>
+
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                      <div>
+
+                        <label
+                            htmlFor="calendrier-date-debut"
+                            className="block mb-2 text-sm font-medium"
+                        >
+
+                          Date de début *
+
+                        </label>
+
+                        <Input
+                            id="calendrier-date-debut"
+                            type="date"
+                            required
+                            value={formulaire.dateDebut}
+                            onChange={e =>
+                                setFormulaire({
+                                  ...formulaire,
+                                  dateDebut: e.target.value
+                                })
+                            }
+                        />
+
+                      </div>
+
+
+                      <div>
+
+                        <label
+                            htmlFor="calendrier-date-fin"
+                            className="block mb-2 text-sm font-medium"
+                        >
+
+                          Date de fin *
+
+                        </label>
+
+                        <Input
+                            id="calendrier-date-fin"
+                            type="date"
+                            required
+                            min={formulaire.dateDebut || undefined}
+                            value={formulaire.dateFin}
+                            aria-invalid={datesInvalides}
+                            onChange={e =>
+                                setFormulaire({
+                                  ...formulaire,
+                                  dateFin: e.target.value
+                                })
+                            }
+                        />
+
+                      </div>
+
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+                      {(['heureDebut', 'heureFin'] as const).map(champ => (
+                        <label className="text-sm font-medium" key={champ}>
+                          {champ === 'heureDebut' ? 'Heure de début' : 'Heure de fin'} (Casablanca)
+                          <Input type="time" step="1" required className="mt-2" value={formulaire[champ]}
+                            onChange={e => setFormulaire({ ...formulaire, [champ]: e.target.value })} />
+                        </label>
+                      ))}
+                    </div>
+
+                    {datesInvalides && (
+
+                        <p className="text-sm text-red-600">
+
+                          {MESSAGE_DATES}
+
+                        </p>
+
+                    )}
 
                   </div>
-
-                </div>
-
-
-                <div>
-
-                  <label className="block mb-2 text-sm font-medium">
-
-                    Destinataire
-
-                  </label>
-
-                  <Input
-                      placeholder="Ex : Candidat, Professeur..."
-                      required
-                      maxLength={50}
-                      value={formulaire.pour}
-                      onChange={e =>
-                          setFormulaire({
-                            ...formulaire,
-                            pour: e.target.value
-                          })
-                      }
-                  />
 
                 </div>
 
@@ -478,7 +751,7 @@ const CalendrierPage: React.FC = () => {
                     {saving
                         ? 'Enregistrement...'
                         : idModification !== null
-                            ? 'Modifier'
+                            ? 'Enregistrer'
                             : 'Ajouter'}
 
                   </Button>
@@ -491,6 +764,16 @@ const CalendrierPage: React.FC = () => {
 
 
           {/* Tableau du calendrier */}
+
+          {!loading && calendrier.length > 0 && (
+
+              <h3 className="font-semibold text-lg mb-2">
+
+                Périodes enregistrées
+
+              </h3>
+
+          )}
 
           {loading ? (
 
@@ -505,7 +788,7 @@ const CalendrierPage: React.FC = () => {
               <div className="text-center py-8
                           text-muted-foreground">
 
-                {error
+                {error && !showForm
                     ? 'Calendrier indisponible.'
                     : 'Aucune période enregistrée.'}
 
@@ -521,15 +804,15 @@ const CalendrierPage: React.FC = () => {
 
                   <tr>
 
-                    <th className="p-4">Action</th>
+                    <th className="p-4">Événement</th>
 
-                    <th className="p-4">Date début</th>
+                    <th className="p-4">Date de début</th>
 
-                    <th className="p-4">Date fin</th>
+                    <th className="p-4">Date de fin</th>
 
-                    <th className="p-4">Destinataire</th>
+                    <th className="p-4">Personnes concernées</th>
 
-                    <th className="p-4">Actions</th>
+                    <th className="p-4 text-right">Actions</th>
 
                   </tr>
 
@@ -537,7 +820,7 @@ const CalendrierPage: React.FC = () => {
 
                   <tbody>
 
-                  {calendrier.map(item => (
+                  {calendrierTrie.map(item => (
 
                       <tr
                           key={item.id}
@@ -546,14 +829,15 @@ const CalendrierPage: React.FC = () => {
 
                         <td className="p-4">
                           {item.action}
+                          {!item.diffuse && <span className="ml-2 text-xs text-muted-foreground">Brouillon</span>}
                         </td>
 
-                        <td className="p-4">
-                          {item.dateDebut}
+                        <td className="p-4 whitespace-nowrap">
+                          {formaterDate(item.dateDebut)} {item.heureDebut?.slice(0, 5)}
                         </td>
 
-                        <td className="p-4">
-                          {item.dateFin}
+                        <td className="p-4 whitespace-nowrap">
+                          {formaterDate(item.dateFin)} {item.heureFin?.slice(0, 5)}
                         </td>
 
                         <td className="p-4">
@@ -562,33 +846,35 @@ const CalendrierPage: React.FC = () => {
 
                         <td className="p-4">
 
-                          <div className="flex gap-2">
+                          <div className="flex justify-end gap-2">
 
                             <Button
                                 variant="outline"
-                                size="icon"
-                                title="Modifier"
-                                aria-label="Modifier"
+                                size="sm"
                                 disabled={saving}
                                 onClick={() =>
                                     ouvrirModification(item)
                                 }
                             >
 
-                              <Pencil className="w-4 h-4" />
+                              <Pencil className="w-4 h-4 mr-1" />
+
+                              Modifier
 
                             </Button>
 
                             <Button
-                                variant="destructive"
-                                size="icon"
-                                title="Supprimer"
-                                aria-label="Supprimer"
+                                variant="outline"
+                                size="sm"
+                                className="text-destructive border-destructive
+                                           hover:bg-destructive hover:text-destructive-foreground"
                                 disabled={saving}
-                                onClick={() => supprimer(item)}
+                                onClick={() => setASupprimer(item)}
                             >
 
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-4 h-4 mr-1" />
+
+                              Supprimer
 
                             </Button>
 
@@ -631,6 +917,55 @@ const CalendrierPage: React.FC = () => {
               </div>
 
           )}
+
+
+          {/* Confirmation de suppression */}
+
+          <AlertDialog
+              open={aSupprimer !== null}
+              onOpenChange={open => {
+                if (!open) setASupprimer(null);
+              }}
+          >
+
+            <AlertDialogContent>
+
+              <AlertDialogHeader>
+
+                <AlertDialogTitle>
+
+                  Supprimer cette période ?
+
+                </AlertDialogTitle>
+
+                <AlertDialogDescription>
+
+                  {aSupprimer
+                      ? `« ${aSupprimer.action} » du ${formaterDate(aSupprimer.dateDebut)} au ${formaterDate(aSupprimer.dateFin)} (${aSupprimer.pour}) sera définitivement supprimée.`
+                      : ''}
+
+                </AlertDialogDescription>
+
+              </AlertDialogHeader>
+
+              <AlertDialogFooter>
+
+                <AlertDialogCancel>Annuler</AlertDialogCancel>
+
+                <AlertDialogAction
+                    onClick={() => void confirmerSuppression()}
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+
+                  Supprimer
+
+                </AlertDialogAction>
+
+              </AlertDialogFooter>
+
+            </AlertDialogContent>
+
+          </AlertDialog>
 
         </CardContent>
 

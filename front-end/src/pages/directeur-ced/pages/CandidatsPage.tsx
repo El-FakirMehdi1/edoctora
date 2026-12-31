@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { CandidatsTab, ResultDTO } from '../components';
 import { ExaminerResponse } from '@/models/ExaminerResponse';
-import apiClient from '@/api/api';
+import apiClient from '@/api/directeurCedService';
 
 const CandidatsPage: React.FC = () => {
   const [candidats, setCandidats] = useState<ExaminerResponse[]>([]);
@@ -40,14 +40,14 @@ const CandidatsPage: React.FC = () => {
 
   const downloadReport = async () => {
     try {
-      const response = await apiClient.get('/api/download-registration-report', {
+      const response = await apiClient.get('/api/download-registration-report?candidats=true', {
         responseType: 'blob'
       });
       const blob = new Blob([response.data as BlobPart]);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'rapport-candidats.xlsx';
+      a.download = 'rapport-candidats.csv';
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);

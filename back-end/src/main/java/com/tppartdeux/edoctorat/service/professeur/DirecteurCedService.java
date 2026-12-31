@@ -18,6 +18,7 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -70,16 +71,23 @@ public class DirecteurCedService {
 
         Long cedId = getCedIdConnecte();
 
-        return directeurCedRepository
-                .findCandidatsByCedId(cedId)
-                .stream()
-                .map(c -> new CandidatCedResponse(
-                        c.getId(),
-                        c.getUser().getLastName(),
-                        c.getUser().getFirstName(),
-                        c.getUser().getEmail()
-                ))
-                .toList();
+        // Un candidat peut avoir plusieurs sujets, y compris dans des CED distincts.
+        var decisions = directeurCedRepository.findResultatsByCedId(cedId).stream()
+                .filter(e -> e.valideLabo())
+                .collect(Collectors.groupingBy(
+                        e -> List.of(e.getCandidat().getId(), e.getSujet().getId()),
+                        Collectors.mapping(e -> e.getDecision(), Collectors.toSet())));
+
+        return directeurCedRepository.findCandidatsByCedId(cedId).stream().map(demande -> {
+            var candidat = demande.getCandidat();
+            var user = candidat.getUser();
+            var sujet = demande.getSujet();
+            var choix = decisions.get(List.of(candidat.getId(), sujet.getId()));
+            String decision = choix != null && choix.size() == 1 ? choix.iterator().next() : null;
+            return new CandidatCedResponse(candidat.getId(), user.getLastName(), user.getFirstName(),
+                    user.getEmail(), candidat.getCne(), candidat.getTelCandidat(), demande.getId(),
+                    sujet.getTitre(), decision);
+        }).toList();
     }
 
     // 2. Consulter les sujets
@@ -104,6 +112,7 @@ public class DirecteurCedService {
         return directeurCedRepository
                 .findResultatsByCedId(cedId)
                 .stream()
+                .filter(e -> e.valideLabo())
                 .map(e -> new ResultatCedResponse(
                         e.getCandidat().getId(),
                         e.getCandidat().getUser().getLastName(),
@@ -113,7 +122,7 @@ public class DirecteurCedService {
                         e.getNoteEntretien(),
                         e.getDecision(),
                         e.getPublier(),
-                        e.getValider()
+                        e.getValider(), e.getId()
                 ))
                 .toList();
     }
@@ -133,14 +142,27 @@ public class DirecteurCedService {
                         i.getCandidat().getUser().getFirstName(),
                         i.getSujet().getTitre(),
                         getNomLaboratoire(i.getSujet()),
+                        i.getSujet().getId(),
                         i.getSujet()
                                 .getFormationDoctorale()
-                                .getTitre()
+                                .getTitre(),
+                        i.getDateDiposeDossier(), i.getRemarque(), i.getValider()
                 ))
                 .toList();
     }
 
     // 5. Télécharger le rapport d'inscription
+
+    public byte[] telechargerRapportCandidats() {
+        StringBuilder rapport = new StringBuilder("CNE;Nom;Prenom;Email;Telephone;Sujet;Decision\n");
+        for (var c : consulterCandidats()) {
+            rapport.append(csv(c.cne())).append(';').append(csv(c.nom())).append(';')
+                    .append(csv(c.prenom())).append(';').append(csv(c.email())).append(';')
+                    .append(csv(c.telCandidat())).append(';').append(csv(c.sujet())).append(';')
+                    .append(csv(c.decision())).append('\n');
+        }
+        return rapport.toString().getBytes(StandardCharsets.UTF_8);
+    }
 
     public byte[] telechargerRapportInscription() {
 
@@ -148,6 +170,9 @@ public class DirecteurCedService {
                 consulterInscrits();
 
         StringBuilder rapport = new StringBuilder();
+        rapport.append("Centre doctoral;") .append(csv(directeurCedRepository.nomCentre(getCedIdConnecte()))).append("\n");
+        rapport.append("Date de generation;").append(java.time.LocalDate.now()).append("\n");
+        rapport.append("Inscriptions validees;").append(inscrits.size()).append("\n\n");
 
         rapport.append(
                 "Nom;Prenom;Sujet;Laboratoire;Formation doctorale\n"
@@ -163,6 +188,11 @@ public class DirecteurCedService {
                     .append("\n");
         }
 
+        rapport.append("\nFormation;Nombre\n");
+        inscrits.stream().collect(Collectors.groupingBy(
+                i -> java.util.Objects.toString(i.formationDoctorale(), "-"), java.util.TreeMap::new,
+                Collectors.counting()))
+                .forEach((formation, total) -> rapport.append(csv(formation)).append(";").append(total).append("\n"));
         return rapport.toString()
                 .getBytes(StandardCharsets.UTF_8);
     }
