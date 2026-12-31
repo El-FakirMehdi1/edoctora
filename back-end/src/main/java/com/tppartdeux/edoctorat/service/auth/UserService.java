@@ -30,6 +30,17 @@ import java.util.Optional;
 public class UserService {
 
     @Autowired
+    private org.springframework.core.env.Environment environment;
+
+    private boolean allowProfessorPassword() {
+        var profiles = java.util.List.of(environment.getActiveProfiles());
+        return (profiles.contains("dev") || profiles.contains("test"))
+                && !profiles.contains("prod") && !profiles.contains("production")
+                && environment.getProperty("auth.allow-professor-password", Boolean.class, false);
+    }
+
+
+    @Autowired
     private UserRepository userRepository;
     @Autowired
     CedRepository cedRepository;
@@ -73,10 +84,11 @@ public class UserService {
             return Optional.empty();
         }
 
+        boolean allowProfessor = allowProfessorPassword();
         java.util.List<String> userGroups = user.getUserGroups().stream()
                 .filter(g -> g.getGroup() != null && g.getGroup().getName() != null)
                 .map(g -> g.getGroup().getName().toLowerCase(java.util.Locale.ROOT))
-                .filter(r -> !r.equals("professeur") && !r.equals("directeur_labo"))
+                .filter(r -> !r.equals("directeur_labo") && (allowProfessor || !r.equals("professeur")))
                 .distinct().sorted().toList();
         if (userGroups.isEmpty()) return Optional.empty();
         String accessToken = jwtTokenService.generateAccessToken(user.getUsername(), userGroups);
