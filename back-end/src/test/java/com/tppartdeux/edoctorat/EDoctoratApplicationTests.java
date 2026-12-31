@@ -147,6 +147,10 @@ class EDoctoratApplicationTests {
         settings.setActiveProfiles("dev");
         assertEquals(java.util.Set.of("candidat"), jwt.rolesSignes(service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow().getAccess()));
         settings.setProperty("auth.allow-professor-password", "true");
+        settings.setDefaultProfiles("dev");
+        settings.setActiveProfiles();
+        var defaultLogin = service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow();
+        assertEquals(java.util.Set.of("candidat", "professeur"), jwt.rolesSignes(defaultLogin.getAccess()));
         for (String profile : java.util.List.of("prod", "dev", "test")) {
             settings.setActiveProfiles(profile);
             var login = service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow();

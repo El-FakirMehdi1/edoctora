@@ -33,7 +33,7 @@ public class UserService {
     private org.springframework.core.env.Environment environment;
 
     private boolean allowProfessorPassword() {
-        return java.util.Arrays.equals(environment.getActiveProfiles(), new String[]{"dev"})
+        return environment.matchesProfiles("dev") && environment.getActiveProfiles().length <= 1
                 && environment.getProperty("auth.allow-professor-password", Boolean.class, false);
     }
 

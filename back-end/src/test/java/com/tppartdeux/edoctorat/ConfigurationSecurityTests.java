@@ -22,7 +22,10 @@ class ConfigurationSecurityTests {
             new ConfigDataApplicationContextInitializer().initialize(context);
             assertEquals("none", env.getProperty("spring.jpa.hibernate.ddl-auto"));
             assertEquals("INFO", env.getProperty("logging.level.org.springframework.security"));
-            if (!java.util.Arrays.asList(profiles).contains("dev") || profiles.length > 1) {
+            if (profiles.length == 0) {
+                assertTrue(env.matchesProfiles("dev"));
+                assertTrue(env.getRequiredProperty("spring.config.import").startsWith("optional:file:"));
+            } else if (!java.util.Arrays.asList(profiles).contains("dev") || profiles.length > 1) {
                 assertNull(env.getProperty("spring.config.import"));
             }
             return env.getProperty("app.cors.allowed-origins");
@@ -31,7 +34,7 @@ class ConfigurationSecurityTests {
 
     @Test
     void productionDoesNotImportLocalSettings() {
-        assertEquals("", origins());
+        assertEquals(origins("dev"), origins());
         assertEquals("", origins("prod"));
         assertEquals("", origins("dev", "prod"));
     }
