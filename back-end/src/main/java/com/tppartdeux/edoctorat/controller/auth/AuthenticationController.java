@@ -14,6 +14,7 @@ import com.tppartdeux.edoctorat.dto.auth.UserInfoResponse;
 import com.tppartdeux.edoctorat.dto.auth.VerifyTokenRequest;
 import com.tppartdeux.edoctorat.model.auth.User;
 import com.tppartdeux.edoctorat.service.auth.UserService;
+import com.tppartdeux.edoctorat.service.auth.SendGridEmailService;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Map;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthenticationController {
 
     private final UserService userService;
+    private final SendGridEmailService mail;
     @PostMapping("/exempleUsers")
     public ResponseEntity<String> createExampleUsers(@RequestBody LoginRequest request) {
         userService.createExampleUsers(request.getEmail(), request.getPassword());
@@ -216,7 +218,8 @@ public class AuthenticationController {
 
         try {
             userService.registerCandidat(payload);
-            return ResponseEntity.ok(Map.of("message", "Registration successful"));
+            return ResponseEntity.ok(Map.of("message", "Registration successful",
+                    "localDelivery", mail.isLocalDelivery()));
         } catch (RuntimeException e) {
             if (e instanceof IllegalStateException) {
                 return ResponseEntity.status(503).body(Map.of("error", "Envoi impossible. Inscription non enregistree."));

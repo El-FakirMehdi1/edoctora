@@ -28,7 +28,7 @@ export default function DocumentsCandidat({ cne }: { cne: string }) {
       lien.click();
       setTimeout(() => URL.revokeObjectURL(lien.href), 30000);
     } catch {
-      setError('Acc?s refus? ou document introuvable.');
+      setError('Accès refusé ou document introuvable.');
     } finally {
       setBusy(false);
     }
@@ -36,7 +36,7 @@ export default function DocumentsCandidat({ cne }: { cne: string }) {
   return <div className="my-3 flex flex-wrap gap-2">
     {error && <p role="alert">{error}</p>}
     {!pieces && !error && <p>Chargement des documents...</p>}
-    {pieces?.length === 0 && <p>Aucun document d?pos?.</p>}
+    {pieces?.length === 0 && <p>Aucun document déposé.</p>}
     {pieces?.map(p => <Button key={p.cle} disabled={busy} size="sm" variant="outline"
       onClick={() => ouvrir(p)}>{p.libelle}</Button>)}
   </div>;

@@ -22,6 +22,8 @@ export interface PostulerCandidateResponse {
   candidat: {
     id: number;
     cne: string;
+    nom?: string;
+    prenom?: string;
     nomCandidatAr?: string;
     prenomCandidatAr?: string;
     ville?: string;

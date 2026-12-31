@@ -13,6 +13,7 @@ const PreInscription = () => {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [localDelivery, setLocalDelivery] = useState(false);
   const [formData, setFormData] = useState({
     nom: '',
     prenom: '',
@@ -39,8 +40,10 @@ const PreInscription = () => {
       });
 
       if (response.ok) {
+        const data = await response.json();
+        setLocalDelivery(data.localDelivery === true);
         setIsSuccess(true);
-        toast.success('Inscription réussie ! Vérifiez votre email pour activer votre compte.');
+        toast.success('Pré-inscription réussie ! Confirmez votre adresse pour activer votre compte.');
       } else {
         const data = await response.json();
         toast.error(data.error || 'Erreur lors de l\'inscription');
@@ -70,10 +73,19 @@ const PreInscription = () => {
                 Pré-inscription réussie !
               </h1>
               <p className="text-muted-foreground mb-8">
-                Un email de confirmation a été envoyé à{' '}
-                <span className="font-semibold text-foreground">{formData.email}</span>. Veuillez
-                vérifier votre boîte de réception et suivre les instructions pour finaliser votre
-                inscription.
+                {localDelivery ? (
+                  <>
+                    En mode local, ouvrez le dernier fichier HTML du dossier{' '}
+                    <code className="break-all">.edoctora/mail</code> dans votre dossier utilisateur.
+                    Cliquez sur « Confirmer mon email » pour activer votre compte.
+                  </>
+                ) : (
+                  <>
+                    Un email de confirmation a été envoyé à{' '}
+                    <span className="font-semibold text-foreground">{formData.email}</span>.
+                    Suivez le lien reçu pour activer votre compte.
+                  </>
+                )}
               </p>
               <div className="space-y-3">
                 <Link to="/login">

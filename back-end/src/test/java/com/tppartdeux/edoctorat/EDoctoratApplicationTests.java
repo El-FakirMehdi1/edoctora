@@ -160,6 +160,15 @@ class EDoctoratApplicationTests {
             assertTrue(service.getUserInfoFromToken(login.getAccess(), "directeur_labo").isEmpty());
             assertEquals(expected, jwt.rolesSignes(service.refreshAccessToken(login.getRefresh()).orElseThrow()));
         }
+        settings.setProperty("auth.local-lab-director-email", user.getEmail());
+        settings.setActiveProfiles("dev");
+        assertTrue(service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow().getGroups().contains("directeur_labo"));
+        for (String profile : java.util.List.of("prod", "production", "test")) {
+            settings.setActiveProfiles(profile);
+            assertFalse(service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow().getGroups().contains("directeur_labo"));
+        }
+        settings.setActiveProfiles("dev", "prod");
+        assertFalse(service.unifiedLogin(user.getEmail(), codeLocal).orElseThrow().getGroups().contains("directeur_labo"));
         // Detacher le compte pour eviter de recreer le lien par cascade lors du flush.
         em.clear();
         em.remove(em.getReference(com.tppartdeux.edoctorat.model.auth.UserGroups.class, droit.getId()));
@@ -265,9 +274,12 @@ class EDoctoratApplicationTests {
         commission.setDateCommission(java.time.LocalDate.now().plusDays(2));
         commission.setHeure(java.time.LocalTime.NOON);
         commission.setLieu("A");
+        var catalogue = factory.getBean(com.tppartdeux.edoctorat.repository.professeur.SujetRepository.class);
+        assertFalse(catalogue.sujetsEnCommission(prof).contains(sujet.getId()));
         commission.getSujets().add(sujet);
         em.persist(commission);
         em.flush();
+        assertTrue(catalogue.sujetsEnCommission(prof).contains(sujet.getId()));
         em.clear();
         service.valider(commission.getId(), prof.getId());
         em.flush();

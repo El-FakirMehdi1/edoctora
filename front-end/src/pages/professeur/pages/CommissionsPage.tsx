@@ -1,23 +1,19 @@
-import { usePerimetre } from '@/components/usePerimetre'
-import DownloadPV from '@/components/DownloadPV';
 
 import React, { useState, useEffect } from 'react';
 import {
   Calendar,
   MapPin,
   Clock,
-  Users,
+  UserCheck,
   Search,
-  Send,
   ClipboardCheck,
   Save,
 } from 'lucide-react';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import ConvocationDialog from './ConvocationDialog';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 
 import {
   Dialog,
@@ -25,7 +21,6 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
 } from '@/components/ui/dialog';
 
 import {
@@ -39,7 +34,6 @@ import {
 
 import {
   ProfesseurService,
-  PostulerCandidateResponse,
   EvaluationRequest,
 } from '@/api/professeurService';
 
@@ -52,6 +46,38 @@ type EvaluationDraft = {
   decision: NonNullable<EvaluationRequest['decision']> | '';
 };
 
+const formatDate = (value: string) =>
+  new Date(value + 'T00:00:00').toLocaleDateString('fr-FR', { dateStyle: 'full' });
+
+function CommissionDate({ commission }: { commission: Commission }) {
+  const { dateCommission, heure, lieu } = commission;
+  const date = new Date(dateCommission + 'T00:00:00');
+  const month = date.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '');
+  const weekday = date.toLocaleDateString('fr-FR', { weekday: 'long' });
+
+  return (
+    <div className="flex items-center gap-3">
+      <time dateTime={dateCommission} aria-label={formatDate(dateCommission)}
+        className="w-14 shrink-0 overflow-hidden rounded-lg border border-blue-100 bg-white text-center shadow-sm">
+        <span className="block bg-primary py-1 text-[11px] font-semibold uppercase tracking-wider text-white">{month}</span>
+        <span className="block pt-0.5 text-xl font-bold leading-6 tabular-nums text-slate-900">{dateCommission.slice(-2)}</span>
+        <span className="block pb-1 text-[11px] leading-4 text-slate-500">{date.getFullYear()}</span>
+      </time>
+      <div className="min-w-0 space-y-1 text-sm text-slate-600">
+        <p className="font-semibold capitalize text-slate-900">{weekday}</p>
+        <p className="flex items-center gap-1.5 tabular-nums">
+          <Clock aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
+          <time dateTime={heure} title={heure}>{heure.slice(0, 5)}</time>
+        </p>
+        <p className="flex items-start gap-1.5">
+          <MapPin aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+          <span className="[overflow-wrap:anywhere]">{lieu}</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 const CommissionsPage: React.FC = () => {
   const [commissions, setCommissions] = useState<Commission[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,17 +89,6 @@ const CommissionsPage: React.FC = () => {
 
   const [activeCommission, setActiveCommission] =
     useState<Commission | null>(null);
-
-  const [selectedSujetId, setSelectedSujetId] = useState('');
-
-  const [candidats, setCandidats] =
-    useState<PostulerCandidateResponse[]>([]);
-
-  const [selectedPostulerIds, setSelectedPostulerIds] =
-    useState<number[]>([]);
-
-  const [loadingCandidats, setLoadingCandidats] = useState(false);
-  const [sending, setSending] = useState(false);
 
   // =========================
   // EXAMINER STATES
@@ -116,116 +131,18 @@ const CommissionsPage: React.FC = () => {
     }
   };
 
-  const perimetre = usePerimetre('professeur')
-  const filteredCommissions = commissions.filter(commission => (perimetre.tous || commission.sujets?.some(s=>perimetre.sujet(s.id))) && (
-    commission.lieu?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    commission.dateCommission?.includes(searchTerm)
-  ));
+  const query = searchTerm.trim().toLocaleLowerCase('fr');
+  const filteredCommissions = commissions.filter(commission => {
+    const sujets = commission.sujets ?? [];
 
-  const getStatusBadge = (valider: boolean) => {
-    return valider ? (
-      <Badge className="bg-green-500">Validée</Badge>
-    ) : (
-      <Badge variant="secondary">En attente</Badge>
-    );
-  };
-
-  const formatDate = (dateString: string) => {
-    try {
-      const date = new Date(dateString);
-
-      return date.toLocaleDateString('fr-FR', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      });
-    } catch {
-      return dateString;
-    }
-  };
-
-  // =========================
-  // CONVOCATION FUNCTIONS
-  // =========================
-
-  const openConvocation = (commission: Commission) => {
-    setActiveCommission(commission);
-    setSelectedSujetId('');
-    setCandidats([]);
-    setSelectedPostulerIds([]);
-  };
-
-  const closeConvocation = () => {
-    setActiveCommission(null);
-    setSelectedSujetId('');
-    setCandidats([]);
-    setSelectedPostulerIds([]);
-  };
-
-  const fetchCandidatsBySujet = async () => {
-    if (!activeCommission || !selectedSujetId) {
-      alert('Veuillez sélectionner un sujet.');
-      return;
-    }
-
-    setLoadingCandidats(true);
-    setCandidats([]);
-    setSelectedPostulerIds([]);
-
-    try {
-      const response =
-        await ProfesseurService.getCandidatsBySujetAndCommission(
-          activeCommission.id,
-          Number(selectedSujetId)
-        );
-
-      setCandidats(response.results || []);
-    } catch (error) {
-      console.error('Error fetching candidats:', error);
-      alert('Erreur lors du chargement des candidats.');
-    } finally {
-      setLoadingCandidats(false);
-    }
-  };
-
-  const toggleCandidat = (postulerId: number, checked: boolean) => {
-    setSelectedPostulerIds(previous =>
-      checked
-        ? [...previous, postulerId]
-        : previous.filter(id => id !== postulerId)
-    );
-  };
-
-  const handleSendConvocations = async () => {
-    if (!activeCommission || !selectedSujetId) {
-      return;
-    }
-
-    if (selectedPostulerIds.length === 0) {
-      alert('Veuillez sélectionner au moins un candidat.');
-      return;
-    }
-
-    setSending(true);
-
-    try {
-      await ProfesseurService.sendConvocations(
-        activeCommission.id,
-        Number(selectedSujetId),
-        selectedPostulerIds
-      );
-
-      alert('Les convocations ont été envoyées avec succès !');
-
-      closeConvocation();
-    } catch (error) {
-      console.error('Error sending convocations:', error);
-      alert("Erreur lors de l'envoi des convocations.");
-    } finally {
-      setSending(false);
-    }
-  };
+    return [
+      commission.lieu,
+      commission.dateCommission,
+      formatDate(commission.dateCommission),
+      commission.heure,
+      ...sujets.map(sujet => sujet.titre),
+    ].some(value => value?.toLocaleLowerCase('fr').includes(query));
+  });
 
   // =========================
   // EXAMINER FUNCTIONS
@@ -396,314 +313,97 @@ const CommissionsPage: React.FC = () => {
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Calendar className="w-5 h-5" />
-            Mes Commissions
-          </CardTitle>
-        </CardHeader>
-
-        <CardContent>
-          <div className="relative mb-6">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-
+      <Card className="overflow-hidden rounded-2xl border-slate-200 shadow-sm">
+        <CardHeader className="gap-4 space-y-0 p-4 sm:p-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-primary">
+              <Calendar className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <CardTitle className="text-xl sm:text-2xl">Mes commissions</CardTitle>
+            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-primary">
+              {filteredCommissions.length}
+            </span>
+          </div>
+          <div className="relative">
+            <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Rechercher par lieu ou date..."
+              type="search"
+              aria-label="Rechercher une commission"
+              placeholder="Sujet, date ou lieu…"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={event => setSearchTerm(event.target.value)}
               className="pl-10"
             />
           </div>
+        </CardHeader>
 
-          {perimetre.filtres}
         {filteredCommissions.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <Calendar className="w-12 h-12 mx-auto mb-4 opacity-50" />
-              <p>Aucune commission trouvée</p>
-              <p className="text-sm mt-1">
-                Vous n'êtes participant à aucune commission pour le moment
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Heure</TableHead>
-                    <TableHead>Lieu</TableHead>
-                    <TableHead>Participants</TableHead>
-                    <TableHead>Sujets</TableHead>
-                    <TableHead>Statut</TableHead>
-                    <TableHead>Actions</TableHead>
+          <CardContent className="py-12 text-center text-muted-foreground">
+            <Calendar className="mx-auto mb-3 h-9 w-9 opacity-50" />
+            <p>{commissions.length ? 'Aucune commission ne correspond à votre recherche.' : 'Aucune commission pour le moment.'}</p>
+          </CardContent>
+        ) : (
+          <Table className="block table-fixed lg:table" aria-label="Mes commissions">
+            <TableHeader className="hidden lg:table-header-group">
+              <TableRow className="border-y border-blue-100 bg-blue-50/70 hover:bg-blue-50/70">
+                <TableHead scope="col" className="h-11 pl-6 font-semibold text-slate-700">Sujets</TableHead>
+                <TableHead scope="col" className="h-11 w-[30%] font-semibold text-slate-700">Date</TableHead>
+                <TableHead scope="col" className="h-11 w-[310px] pr-6 text-center font-semibold text-slate-700">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="block border-t lg:table-row-group lg:border-0">
+              {filteredCommissions.map(commission => {
+                const sujets = commission.sujets ?? [];
+                const available = commission.valider && !!commission.sujetsResponsable?.length;
+                return (
+                  <TableRow key={commission.id} className="block space-y-4 border-slate-200 p-4 hover:bg-slate-50/70 sm:p-6 lg:table-row lg:space-y-0 lg:p-0">
+                    <TableCell className="block p-0 lg:table-cell lg:py-6 lg:pl-6 lg:pr-5">
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-primary">
+                        Commission n° {commission.id}
+                      </p>
+                      <ul className="space-y-2">
+                        {sujets.map(sujet => (
+                          <li key={sujet.id} className="flex items-start gap-2.5 font-medium leading-5 text-slate-900">
+                            <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400" />
+                            <span className="[overflow-wrap:anywhere]">{sujet.titre}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {!sujets.length && <p className="text-muted-foreground">Aucun sujet associé</p>}
+                    </TableCell>
+                    <TableCell className="block rounded-xl bg-slate-50 p-3 lg:table-cell lg:bg-transparent lg:p-4">
+                      <CommissionDate commission={commission} />
+                    </TableCell>
+                    <TableCell className="block p-0 lg:table-cell lg:py-5 lg:pl-3 lg:pr-6">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Button
+                          className="min-h-10 flex-1 gap-1.5 px-3 shadow-sm"
+                          onClick={() => setActiveCommission(commission)}
+                          disabled={!available}
+                        >
+                          <UserCheck aria-hidden="true" /> Sélectionner
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="min-h-10 flex-1 gap-1.5 border border-blue-200 bg-white px-3"
+                          onClick={() => openEvaluation(commission)}
+                          disabled={!available}
+                        >
+                          <ClipboardCheck aria-hidden="true" /> Examiner
+                        </Button>
+                      </div>
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-
-                <TableBody>
-                  {filteredCommissions.map(commission => (
-                    <TableRow key={commission.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Calendar className="w-4 h-4 text-muted-foreground" />
-                          {formatDate(commission.dateCommission)}
-                        </div>
-                      </TableCell>
-
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Clock className="w-4 h-4 text-muted-foreground" />
-                          {commission.heure}
-                        </div>
-                      </TableCell>
-
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-muted-foreground" />
-                          {commission.lieu}
-                        </div>
-                      </TableCell>
-
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Users className="w-4 h-4 text-muted-foreground" />
-                          {commission.participants?.length || 0} participant(s)
-                        </div>
-                      </TableCell>
-
-                      <TableCell>
-                        {commission.sujets?.length || 0} sujet(s)
-                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id) && perimetre.sujet(s.id)).map(s => (
-                          <DownloadPV key={s.id} label={'PV ? ' + s.titre}
-                            path={`/api/commissions/${commission.id}/sujets/${s.id}/pv/`} />
-                        ))}
-                      </TableCell>
-
-                      <TableCell>
-                        {getStatusBadge(commission.valider)}
-                      </TableCell>
-
-                      <TableCell>
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            onClick={() => openConvocation(commission)}
-                            disabled={!commission.valider || !commission.sujetsResponsable?.length}
-                          >
-                            <Send className="w-4 h-4 mr-2" />
-                            Convoquer
-                          </Button>
-
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openEvaluation(commission)}
-                            disabled={!commission.valider || !commission.sujetsResponsable?.length}
-                          >
-                            <ClipboardCheck className="w-4 h-4 mr-2" />
-                            Examiner
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-
-          {/* Mobile cards */}
-          <div className="md:hidden space-y-4 mt-4">
-            {filteredCommissions.map(commission => (
-              <Card key={commission.id} className="bg-muted/30">
-                <CardContent className="pt-4">
-                  <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <p className="font-semibold">
-                        {formatDate(commission.dateCommission)}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {commission.heure}
-                      </p>
-                    </div>
-
-                    {getStatusBadge(commission.valider)}
-                  </div>
-
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-muted-foreground" />
-                      <span>{commission.lieu}</span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-muted-foreground" />
-                      <span>
-                        {commission.participants?.length || 0} participant(s)
-                      </span>
-                    </div>
-
-                    <div>
-                      {commission.sujets?.length || 0} sujet(s)
-                        {commission.sujets?.filter(s => commission.sujetsResponsable?.includes(s.id) && perimetre.sujet(s.id)).map(s => (
-                          <DownloadPV key={s.id} label={'PV ? ' + s.titre}
-                            path={`/api/commissions/${commission.id}/sujets/${s.id}/pv/`} />
-                        ))}
-                    </div>
-
-                    <Button
-                      className="w-full mt-3"
-                      onClick={() => openConvocation(commission)}
-                      disabled={!commission.valider || !commission.sujetsResponsable?.length}
-                    >
-                      <Send className="w-4 h-4 mr-2" />
-                      Convoquer
-                    </Button>
-
-                    <Button
-                      variant="outline"
-                      className="w-full"
-                      onClick={() => openEvaluation(commission)}
-                      disabled={!commission.valider || !commission.sujetsResponsable?.length}
-                    >
-                      <ClipboardCheck className="w-4 h-4 mr-2" />
-                      Examiner
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </CardContent>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
       </Card>
 
-      {/* =========================
-          CONVOCATION DIALOG
-      ========================= */}
-
-      <Dialog
-        open={!!activeCommission}
-        onOpenChange={open => {
-          if (!open) closeConvocation();
-        }}
-      >
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              Convoquer les candidats
-            </DialogTitle>
-
-            <DialogDescription>
-              {activeCommission && (
-                <>
-                  Commission du{' '}
-                  {formatDate(activeCommission.dateCommission)}
-                  {' - '}
-                  {activeCommission.heure}
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-3">
-            <h3 className="font-semibold">
-              1. Sélectionner un sujet
-            </h3>
-
-            <select
-              className="w-full border rounded-md p-2 bg-background"
-              value={selectedSujetId}
-              onChange={e => {
-                setSelectedSujetId(e.target.value);
-                setCandidats([]);
-                setSelectedPostulerIds([]);
-              }}
-            >
-              <option value="">-- Choisir un sujet --</option>
-
-              {activeCommission?.sujets?.filter(s => activeCommission.sujetsResponsable?.includes(s.id)).map(sujet => (
-                <option key={sujet.id} value={sujet.id}>
-                  {sujet.titre}
-                </option>
-              ))}
-            </select>
-
-            <Button
-              onClick={fetchCandidatsBySujet}
-              disabled={!selectedSujetId || loadingCandidats}
-            >
-              {loadingCandidats
-                ? 'Chargement...'
-                : 'Afficher les candidats'}
-            </Button>
-          </div>
-
-          {candidats.length > 0 && (
-            <div className="space-y-3 border-t pt-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold">
-                  2. Sélectionner les candidats
-                </h3>
-
-                <Badge>
-                  {selectedPostulerIds.length} sélectionné(s)
-                </Badge>
-              </div>
-
-              <div className="space-y-2">
-                {candidats.map(item => (
-                  <div
-                    key={item.postulerId}
-                    className="flex items-center gap-3 border rounded-lg p-3"
-                  >
-                    <Checkbox
-                      checked={selectedPostulerIds.includes(item.postulerId)}
-                      onCheckedChange={checked =>
-                        toggleCandidat(
-                          item.postulerId,
-                          checked === true
-                        )
-                      }
-                    />
-
-                    <div className="flex-1">
-                      <p className="font-medium">
-                        {item.candidat.prenomCandidatAr || ''}{' '}
-                        {item.candidat.nomCandidatAr || ''}
-                      </p>
-
-                      <p className="text-sm text-muted-foreground">
-                        CNE : {item.candidat.cne}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <DialogFooter>
-                <Button
-                  onClick={handleSendConvocations}
-                  disabled={selectedPostulerIds.length === 0 || sending}
-                >
-                  <Send className="w-4 h-4 mr-2" />
-
-                  {sending
-                    ? 'Envoi en cours...'
-                    : `Envoyer ${selectedPostulerIds.length} convocation(s)`}
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
-
-          {!loadingCandidats &&
-            selectedSujetId &&
-            candidats.length === 0 && (
-              <div className="text-center py-6 text-muted-foreground">
-                Aucun candidat n'a postulé à ce sujet.
-              </div>
-            )}
-        </DialogContent>
-      </Dialog>
+      {activeCommission && (
+        <ConvocationDialog commission={activeCommission} onClose={() => setActiveCommission(null)} />
+      )}
 
       {/* =========================
           EXAMINER DIALOG
