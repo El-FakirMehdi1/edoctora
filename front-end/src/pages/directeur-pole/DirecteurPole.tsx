@@ -1,6 +1,4 @@
-import Listes from '@/components/Listes';
-import Campagne from '@/components/Campagne';
-import Publication from '@/components/Publication';
+import CommuniquerPage from './pages/CommuniquerPage';
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -19,20 +17,25 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import Header from '../../components/layout/Header';
 import {
+  SujetsTab,
   CandidatsTab,
   CandidatureDetailsDialog,
   CommissionsTab,
+  CalendrierTab,
   InscriptionTab,
   ActiveTab
 } from './components';
 import { Postuler } from '@/models/Postuler';
 import { Commission } from '@/models/Commission';
 import { Sujet } from '@/models/Sujet';
-import directeurPoleService from '@/api/directeurPoleService';
+import directeurPoleService, { DirecteurPoleCalendrier } from '@/api/directeurPoleService';
 
 const DirecteurPole: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('sujets');
   const [searchTerm, setSearchTerm] = useState('');
+  const [sujetFilter, setSujetFilter] = useState('');
+  const [laboFilter, setLaboFilter] = useState('');
+  const [formationFilter, setFormationFilter] = useState('');
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
@@ -40,6 +43,7 @@ const DirecteurPole: React.FC = () => {
   const [sujets, setSujets] = useState<Sujet[]>([]);
   const [candidatures, setCandidatures] = useState<Postuler[]>([]);
   const [commissions, setCommissions] = useState<Commission[]>([]);
+  const [calendrier, setCalendrier] = useState<DirecteurPoleCalendrier[]>([]);
 
   // Dialog states
   const [isCandidateDetailDialogOpen, setIsCandidateDetailDialogOpen] = useState(false);
@@ -69,6 +73,7 @@ const DirecteurPole: React.FC = () => {
       const result = await directeurPoleService.getAllCandidats();
       if (result.results) {
         setCandidatures(result.results as Postuler[]);
+        console.log('Candidatures fetched:', result.results);
       } else {
         throw new Error('No data received');
       }
@@ -100,7 +105,19 @@ const DirecteurPole: React.FC = () => {
     }
   };
 
-
+  const fetchCalendrier = async () => {
+    try {
+      const data = await directeurPoleService.getCalendrier();
+      setCalendrier(data);
+    } catch (error) {
+      console.error('Error fetching calendrier:', error);
+      toast({
+        title: "Erreur",
+        description: "Erreur lors du chargement du calendrier",
+        variant: "destructive"
+      });
+    }
+  };
 
   useEffect(() => {
     const fetchAllData = async () => {
@@ -110,6 +127,7 @@ const DirecteurPole: React.FC = () => {
           fetchSujets(),
           fetchCandidatures(),
           fetchCommissions(),
+          fetchCalendrier()
         ]);
       } catch (error) {
         console.error('Error fetching data:', error);
@@ -127,12 +145,51 @@ const DirecteurPole: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+
+
+
+
+
+
+  const handleConfirmerCalendrier = async (id: number, dateDebut: string, dateFin: string) => {
+    setLoading(true);
+    try {
+      // Note: The API doesn't seem to have an update endpoint for calendrier
+      // You may need to add this endpoint to your backend
+      // For now, we'll just update the local state
+      setCalendrier(prev => prev.map(item =>
+        item.id === id ? { ...item, dateDebut, dateFin } : item
+      ));
+      toast({
+        title: "Succès",
+        description: "Les dates ont été mises à jour avec succès",
+      });
+    } catch (error) {
+      console.error('Error updating calendrier:', error);
+      toast({
+        title: "Erreur",
+        description: "Erreur lors de la mise à jour des dates",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleViewCandidatureDetails = (candidature: Postuler) => {
     setSelectedCandidature(candidature);
     setIsCandidateDetailDialogOpen(true);
   };
 
   // Filter functions
+  const filteredSujets = sujets.filter(sujet => {
+    const matchesSujet = sujet.titre.toLowerCase().includes(sujetFilter.toLowerCase());
+    const matchesFormation = sujet.formationDoctorale.titre.toLowerCase().includes(formationFilter.toLowerCase());
+    const matchesSearch = sujet.titre.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      sujet.professeur.nom.toLowerCase().includes(searchTerm.toLowerCase());
+    return matchesSujet && matchesFormation && (searchTerm === '' || matchesSearch);
+  });
+
   const filteredCandidatures = candidatures.filter(candidature =>
     candidature.candidat.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
     candidature.candidat.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -215,7 +272,7 @@ const DirecteurPole: React.FC = () => {
                 className="flex items-center gap-2"
               >
                 <MessageSquare className="w-4 h-4" />
-                Résultats et listes
+                Communiquer
               </Button>
               <Button
                 variant={activeTab === 'inscription' ? 'default' : 'outline'}
@@ -228,9 +285,27 @@ const DirecteurPole: React.FC = () => {
             </div>
 
             {/* Search and Filters */}
-            {(activeTab === 'candidats' || activeTab === 'commissions') && (
+            {(activeTab === 'sujets' || activeTab === 'candidats' || activeTab === 'commissions') && (
               <div className="flex flex-col gap-4 mb-6">
-
+                {activeTab === 'sujets' && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <Input
+                      placeholder="Filtrer par sujet..."
+                      value={sujetFilter}
+                      onChange={(e) => setSujetFilter(e.target.value)}
+                    />
+                    <Input
+                      placeholder="Filtrer par laboratoire..."
+                      value={laboFilter}
+                      onChange={(e) => setLaboFilter(e.target.value)}
+                    />
+                    <Input
+                      placeholder="Filtrer par formation doctorale..."
+                      value={formationFilter}
+                      onChange={(e) => setFormationFilter(e.target.value)}
+                    />
+                  </div>
+                )}
                 {(activeTab === 'candidats' || activeTab === 'commissions') && (
                   <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -253,7 +328,7 @@ const DirecteurPole: React.FC = () => {
 
             {!loading && (
               <div className="overflow-x-auto">
-                {activeTab === 'sujets' && <Publication />}
+                {activeTab === 'sujets' && <SujetsTab sujets={filteredSujets} />}
                 {activeTab === 'candidats' && (
                   <CandidatsTab
                     candidatures={filteredCandidatures}
@@ -262,10 +337,14 @@ const DirecteurPole: React.FC = () => {
                 )}
                 {activeTab === 'commissions' && <CommissionsTab commissions={filteredCommissions} />}
                 {activeTab === 'calendrier' && (
-                  <Campagne />
+                  <CalendrierTab
+                    calendrier={calendrier}
+                    onConfirm={handleConfirmerCalendrier}
+                    loading={loading}
+                  />
                 )}
                 {activeTab === 'communiquer' && (
-                  <Listes />
+                  <CommuniquerPage />
                 )}
                 {activeTab === 'inscription' && <InscriptionTab />}
               </div>

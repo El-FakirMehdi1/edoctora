@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { jwtDecode } from 'jwt-decode';
 import { authApi } from '@/api/authService';
+import { clearSession } from '@/utils/session';
 
 interface JwtPayload {
   exp: number;
@@ -103,8 +104,7 @@ const Header = ({ activeRole }: { activeRole?: DashboardRole }) => {
     } catch (error) {
       console.error('Logout error:', error);
       // Even if backend logout fails, clear local storage and redirect
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
+      clearSession();
       setIsLoggedIn(false);
       setUserRole(null);
       navigate('/');

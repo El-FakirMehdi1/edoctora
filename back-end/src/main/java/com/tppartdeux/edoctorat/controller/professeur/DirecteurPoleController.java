@@ -137,7 +137,7 @@ public class DirecteurPoleController {
                                 e.getNoteEntretien(),
                                 e.getDecision(),
                                 e.getPublier(),
-                                e.getValider()
+                                e.getValider(), e.getId()
 
                         ))
                         .toList();
@@ -450,6 +450,31 @@ public class DirecteurPoleController {
     public record ResultatPublication(Long id, Long candidatId, String nom, String prenom,
                                       String sujet, String decision, boolean valider, boolean publier) {}
 
+    private static final class ConflitSujet extends ResponseStatusException {
+        private final String code;
+
+        private ConflitSujet(String code, String message) {
+            super(HttpStatus.CONFLICT, message);
+            this.code = code;
+        }
+    }
+
+    @ExceptionHandler(ConflitSujet.class)
+    public ResponseEntity<Map<String, String>> conflitSujet(ConflitSujet erreur) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("code", erreur.code, "message", erreur.getReason()));
+    }
+
+    private void verifierPublicationSujets() {
+        var periode = periodes.periode("SUJETS").orElseThrow(() -> new ConflitSujet(
+                "SUJETS_NON_DIFFUSEE", "Dans Calendrier, enregistrez et diffusez la période « Publication des sujets »."));
+        if (periode.ouverteA(java.time.Instant.now())) return;
+        var format = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+        throw new ConflitSujet("SUJETS_FERMEE", "Publication des sujets fermée. Période diffusée du "
+                + periode.debut().format(format) + " au " + periode.fin().format(format)
+                + " (heure de Casablanca).");
+    }
+
     @PatchMapping("/publier-sujets/{id}/")
     @Transactional
     public Map<String, Object> changerPublicationSujet(@PathVariable("id") Long id, @RequestParam("publier") boolean publier) {
@@ -458,9 +483,9 @@ public class DirecteurPoleController {
         } else {
             var sujet = catalogue.pourPublication(java.util.Set.of(id)).stream().findFirst()
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sujet introuvable"));
-            periodes.exiger("SUJETS");
+            verifierPublicationSujets();
             if (!postulerService.findBySujet(sujet).isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Des candidatures existent pour ce sujet");
+                throw new ConflitSujet("CANDIDATURES_EXISTANTES", "Retrait impossible : des candidatures existent pour ce sujet.");
             }
             sujet.setPublier(false);
             catalogue.flush();
@@ -524,15 +549,15 @@ public class DirecteurPoleController {
     @PatchMapping("/publier-sujets/")
     @Transactional
     public Map<String, Object> publierSujets(@RequestBody java.util.Set<Long> ids) {
-        periodes.exiger("SUJETS");
+        verifierPublicationSujets();
         if (ids==null || ids.isEmpty() || ids.stream().anyMatch(java.util.Objects::isNull)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sélection vide ou invalide");
         var sujets = catalogue.pourPublication(ids);
         if (sujets.size() != ids.size()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sujet introuvable");
         int nombre = 0;
         for (var sujet : sujets) {
             if (Boolean.TRUE.equals(sujet.getPublier())) continue;
-            if (!FicheSujet.of(sujet).eligible()) throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Sujet incomplet ou formation hors CED : " + sujet.getId());
+            var motif = FicheSujet.refusPublication(sujet);
+            if (motif != null) throw new ConflitSujet("SUJET_INELIGIBLE", "Sujet " + sujet.getId() + " : " + motif);
             sujet.setPublier(true);
             nombre++;
         }

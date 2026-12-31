@@ -4,8 +4,8 @@ import { Users, FileText } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 
-import Bilan from '@/components/Bilan';
-import RapportsCommissionsTab from '../components/RapportsCommissionsTab';
+import ResultatsCandidatsPage
+  from './ResultatsCandidatsPage';
 
 import PvGlobalTab
   from '../components/PvGlobalTab';
@@ -13,7 +13,7 @@ import PvGlobalTab
 const ResultatsPage: React.FC = () => {
 
   const [activeTab, setActiveTab] =
-      useState<'resultats' | 'pv-global' | 'rapports'>('resultats');
+      useState<'resultats' | 'pv-global'>('resultats');
 
   return (
 
@@ -69,16 +69,11 @@ const ResultatsPage: React.FC = () => {
 
           </Button>
 
-          <Button variant={activeTab === 'rapports' ? 'default' : 'outline'}
-                  aria-pressed={activeTab === 'rapports'} className="h-12"
-                  onClick={() => setActiveTab('rapports')}>
-            Rapports des commissions
-          </Button>
         </div>
 
-        {activeTab === 'rapports' ? <RapportsCommissionsTab /> : activeTab === 'resultats' ? (
+        {activeTab === 'resultats' ? (
 
-            <Bilan role="pole" />
+            <ResultatsCandidatsPage />
 
         ) : (
 

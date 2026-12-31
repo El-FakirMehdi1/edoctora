@@ -90,9 +90,7 @@ public final class CalendrierVerificationService {
     }
 
     static boolean contient(DirecteurPoleCalendrier periode, java.time.Instant instant) {
-        return Boolean.TRUE.equals(periode.getDiffuse())
-                && periode.getDateDebut() != null && periode.getDateFin() != null
-                && !instant.isBefore(periode.debut().toInstant()) && instant.isBefore(periode.fin().toInstant());
+        return periode.ouverteA(instant);
     }
 
     /**

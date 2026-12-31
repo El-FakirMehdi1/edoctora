@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Download, FileText, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 
+import RapportsCommissionsTab from './RapportsCommissionsTab';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -74,6 +75,7 @@ const NOMBRE_COLONNES = 7;
 
 export const PvGlobalTab: React.FC = () => {
 
+    const [rapports, setRapports] = useState(false);
     const [pv, setPv] = useState<PvGlobal | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
@@ -164,6 +166,13 @@ export const PvGlobalTab: React.FC = () => {
         }
     };
 
+    if (rapports) {
+        return <div className="space-y-4">
+            <Button variant="outline" onClick={() => setRapports(false)}>Retour au PV global</Button>
+            <RapportsCommissionsTab />
+        </div>;
+    }
+
     if (loading) {
         return <p className="text-center py-8">Chargement du PV global...</p>;
     }
@@ -199,6 +208,11 @@ export const PvGlobalTab: React.FC = () => {
                     </div>
                 </div>
 
+                {pv.commissions.length > 0 && (
+                    <Button variant="outline" onClick={() => setRapports(true)}>
+                        Rapports des commissions
+                    </Button>
+                )}
                 <Button onClick={telecharger} disabled={telechargement}>
                     <Download className="w-4 h-4 mr-2" />
                     {telechargement ? 'Téléchargement...' : 'Télécharger le PV global (PDF)'}

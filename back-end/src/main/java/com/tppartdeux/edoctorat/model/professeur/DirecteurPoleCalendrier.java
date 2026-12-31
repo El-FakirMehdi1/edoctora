@@ -19,6 +19,11 @@ public class DirecteurPoleCalendrier {
     private java.time.LocalTime heureFin;
     private Boolean diffuse;
 
+    public boolean ouverteA(java.time.Instant instant) {
+        return Boolean.TRUE.equals(diffuse) && dateDebut != null && dateFin != null
+                && !instant.isBefore(debut().toInstant()) && instant.isBefore(fin().toInstant());
+    }
+
     public java.time.ZonedDateTime debut() {
         return dateDebut.atTime(heureDebut == null ? java.time.LocalTime.MIN : heureDebut).atZone(ZONE);
     }

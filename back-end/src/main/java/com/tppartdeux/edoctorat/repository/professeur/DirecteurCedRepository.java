@@ -1,7 +1,7 @@
 package com.tppartdeux.edoctorat.repository.professeur;
 
 import com.tppartdeux.edoctorat.model.professeur.Ced;
-import com.tppartdeux.edoctorat.model.candidat.Candidat;
+import com.tppartdeux.edoctorat.model.candidat.Postuler;
 import com.tppartdeux.edoctorat.model.professeur.Sujet;
 import com.tppartdeux.edoctorat.model.professeur.Examiner;
 import com.tppartdeux.edoctorat.model.professeur.Inscription;
@@ -33,12 +33,13 @@ public interface DirecteurCedRepository
     // 1. Consulter les candidats du CED
 
     @Query("""
-        SELECT DISTINCT p.candidat
-        FROM Postuler p
+        SELECT p
+        FROM Postuler p JOIN FETCH p.candidat c JOIN FETCH c.user JOIN FETCH p.sujet
         WHERE p.sujet.formationDoctorale.ced.id = :cedId
         AND p.sujet.professeur.labo.ced.id = :cedId
+        AND p.confirmed = true
         """)
-    List<Candidat> findCandidatsByCedId(
+    List<Postuler> findCandidatsByCedId(
             @Param("cedId") Long cedId
     );
 

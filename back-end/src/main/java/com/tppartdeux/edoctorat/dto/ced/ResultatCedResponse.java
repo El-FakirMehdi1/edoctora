@@ -9,5 +9,6 @@ public record ResultatCedResponse(
         Integer noteEntretien,
         String decision,
         Boolean publier,
-        Boolean valider
+        Boolean valider,
+        Long id
 ) {}

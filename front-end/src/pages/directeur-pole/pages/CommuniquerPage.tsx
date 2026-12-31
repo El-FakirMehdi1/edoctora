@@ -1,4 +1,3 @@
-import { useNavigate } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 
 import {
@@ -10,7 +9,7 @@ import { useToast } from '@/components/ui/use-toast';
 
 import { CommuniquerTab } from '../components';
 
-import directeurPoleService from '@/api/directeurPoleService';
+import directeurPoleService, { motifPublicationSujet } from '@/api/directeurPoleService';
 
 import type {
   FormationPublication,
@@ -24,7 +23,6 @@ import type {
 // (nom actuel et ancien nom)
 const EVENEMENTS_COMMISSIONS = [
   'ENTRETIENS',
-  'NOTES',
   'Commissions et PV',
   'Commissions (PV)'
 ];
@@ -55,7 +53,6 @@ type EtatCalendrier =
 
 const CommuniquerPage: React.FC = () => {
 
-  const navigate = useNavigate();
   const { toast } = useToast();
 
 
@@ -247,6 +244,7 @@ const CommuniquerPage: React.FC = () => {
       nouveauFiltre: FiltrePublication
   ) => {
 
+    if (loading) return;
     setFiltre(nouveauFiltre);
 
     setApercu(null);
@@ -355,12 +353,8 @@ const CommuniquerPage: React.FC = () => {
 
     // Compter les nouveaux resultats a publier
 
-    const nombreRestants =
-        liste.filter(
-
-            resultat => !resultat.publier
-
-        ).length;
+    const ids = liste.filter(resultat => !resultat.publier).map(resultat => resultat.id);
+    const nombreRestants = ids.length;
 
 
     if (nombreRestants === 0) {
@@ -393,10 +387,10 @@ const CommuniquerPage: React.FC = () => {
           typeListe === 'LP'
 
               ? await directeurPoleService
-                  .publierListePrincipale(liste.filter(r => !r.publier).map(r => r.id))
+                  .publierListePrincipale(ids)
 
               : await directeurPoleService
-                  .publierListeAttente(liste.filter(r => !r.publier).map(r => r.id));
+                  .publierListeAttente(ids);
 
 
       toast({
@@ -425,7 +419,6 @@ const CommuniquerPage: React.FC = () => {
       } catch (error) {
 
         console.error(error);
-
         setApercu(null);
         setErreur(
 
@@ -458,7 +451,7 @@ const CommuniquerPage: React.FC = () => {
 
           statut === 409
 
-              ? 'Publication refusée. Vérifiez les dates, les validations et les conflits de décision.'
+              ? 'Publication refusée : validation incomplète ou aucune évaluation.'
 
               : 'Impossible de confirmer la publication. Consultez de nouveau les listes.';
 
@@ -485,8 +478,57 @@ const CommuniquerPage: React.FC = () => {
 
 
   // =========================================
-  const handlePublierSujets = () => navigate("/pole-dashboard/sujets");
+  // PUBLIER TOUS LES SUJETS
+  // =========================================
 
+  const handlePublierSujets = async () => {
+
+    if (loading) {
+
+      return;
+    }
+
+
+    setLoading(true);
+    try {
+      const sujets = await directeurPoleService.sujetsAPublier();
+      if (!sujets.length) {
+        toast({ title: 'Aucun sujet admissible en attente.' });
+        return;
+      }
+      const titres = sujets.slice(0, 10).map(s => s.titre).join('\n');
+      const reste = sujets.length > 10 ? '\nEt ' + (sujets.length - 10) + ' autres.' : '';
+      if (!window.confirm('Confirmer la publication des ' + sujets.length + ' sujets admissibles ?\n' + titres + reste)) return;
+      const response = await directeurPoleService.publierSujets(sujets.map(s => s.id));
+
+
+      toast({
+
+        title: 'Succès',
+
+        description:
+
+            response.message
+
+            || 'Les sujets ont été publiés avec succès'
+      });
+
+    } catch (error) {
+
+      toast({
+        title: 'Erreur',
+        description: motifPublicationSujet(error),
+        variant: 'destructive'
+      });
+
+    } finally {
+
+      setLoading(false);
+    }
+  };
+
+
+  // =========================================
   // INTERFACE
   // =========================================
 

@@ -1,6 +1,7 @@
 package com.tppartdeux.edoctorat.service.professeur;
 
 import com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier;
+import com.tppartdeux.edoctorat.model.professeur.EvenementCalendrier;
 import com.tppartdeux.edoctorat.repository.professeur.DirecteurPoleCalendrierRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -32,13 +33,29 @@ public class DirecteurPoleCalendrierService {
             java.util.Map.entry("LA", List.of("NOTES","ENTRETIENS")),
             java.util.Map.entry("CHOIX", List.of("LP")),
             java.util.Map.entry("DEPOT", List.of("LP")),
+            java.util.Map.entry("INSCRIPTION_LP", List.of("LP")),
+            java.util.Map.entry("INSCRIPTION_LA", List.of("LA")),
             java.util.Map.entry("INSCRIPTION", List.of("LP","CHOIX")));
 
     public void diffuser() {
-        var lignes = findAll().stream().filter(p -> reconnue(p.getAction()) && !"MODIFICATION".equals(p.getAction())).toList();
+        var periodes = findAll();
+        // Les calendriers historiques de Salma utilisent des libellés, pas les codes des autres espaces.
+        // On ne les convertit que lors d'une diffusion explicite ou d'un enregistrement.
+        periodes.forEach(this::normaliserAction);
+        var lignes = periodes.stream().filter(p -> reconnue(p.getAction()) && !"MODIFICATION".equals(p.getAction())).toList();
         if (lignes.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Calendrier vide");
         lignes.forEach(this::verifierCalendrier);
         lignes.forEach(p -> p.setDiffuse(true));
+    }
+
+    private void normaliserAction(DirecteurPoleCalendrier p) {
+        if (p.getAction() == null || reconnue(p.getAction())) return;
+        EvenementCalendrier.depuisLibelle(p.getAction()).ifPresent(e -> {
+            p.setAction(e.getCode());
+            // Les périodes de Salma saisies sans heure couvrent toute la journée.
+            if (p.getHeureDebut() == null) p.setHeureDebut(java.time.LocalTime.MIN);
+            if (p.getHeureFin() == null) p.setHeureFin(java.time.LocalTime.of(23, 59, 59));
+        });
     }
 
     private boolean reconnue(String code) {
@@ -53,7 +70,9 @@ public class DirecteurPoleCalendrierService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code ou horaires invalides, ambigus ou absents");
         for (var autre : findAll()) {
             if (java.util.Objects.equals(autre.getId(), p.getId())) continue;
-            String a = autre.getAction(), b = p.getAction();
+            String a = EvenementCalendrier.depuisLibelle(autre.getAction()).map(EvenementCalendrier::getCode)
+                    .orElse(autre.getAction());
+            String b = p.getAction();
             if ("MODIFICATION".equals(a)) continue;
             if (a.equals(b)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Période déjà renseignée : " + a);
             if (APRES.getOrDefault(b,List.of()).contains(a) && p.debut().isBefore(autre.fin())
@@ -198,6 +217,7 @@ public class DirecteurPoleCalendrierService {
             );
         }
 
+        normaliserAction(calendrier);
         if (calendrier.getAction().length() > 500) {
 
             throw new ResponseStatusException(

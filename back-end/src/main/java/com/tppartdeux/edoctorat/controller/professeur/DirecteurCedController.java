@@ -117,17 +117,19 @@ public class DirecteurCedController {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     @GetMapping("/download-registration-report")
     public ResponseEntity<byte[]> downloadRegistrationReport(
+            @RequestParam(name = "candidats", defaultValue = "false") boolean candidats,
             Authentication authentication) {
 
         verifierDirecteurCed(authentication);
 
         byte[] rapport =
-                directeurCedService.telechargerRapportInscription();
+                candidats ? directeurCedService.telechargerRapportCandidats()
+                        : directeurCedService.telechargerRapportInscription();
 
         return ResponseEntity.ok()
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=rapport-inscriptions.csv"
+                        candidats ? "attachment; filename=rapport-candidats.csv" : "attachment; filename=rapport-inscriptions.csv"
                 )
                 .contentType(
                         MediaType.parseMediaType(

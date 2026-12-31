@@ -24,8 +24,8 @@ export interface DirecteurPoleCalendrier {
 
 export interface CalendrierRequest {
     action: string;
-    heureDebut: string;
-    heureFin: string;
+    heureDebut?: string;
+    heureFin?: string;
     dateDebut: string;
     dateFin: string;
     pour: string;
@@ -182,6 +182,39 @@ export const getAllInscriptions =
 // 6. PUBLICATION INDIVIDUELLE D'UN SUJET
 // =========================================
 
+interface SujetCatalogue {
+    id: number;
+    titre: string;
+    publie: boolean;
+    eligible: boolean;
+}
+
+export async function sujetsAPublier() {
+    const { data } = await apiClient.get<SujetCatalogue[]>('/api/publication/sujets');
+    return data.filter(s => !s.publie && s.eligible);
+}
+
+export async function publierSujets(ids: number[]) {
+    const { data } = await apiClient.patch<{ nombrePublies: number }>('/api/publier-sujets/', ids);
+    return { ...data, message: data.nombrePublies + ' sujet(s) publié(s)' };
+}
+
+export function motifPublicationSujet(error: unknown) {
+    const { status, data } = (error as {
+        response?: { status?: number; data?: { message?: string; detail?: string } }
+    })?.response ?? {};
+    if (status === 409) {
+        const message = data?.message || data?.detail;
+        if (message && message.endsWith(': SUJETS')) {
+            return 'Publication des sujets fermée. Vérifiez la diffusion et les dates dans Calendrier.';
+        }
+        return message || 'Conflit de publication. Vérifiez la période, la formation et les candidatures du sujet.';
+    }
+    if (status === 403) return 'Cette action est réservée au directeur du Pôle.';
+    if (status === 404) return 'Ce sujet est introuvable. Actualisez la liste.';
+    return 'Impossible de modifier la publication du sujet.';
+}
+
 export const changerPublicationSujet = async (
 
     id: Sujet['id'],
@@ -280,6 +313,13 @@ export const publierListeAttente = (ids: number[]) => publierListe('LA', ids);
 // =========================================
 
 // Consulter le calendrier
+
+export const getBrouillons = async () =>
+    (await apiClient.get<DirecteurPoleCalendrier[]>('/api/pole/periodes')).data;
+
+export const diffuserCalendrier = async () => {
+    await apiClient.post('/api/pole/periodes/diffuser');
+};
 
 export const getCalendrier =
     async (): Promise<DirecteurPoleCalendrier[]> => {
@@ -598,6 +638,8 @@ const directeurPoleService = {
 
 
 
+    sujetsAPublier,
+    publierSujets,
     changerPublicationSujet,
 
 
@@ -615,6 +657,8 @@ const directeurPoleService = {
     // Calendrier
 
     getCalendrier,
+    getBrouillons,
+    diffuserCalendrier,
 
     ajouterCalendrier,
 

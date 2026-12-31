@@ -99,27 +99,10 @@ export const authApi = {
   },
   
   logout: async () => {
-    // Clear tokens from localStorage
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    
-    // Optionally, call backend logout endpoint
-    try {
-      await fetch(`${API_BASE_URL}/api/logout`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        }
-      });
-    } catch (error) {
-      console.error('Logout error:', error);
-    }
-    
-    // Redirect to login page
-    window.location.href = '/login';
+    clearSession();
+    window.location.replace('/login');
   },
-  
+
   getCurrentUser: async () => {
     const headers = await getAuthHeaders();
     const response = await fetch(`${API_BASE_URL}/api/user/me`, {

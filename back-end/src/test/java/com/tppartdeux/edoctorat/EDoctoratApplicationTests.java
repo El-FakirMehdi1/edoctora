@@ -25,6 +25,7 @@ class EDoctoratApplicationTests {
 
     @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.controller.professeur.FluxController flux;
     @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.controller.professeur.DirecteurPoleController pole;
+    @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.controller.professeur.DirecteurCedController cedApi;
 
     @org.springframework.beans.factory.annotation.Autowired com.tppartdeux.edoctorat.service.professeur.DirecteurPoleCalendrierService planning;
 
@@ -35,15 +36,20 @@ class EDoctoratApplicationTests {
     @org.springframework.transaction.annotation.Transactional
     void campagneDiffuseeSansChevauchement() {
         var date = java.time.LocalDate.now(DirecteurPoleCalendrier.ZONE);
-        var fenetre = DirecteurPoleCalendrier.builder().action("SUJETS").pour("Tous")
+        var fenetre = DirecteurPoleCalendrier.builder().action("Publication des sujets").pour("Tous")
                 .dateDebut(date).dateFin(date.plusDays(1)).heureDebut(java.time.LocalTime.MIN)
                 .heureFin(java.time.LocalTime.NOON).build();
         planning.create(fenetre);
+        assertEquals("SUJETS", fenetre.getAction());
         assertFalse(fenetre.getDiffuse());
+        assertFalse(fenetre.ouverteA(fenetre.debut().toInstant()));
         planning.diffuser();
         em.flush();
         em.clear();
-        assertTrue(planning.findById(fenetre.getId()).orElseThrow().getDiffuse());
+        var publiee = planning.findById(fenetre.getId()).orElseThrow();
+        assertTrue(publiee.getDiffuse());
+        assertTrue(publiee.ouverteA(publiee.debut().toInstant()));
+        assertFalse(publiee.ouverteA(publiee.fin().toInstant()));
         var conflit = DirecteurPoleCalendrier.builder().action("CANDIDATURES").pour("Tous")
                 .dateDebut(date).dateFin(date.plusDays(1)).heureDebut(java.time.LocalTime.NOON)
                 .heureFin(java.time.LocalTime.of(18,0)).build();
@@ -383,6 +389,10 @@ class EDoctoratApplicationTests {
             contexte.setAuthentication(direction);
             assertTrue(((java.util.List<?>)flux.bilan("pole",direction).get("lignes")).isEmpty());
             var datePv = em.find(Commission.class, commission.getId()).getDateCommission();
+            var directionCed = connexion(user.getUsername(),"DIRECTEUR_CED");
+            contexte.setAuthentication(directionCed);
+            assertTrue(cedApi.getCedResultats(null, null, directionCed).getBody().getResults().isEmpty());
+            contexte.setAuthentication(direction);
             assertTrue(pvPole.getPvGlobal().getLignes().stream().noneMatch(l -> l.getExaminerId().equals(exam.getId())));
             assertTrue(rapportsPole.getRapportByCommission(commission.getId()).getResultats().isEmpty());
             contexte.setAuthentication(directionLabo);
@@ -398,8 +408,19 @@ class EDoctoratApplicationTests {
             assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
                     pole.getApercuPublication(-1L, formation.getId(), datePv, datePv, direction));
             verifierTexte(flux.document("pole","PV",selection,direction).getBody(),"Sans évaluation","LP");
-            var directionCed = connexion(user.getUsername(),"DIRECTEUR_CED");
             contexte.setAuthentication(directionCed);
+            var candidaturesCed = cedApi.getCedCandidats(null, null, directionCed).getBody().getResults();
+            assertEquals(1, candidaturesCed.size());
+            assertEquals(sujet.getTitre(), candidaturesCed.getFirst().sujet());
+            assertEquals(candidat.getCne(), candidaturesCed.getFirst().cne());
+            var rapportCed = cedApi.downloadRegistrationReport(true, directionCed);
+            assertTrue(rapportCed.getHeaders().getContentDisposition().getFilename().endsWith(".csv"));
+            assertTrue(new String(rapportCed.getBody(), java.nio.charset.StandardCharsets.UTF_8).contains(candidat.getCne()));
+            var evaluationsCed = cedApi.getCedResultats(null, null, directionCed).getBody().getResults();
+            assertEquals(1, evaluationsCed.size());
+            assertEquals(exam.getId(), evaluationsCed.getFirst().id());
+            assertEquals("LP", evaluationsCed.getFirst().decision());
+            assertFalse(Boolean.TRUE.equals(evaluationsCed.getFirst().publier()));
             assertThrows(org.springframework.security.access.AccessDeniedException.class,
                     () -> pole.getFormationsPublication(directionCed));
             assertThrows(org.springframework.web.server.ResponseStatusException.class,

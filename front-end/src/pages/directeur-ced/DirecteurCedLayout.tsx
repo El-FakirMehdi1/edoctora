@@ -1,4 +1,6 @@
-import { clearSession } from '@/utils/session';
+import { Toaster as Sonner } from '@/components/ui/sonner';
+import { Toaster } from '@/components/ui/toaster';
+import { clearSession } from "@/utils/session";
 import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -65,6 +67,8 @@ const DirecteurCedLayout: React.FC = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
+      <Sonner />
+      <Toaster />
       
       {/* Hero Section */}
       <section className="py-8 lg:py-16 bg-gradient-to-r from-primary/5 to-secondary/5 mt-20">

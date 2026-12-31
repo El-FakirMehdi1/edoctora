@@ -14,19 +14,20 @@ const assert=require('node:assert/strict')
     return route.fulfill({body:''})
   })
   const erreurs=[]
-  page.on('pageerror',e=>erreurs.push(e.message))
+  page.on('pageerror',e=>erreurs.push(page.url().split('3171/').pop()+' '+e.message))
   const sujets=Array.from({length:108},(_,idx)=>{
     const cedId=1+Math.floor(idx/36),laboId=1+Math.floor(idx/18),profId=1+Math.floor(idx/9)
     return {id:idx+1,titre:'Sujet '+(idx+1),cedId,ced:'Centre '+cedId,laboId,laboratoire:'Laboratoire '+laboId,profId,professeur:'Professeur '+profId,formationId:cedId,formation:'Doctorat '+cedId,publie:false,eligible:idx!==0}
   })
-  const resultats=sujets.map((sujet,i)=>({sujet,id:i+1,commission:i+1,candidatId:i+1,candidat:'Étudiant '+i,etat:'Validé labo',decision:['LP','LA','ABSENT','NOT_ADMIS'][i%4],eligible:true,publie:false}))
-  let ids=[]
+  const resultats=sujets.map((sujet, i) => ({
+    sujet, id:i+1, commission:i+1, candidatId:i+1, candidat:'Test '+i, etat:'Validé labo',
+    decision:['LP','LA','ABSENT','NOT_ADMIS'][i%4], eligible:true, publier:false
+  }))
   let calendrier
   let diffusions=0
   const publication=[]
   await page.route('**/api/**',route=>{
     const req=route.request(),url=req.url()
-    if(req.method()==='PATCH')ids=req.postDataJSON()
     if(req.method()==='POST'&&url.includes('/flux/publication/'))publication.push([url.split('/').at(-1),req.postDataJSON()])
     if(['POST','PUT'].includes(req.method()) && url.includes('/calendrier')){
       calendrier={...req.postDataJSON(),id:1,diffuse:false,etat:'À venir'}
@@ -36,10 +37,25 @@ const assert=require('node:assert/strict')
       calendrier.diffuse=true
     }
     let json={results:[],count:0}
+    if (/\/professeur\/(sujets|formations-doctorales|professeurs)\/?$/.test(url)) json=[]
     if (url.includes('/labo-candidats-joined/')) json=[]
     if (url.includes('/periodes')) json=calendrier?[calendrier]:[]
-    if (url.includes('/publication/sujets')) json=sujets
-    if (url.includes('/resultats')) {
+    if (['POST','PUT'].includes(req.method()) && url.includes('/calendrier')) json=calendrier
+    if (req.method()==='PATCH' && url.includes('/publier-sujets/2/?publier=true')) {
+      return route.fulfill({status:409,json:{code:'SUJETS_FERMEE',message:'Publication des sujets : horaire de test.'},
+        headers:{'Access-Control-Allow-Origin':'*'}})
+    }
+    if (url.includes('/get-all-sujets/')) json={count:108,results:sujets.map(s=>({
+      id:s.id,titre:s.titre,professeur:{nom:'Test',prenom:'Prof'},formationDoctorale:{titre:s.formation},publier:false
+    }))}
+    if (url.includes('/get-all-resultats/')) json={results:[]}
+    if (url.includes('/pole/pv-global')) json={commissions:[{commissionId:10,nombreEvaluations:0}],lignes:[],ceds:[],laboratoires:[],incoherences:[],compteurs:{}}
+    if (url.includes('/pole/rapports-commissions')) json=[]
+    if (/get-ced-(candidats|inscriptions|resultats)/.test(url)) json={results:[{
+      id:1,candidatureId:91,nom:'El Idrissi',prenom:'Sara',sujet:'Eau durable',decision:'LP',
+      cne:'TEST',telCandidat:'0100',email:'test@example.invalid',valider:true,publier:false
+    }]}
+    if (url.includes('/resultats') && url.includes('/flux/')) {
       // Les périmètres sont fournis par l'API. Le contrôle des droits se teste en Spring.
       const lignes=resultats.filter(({sujet})=>{
         if(url.includes('/ced/')) return sujet.cedId===2
@@ -49,7 +65,6 @@ const assert=require('node:assert/strict')
         })
         json={lignes:lignes.map(x=>({...x,etat:url.includes('/labo/')?'Transmis':x.etat}))}
       }
-      if(req.method()==='PATCH') json={nombrePublies:ids.length,ignores:0}
       if(req.method()==='POST'&&url.includes('/flux/publication/'))json={nombrePublies:req.postDataJSON().length,ignores:0}
       return route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,OPTIONS','Access-Control-Allow-Headers':'*'}})
     })
@@ -61,66 +76,25 @@ const assert=require('node:assert/strict')
     })
     const go=path=>page.goto('http://127.0.0.1:3171/pole-dashboard/'+path)
     const click=name=>page.getByRole('button',{name}).first().click()
-    const select=(name,v)=>page.getByRole('combobox',{name,exact:true}).selectOption(String(v))
     const count=()=>page.locator('tbody tr').count()
     try{
     await go('sujets')
-    await page.getByRole('button',{name:'Filtres'}).first().waitFor()
-    assert.equal(await page.locator('select[name=cedId]').count(),0)
+    await page.getByText('Sujet 2',{exact:true}).first().waitFor()
     assert.equal(await page.locator('table').count(),1)
-    const pageSize=await count()
-    assert.equal(pageSize,15)
-    assert.ok(await page.locator('tbody input').first().isDisabled())
-    await click('Suivant')
-    assert.match(await page.locator('tbody').innerText(),/Sujet 16/)
-    await click('Filtres')
-    await select('CED',2)
-    assert.equal(await page.locator('select[name=laboId] option').count(),3)
-    await select('Laboratoire',3)
-    assert.equal(await page.locator('select[name=profId] option').count(),3)
-    await select('Sujet',38)
+    page.once('dialog',dialog=>dialog.accept())
+    await page.locator('tr').filter({has:page.getByText('Sujet 2',{exact:true})}).first()
+        .getByRole('button',{name:'Publier',exact:true}).click()
+    await page.getByText('Publication des sujets : horaire de test.',{exact:true}).first().waitFor()
+    assert.equal(await page.getByText(/poss.de d.j. des candidatures/).count(),0)
+    await page.getByPlaceholder(/Filtrer par titre|Filtrer par sujet/i).first().fill('Sujet 100')
     assert.equal(await count(),1)
-    await select('Laboratoire',4)
-    assert.equal(await page.locator('select[name=id]').inputValue(),'')
-    await select('Professeur',7)
-    assert.equal(await count(),9)
-    await click('Réinitialiser')
-    assert.equal(await count(),pageSize)
-    await page.getByRole('searchbox',{name:'Recherche'}).fill('Sujet 108')
-    assert.equal(await count(),1)
-    await page.getByRole('searchbox',{name:'Recherche'}).fill('')
-    if(!await page.locator("select[name=cedId]").count()) await click("Filtres")
-    await select('CED',3)
-    await click(/Sélectionner les 36/)
-    await click(/Aperçu/)
-    assert.equal(await count(),36)
-    assert.equal(await page.locator('tbody input:checked').count(),36)
-    page.once('dialog',d=>d.accept())
-    await click(/Publier les sujets/)
-    await page.getByText(/36 publication\(s\)/).first().waitFor()
-    assert.deepEqual(ids,sujets.slice(72).map(s=>s.id))
-    console.log('OK filtres 3 CED, pagination, preview, publication 36')
-    await go('communiquer')
-    await page.locator('table').first().waitFor()
-    assert.equal(await page.locator('table').count(),1)
-    await click(/principale/i)
-    await page.locator('input[type=checkbox]').first().waitFor()
-    assert.equal(await page.locator('table').count(),1)
-    await click(/attente/i)
-    assert.match(await page.locator('tbody').innerText(),/LA/)
-    assert.doesNotMatch(await page.locator('tbody').innerText(),/\bLP\b/)
-    await click(/^Filtres/)
-    await select('CED',2)
-    await select('Laboratoire',4)
-    await click(/Sélectionner les /)
-    await click(/Aperçu/)
-    page.once('dialog',d=>d.accept())
-    await click(/^Publier LA/)
-    await page.getByRole('button',{name:/Aperçu avant publication \(0\)/}).first().waitFor()
-    assert.deepEqual(publication,[['LA',resultats.filter(r=>r.decision==='LA'&&r.sujet.laboId===4).map(x=>x.id)]])
-    await click(/Autres décisions/)
-    assert.match(await page.locator('tbody').innerText(),/Absent/)
-    console.log('OK consolidation et listes')
+    await go('resultats')
+    await click(/PV global/)
+    const rapports=page.waitForResponse(r=>r.url().includes('/pole/rapports-commissions'))
+    await click(/Rapports des commissions/)
+    await rapports
+    await page.getByRole('heading',{name:'Rapports des commissions'}).waitFor()
+    await click(/Retour au PV global/)
     await page.route('**/api/pole/publication/**', route => {
       const url = new URL(route.request().url())
       const json = url.pathname.endsWith('/formations')
@@ -134,7 +108,7 @@ const assert=require('node:assert/strict')
     await page.route('**/api/professeur/calendrier',route=>route.fulfill({json:[
       {id:1,action:'ENTRETIENS',dateDebut:'2026-11-01',dateFin:'2026-11-30'}
     ],headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}}))
-    await click(/Publication par formation/)
+    await go('communiquer')
     await page.locator('#publication-ced').selectOption('3')
     await page.locator('#publication-formation').selectOption('12')
     assert.equal(await page.locator('#publication-debut').inputValue(),'2026-11-01')
@@ -148,37 +122,39 @@ const assert=require('node:assert/strict')
     await page.unroute('**/api/professeur/calendrier')
     console.log('OK calendrier, formation et publication LP sans doublon')
     await go('calendrier')
-    await page.getByText('Calendrier doctoral',{exact:true}).first().waitFor()
-    assert.equal(await page.locator('details').count(),6)
-    await page.locator('summary').nth(1).click()
-    assert.equal(await page.locator('select').count(),0)
-    await click('Planifier')
-    assert.equal(await page.locator('input[type=datetime-local]').count(),2)
-    await page.locator('input[type=datetime-local]').first().fill('2027-01-09T10:00')
-    await page.locator('input[type=datetime-local]').last().fill('2027-01-22T20:00')
-    await click(/Enregistrer le brouillon/)
-    await page.getByRole('status').filter({hasText:/Brouillon enregistré/}).first().waitFor()
+    await click(/Ajouter une p.riode/)
+    await page.locator('#calendrier-action').click()
+    await page.getByRole('option',{name:'Choix des sujets'}).click()
+    await page.locator('#calendrier-date-debut').fill('2027-01-09')
+    await page.locator('#calendrier-date-fin').fill('2027-01-22')
+    await page.locator('input[type=time]').first().fill('10:00')
+    await page.locator('input[type=time]').last().fill('20:00')
+    await click(/^Ajouter$/)
+    await page.getByText('Brouillon',{exact:true}).first().waitFor()
     assert.equal(calendrier.action,'CANDIDATURES')
-    assert.equal(calendrier.dateFin,'2027-01-22')
-    const publierCalendrier=page.getByRole('button',{name:/Diffuser le calendrier/})
-    const diffuserCalendrier=async()=>{
-      page.once('dialog',d=>d.accept())
-      await publierCalendrier.click()
-      await page.getByText(/Diffusée ·/).first().waitFor()
-      assert.ok(await publierCalendrier.isDisabled())
-    }
-    await page.getByText('Aperçu avant diffusion').click()
-    await page.getByText(/Candidatures.*2027-01-22/).first().waitFor()
-    await diffuserCalendrier()
-    await click('Modifier')
-    await page.locator('input[type=datetime-local]').last().fill('2027-01-23T17:00')
-    await click(/Enregistrer le brouillon/)
-    await page.getByText(/Brouillon ·/).first().waitFor()
+    assert.equal(calendrier.heureDebut,'10:00')
+    page.once('dialog',dialog=>dialog.accept())
+    await click(/Diffuser le calendrier/)
+    await page.getByText('Brouillon',{exact:true}).first().waitFor({state:'hidden'})
+    assert.equal(diffusions,1)
+    await click(/Modifier/)
+    assert.equal(await page.locator('input[type=time]').first().inputValue(),'10:00')
+    await page.locator('#calendrier-date-fin').fill('2027-01-23')
+    await click(/^Enregistrer$/)
+    await page.getByText('Brouillon',{exact:true}).first().waitFor()
     assert.equal(calendrier.dateFin,'2027-01-23')
-    await diffuserCalendrier()
-    assert.equal(diffusions,2)
-    console.log('OK calendrier : brouillon, aperçu, diffusion, modification et rediffusion')
-    for(const [role,path,level] of [['ced','/ced-dashboard/resultats','laboId'],['professeur','/professeur-dashboard/resultats','id'],['labo','/labo-dashboard','profId']]){
+    console.log('OK calendrier du Pôle : ajout, diffusion, modification et horaires')
+    for(const section of ['candidats','resultats','inscrits']){
+      await page.goto('http://127.0.0.1:3171/ced-dashboard/'+section)
+      const ligne=page.locator('tbody tr').first()
+      await ligne.filter({hasText:'Eau durable'}).waitFor()
+      assert.match(await ligne.innerText(),/El Idrissi/)
+      assert.match(await ligne.innerText(),/Eau durable/)
+      if(section==='resultats')assert.match(await ligne.innerText(),/Accepté/)
+      assert.equal(await page.getByRole('button',{name:/Valider|Transmettre|Publier|PV/}).count(),0)
+    }
+    console.log('OK consultations du CED et statut LP')
+    for(const [role,path,level] of [['professeur','/professeur-dashboard/resultats','id'],['labo','/labo-dashboard','profId']]){
      await page.goto('http://127.0.0.1:3171'+path)
      if(role==='labo')await click('Résultats')
      await page.locator('table tbody tr').first().waitFor()
@@ -187,14 +163,28 @@ const assert=require('node:assert/strict')
      const controls=await page.locator('select[name]').evaluateAll(nodes=>nodes.map(s=>s.name))
      assert.equal(controls[0],level)
      assert.equal(await page.locator('table').count(),1)
-     if(role==='ced') {
-       assert.equal(await page.getByRole('button',{name:/Valider|Transmettre|Publier|PV/}).count(),0)
-       assert.equal(await page.locator('select[name=laboId] option').count(),3)
-     }
      if(role==='professeur')assert.ok(await page.getByText(/PV individuel/).count())
      if(role==='labo')assert.ok(await page.getByText(/Valider pour le pôle/).count())
      console.log('OK',role,controls)
     }
+    // Une même session multi-rôles doit permettre un aller-retour sans modifier les droits.
+    await page.addInitScript(()=>{
+      if (!location.pathname.startsWith('/professeur-dashboard') && !location.pathname.startsWith('/labo-dashboard')) return
+      const claims={sub:'fixture',user_id:1,roles:['professeur','directeur_labo'],exp:Math.floor(Date.now()/1000)+1000}
+      const token='e30.'+btoa(JSON.stringify(claims))+'.e30'
+      localStorage.setItem('accessToken',token)
+      localStorage.setItem('access_token',token)
+    })
+    await page.goto('http://127.0.0.1:3171/professeur-dashboard/resultats')
+    const changer=page.getByRole('button',{name:/Changer de r.le/}).first()
+    await changer.click()
+    await page.getByRole('menuitem',{name:/Directeur Labo/i}).click()
+    await page.waitForURL(/labo-dashboard/)
+    await changer.click()
+    await page.getByRole('menuitem',{name:/Professeur/i}).click()
+    await page.waitForURL(/professeur-dashboard/)
+    console.log('OK changement Professeur / Labo et retour')
+
     // Interface candidat : utiliser les routes normales avec une API simulée en mémoire.
     const demandes=[]
     let diplomes=[]

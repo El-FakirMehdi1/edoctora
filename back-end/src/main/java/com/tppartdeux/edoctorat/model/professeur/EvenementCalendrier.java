@@ -10,7 +10,7 @@ public enum EvenementCalendrier {
 
     PROPOSITION_SUJETS("PROPOSITION", "Proposition des sujets"),
 
-    CREATION_COMPTES(null, "Création des comptes"),
+    CREATION_COMPTES("COMPTES", "Création des comptes"),
 
     PUBLICATION_SUJETS("SUJETS", "Publication des sujets"),
 
@@ -21,11 +21,11 @@ public enum EvenementCalendrier {
 
     PUBLICATION_LP("LP", "Publication des résultats : liste principale (LP)"),
 
-    INSCRIPTION_LP(null, "Inscription des admis (LP)"),
+    INSCRIPTION_LP("INSCRIPTION_LP", "Inscription des admis (LP)"),
 
     PUBLICATION_LA("LA", "Publication des résultats : liste d'attente (LA)"),
 
-    INSCRIPTION_LA(null, "Inscription liste d'attente (LA)");
+    INSCRIPTION_LA("INSCRIPTION_LA", "Inscription liste d'attente (LA)");
 
     private final String code;
     private final String libelle;
@@ -39,6 +39,8 @@ public enum EvenementCalendrier {
     }
 
     /** Libelle historique. */
+    public String getCode() { return code; }
+
     public String getLibelle() {
         return libelle;
     }
@@ -56,7 +58,7 @@ public enum EvenementCalendrier {
 
         String valeur = normaliser(action);
 
-        return (code != null && code.equalsIgnoreCase(action.trim())) || normaliser(libelle).equals(valeur)
+        return code.equalsIgnoreCase(action.trim()) || normaliser(libelle).equals(valeur)
                 || anciensNoms.stream()
                 .map(EvenementCalendrier::normaliser)
                 .anyMatch(valeur::equals);

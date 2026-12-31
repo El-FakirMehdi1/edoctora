@@ -6,5 +6,8 @@ public record InscritCedResponse(
         String sujet,
         String laboratoire,
         Long sujetId,
-        String formationDoctorale
+        String formationDoctorale,
+        java.time.LocalDate dateDiposeDossier,
+        String remarque,
+        Boolean valider
 ) {}

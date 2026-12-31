@@ -349,7 +349,7 @@ export const CommuniquerTab:
       <div className="space-y-6">
 
 
-        {/* Sélection des sujets */}
+        {/* Publication globale des sujets */}
 
         <div className="border rounded-xl p-5">
 
@@ -373,7 +373,7 @@ export const CommuniquerTab:
 
                 <p className="text-sm text-muted-foreground">
 
-                  Filtrer les sujets et confirmer la sélection.
+                  Rendre visibles les sujets non publiés.
 
                 </p>
 
@@ -393,7 +393,7 @@ export const CommuniquerTab:
 
               <Send className="w-4 h-4 mr-2" />
 
-              Choisir les sujets à publier
+              Publier tous les sujets
 
             </Button>
 
@@ -762,7 +762,7 @@ export const CommuniquerTab:
 
                               ? 'Aucune évaluation enregistrée pour cette sélection.'
 
-                              : 'Certaines évaluations restent à valider ou aucune décision LP ou LA ne correspond aux filtres.'}
+                              : 'La validation des évaluations est incomplète ou certaines décisions sont manquantes.'}
 
                         </p>
 

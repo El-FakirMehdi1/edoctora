@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { erreur, type Ligne } from './Publication'
 import DecisionBadge from './DecisionBadge'
 
-export type Role='professeur'|'labo'|'ced'|'pole'
+export type Role='professeur'|'labo'
 export type BilanData={lignes:Ligne[]}
 
 export function useBilan(role:Role){
@@ -43,7 +43,6 @@ export default function Bilan({role}:{role:Role}) {
   const [q,search]=useState('')
   const [decision,setDecision]=useState('')
   const [statut,setStatut]=useState('')
-  const [publication,setPublication]=useState('')
   const rows=query.data?.lignes || []
   const action=role==='professeur'||role==='labo'?actions[role]:null
   const groupes=new Map<string,Ligne[]>()
@@ -60,7 +59,6 @@ export default function Bilan({role}:{role:Role}) {
   }
   const lignes=rows.filter(r=>correspond(r,path) && (!decision||decision===r.decision)
     && (!statut||statut===r.etat)
-    && (!publication || r.publie===(publication==='oui'))
     && [r.sujet.ced,r.sujet.laboratoire,r.sujet.professeur,r.sujet.titre,r.candidat,r.commission,r.decision]
       .join(' ').toLowerCase().includes(q.toLowerCase()))
   const {pageRows,pagination,reset}=usePagination(lignes)
@@ -81,8 +79,8 @@ export default function Bilan({role}:{role:Role}) {
   return <section aria-label="Résultats" className="min-w-0 space-y-4 p-3">
     <div className="flex flex-wrap items-center gap-2">
       <input type="search" name="recherche" aria-label="Recherche" className="min-w-0 flex-1 rounded-md border p-2" placeholder="Sujet, candidat, commission…" value={q} onChange={e=>{search(e.target.value);reset()}}/>
-      <CascadeFilters rows={rows} start={{pole:0,ced:1,labo:2,professeur:3}[role]} value={path}
-        change={v=>{change(v);reset();setDecision('');setStatut('');setPublication('')}}/>
+      <CascadeFilters rows={rows} start={{labo:2,professeur:3}[role]} value={path}
+        change={v=>{change(v);reset();setDecision('');setStatut('')}}/>
       <select className="rounded-md border bg-background p-2" aria-label="Décision" value={decision} onChange={e=>{setDecision(e.target.value);reset()}}>
         <option value="">Toutes les décisions</option>
         {[...new Set(rows.map(r=>r.decision).filter(Boolean))].map(x=><option key={x}>{x}</option>)}
@@ -91,24 +89,11 @@ export default function Bilan({role}:{role:Role}) {
         <option value="">Tous les états</option>
         {[...new Set(rows.map(r=>r.etat))].map(x=><option key={x}>{x}</option>)}
       </select>
-      {role==='pole'&&<select aria-label="Publication" value={publication}
-        className="rounded-md border bg-background p-2" onChange={e=>{setPublication(e.target.value);reset()}}>
-        <option value="">Tous les résultats</option>
-        <option value="oui">Publiés</option>
-        <option value="non">Non publiés</option>
-      </select>}
       <Button variant="outline" onClick={()=>query.refetch()}>Actualiser</Button>
     </div>
     <Stats rows={lignes}/>
     {role==="professeur" && rows.length>0 && <p>Ouvrez les détails d’une évaluation pour télécharger le PV ou transmettre toutes les décisions du sujet dans sa commission.</p>}
     {conflitsVisibles && <p role="alert">Des décisions contradictoires nécessitent une vérification avant publication.</p>}
-    {role==='pole' && <div className="flex flex-wrap gap-2">
-        <DocumentFlux rows={lignes} role={role}>PV du périmètre filtré</DocumentFlux>
-        {(['LP','LA'] as const).map(code=>{
-          const liste=lignes.filter(r=>r.decision===code)
-          return <DocumentFlux key={code} role={role} code={code} rows={liste}>{code} · PDF</DocumentFlux>
-        })}
-    </div>}
     <p role="status">{msg}</p>
     <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead className="bg-muted"><tr>{['Candidat','Sujet','Professeur','Commission','Dossier / entretien','Décision','État','Détails'].map(x=><th key={x} className="p-3">{x}</th>)}</tr></thead>

@@ -1,13 +1,11 @@
-import Bilan from '@/components/Bilan';
-import DecisionBadge from '@/components/DecisionBadge';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { 
-  Users, 
-  BookOpen, 
-  FileText, 
-  Download, 
-  GraduationCap, 
+import {
+  Users,
+  BookOpen,
+  FileText,
+  Download,
+  GraduationCap,
   Search,
   UserCheck
 } from 'lucide-react';
@@ -56,7 +54,7 @@ const DirecteurCed = () => {
   const [activeTab, setActiveTab] = useState<'candidats' | 'sujets' | 'resultats' | 'inscrits'>('candidats');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
-  
+
   // State for data - using proper types
   const [candidats, setCandidats] = useState<ExaminerResponse[]>([]);
   const [sujets, setSujets] = useState<Sujet[]>([]);
@@ -72,15 +70,15 @@ const DirecteurCed = () => {
       console.log('Calling getCedCandidats...');
       const candidatsResponse = await apiClient.get<ResultDTO<ExaminerResponse>>('/api/get-ced-candidats/');
       setCandidats(candidatsResponse.data.results || []);
-      
+
       // Fetch sujets - backend returns ResultDTO<SujetResponse>
       const sujetsResponse = await apiClient.get<ResultDTO<Sujet>>('/api/get-ced-sujets/');
       setSujets(sujetsResponse.data.results || []);
-      
+
       // Fetch resultats (published examiners) - backend returns ResultDTO<ExaminerResponse>
       const resultatsResponse = await apiClient.get<ResultDTO<ExaminerResponse>>('/api/get-ced-resultats/');
       setResultats(resultatsResponse.data.results || []);
-      
+
       // Fetch inscrits - backend returns ResultDTO<InscriptionResponse>
       const inscritsResponse = await apiClient.get<ResultDTO<Inscription>>('/api/get-ced-inscriptions/');
       setInscrits(inscritsResponse.data.results || []);
@@ -148,7 +146,23 @@ const DirecteurCed = () => {
   };
 
   // Function to get decision badge
-
+  const getDecisionBadge = (decision: string) => {
+    if (!decision) return <Badge variant="secondary">Non défini</Badge>;
+    switch (decision.toLowerCase()) {
+      case 'accepte':
+      case 'accepté':
+      case 'admis':
+        return <Badge variant="default" className="bg-green-500">Accepté</Badge>;
+      case 'refuse':
+      case 'refusé':
+        return <Badge variant="default" className="bg-red-500">Refusé</Badge>;
+      case 'attente':
+      case 'en attente':
+        return <Badge variant="default" className="bg-yellow-500">En attente</Badge>;
+      default:
+        return <Badge variant="secondary">{decision}</Badge>;
+    }
+  };
 
   // Function to get status badge
   const getStatusBadge = (valider: boolean) => {
@@ -284,7 +298,7 @@ const DirecteurCed = () => {
                             <TableCell>{examiner.candidat?.email || '-'}</TableCell>
                             <TableCell>{examiner.candidat?.telCandidat || '-'}</TableCell>
                             <TableCell>{examiner.sujet?.titre || '-'}</TableCell>
-                            <TableCell><DecisionBadge decision={examiner.decision} /></TableCell>
+                            <TableCell>{getDecisionBadge(examiner.decision)}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -307,10 +321,10 @@ const DirecteurCed = () => {
                           <TableRow key={sujet.id}>
                             <TableCell className="font-medium">{sujet.titre}</TableCell>
                             <TableCell className="max-w-xs truncate">{sujet.description}</TableCell>
-                            <TableCell>{sujet.professeur ? `${sujet.professeur.prenom} ${sujet.professeur.nom}` : '-'}</TableCell>
+                            <TableCell>{sujet.professeur ? `${sujet.professeur.nom} ${sujet.professeur.prenom}` : '-'}</TableCell>
                             <TableCell>
-                              {sujet.coDirecteur 
-                                ? `${sujet.coDirecteur.prenom} ${sujet.coDirecteur.nom}`
+                              {sujet.coDirecteur
+                                ? `${sujet.coDirecteur.nom} ${sujet.coDirecteur.prenom}`
                                 : '-'}
                             </TableCell>
                             <TableCell>{getPublicationBadge(sujet.publier)}</TableCell>
@@ -319,8 +333,6 @@ const DirecteurCed = () => {
                       </TableBody>
                     </DataTable>
                   )}
-
-                  {activeTab === 'resultats' && <Bilan role="ced" />}
 
                   {activeTab === 'resultats' && (
                     <DataTable>
@@ -341,7 +353,7 @@ const DirecteurCed = () => {
                             <TableCell>{resultat.candidat ? `${resultat.candidat.nom} ${resultat.candidat.prenom}` : '-'}</TableCell>
                             <TableCell>{resultat.noteDossier ?? '-'}</TableCell>
                             <TableCell>{resultat.noteEntretien ?? '-'}</TableCell>
-                            <TableCell><DecisionBadge decision={resultat.decision} /></TableCell>
+                            <TableCell>{getDecisionBadge(resultat.decision)}</TableCell>
                             <TableCell>{getPublicationBadge(resultat.publier)}</TableCell>
                           </TableRow>
                         ))}
