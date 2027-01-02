@@ -1,3 +1,5 @@
+import {usePerimetre} from '@/components/usePerimetre'
+import {usePagination} from '@/components/usePagination'
 import React, { useEffect, useState } from 'react';
 
 import { Card, CardContent } from '@/components/ui/card';
@@ -165,6 +167,7 @@ const SujetsPage: React.FC = () => {
   // Filtrer les sujets
   // =========================================
 
+  const scope=usePerimetre("pole",sujets)
   const filteredSujets = sujets.filter(sujet => {
 
     const titre =
@@ -177,7 +180,7 @@ const SujetsPage: React.FC = () => {
 
     return (
 
-        titre.includes(
+        scope.sujet(sujet.id) && titre.includes(
             filterSujet.trim().toLowerCase()
         )
 
@@ -189,6 +192,7 @@ const SujetsPage: React.FC = () => {
     );
   });
 
+  const {pageRows,pagination}=usePagination(filteredSujets,15,[filterSujet,filterFormation,scope.choix])
   // =========================================
   // Statistiques
   // =========================================
@@ -244,6 +248,7 @@ const SujetsPage: React.FC = () => {
 
           {/* Chargement des données */}
 
+          <div className="row-tools">{scope.filtres}<span role="status" className="text-sm text-muted-foreground">{filteredSujets.length} résultat(s)</span>{pagination}</div>
           {loading ? (
 
               <p className="text-center py-10">
@@ -282,7 +287,7 @@ const SujetsPage: React.FC = () => {
 
               <SujetsTab
 
-                  sujets={filteredSujets}
+                  sujets={pageRows}
 
                   onChangerPublication={
                     handleChangerPublication

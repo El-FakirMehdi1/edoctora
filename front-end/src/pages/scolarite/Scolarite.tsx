@@ -1,56 +1,46 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import {
   Users,
   Search,
   FileCheck,
   CheckCircle,
-  XCircle,
+  Inbox,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
-import Header from '@/components/layout/Header';
+import { Toaster } from '@/components/ui/toaster';
+import Workspace from '@/components/layout/Workspace';
 import { CandidatsTable, CandidatDetailsDialog } from './components';
-import { CandidatResponse } from '@/models/CandidatResponse';
-import scolariteService from '@/api/scolariteService';
+import { StatCard } from './components/StatCard';
+import scolariteService, { ScolariteDossier } from '@/api/scolariteService';
+import './scolarite-theme.css';
+
+const PAR_PAGE = 10;
 
 const Scolarite: React.FC = () => {
+  const [queue,chooseQueue]=useState('')
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [page, setPage] = useState(1);
   const { toast } = useToast();
 
-  // State for data
-  const [candidats, setCandidats] = useState<CandidatResponse[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-
-  // Dialog states
+  const [dossiers, setDossiers] = useState<ScolariteDossier[]>([]);
   const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
-  const [selectedCandidat, setSelectedCandidat] = useState<CandidatResponse | null>(null);
+  const [selectedDossier, setSelectedDossier] = useState<ScolariteDossier | null>(null);
 
-  // Fetch candidats
-  const fetchCandidats = async () => {
+  const fetchDossiers = async () => {
     setLoading(true);
     try {
-      const result = await scolariteService.getScolariteCandidats();
-      if (result.results) {
-        setCandidats(result.results);
-        setTotalCount(result.count);
-      } else {
-        throw new Error('No data received');
-      }
-      toast({
-        title: "Succès",
-        description: "Les candidats ont été chargés avec succès",
-      });
-    } catch (error) {
-      console.error('Error fetching candidats:', error);
+      const result = await scolariteService.getDossiers();
+      setDossiers(result.results || []);
+    } catch {
+      setDossiers([]);
       toast({
         title: "Erreur",
-        description: "Erreur lors du chargement des candidats",
+        description: "Erreur lors du chargement des dossiers",
         variant: "destructive"
       });
     } finally {
@@ -59,241 +49,162 @@ const Scolarite: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchCandidats();
+    fetchDossiers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Handle view details
-  const handleViewDetails = (candidat: CandidatResponse) => {
-    setSelectedCandidat(candidat);
+  useEffect(() => {
+    if (document.querySelector('meta[name=viewport]')) return;
+    const meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width, initial-scale=1';
+    document.head.appendChild(meta);
+    return () => {
+      meta.remove();
+    };
+  }, []);
+
+  const handleViewDetails = (dossier: ScolariteDossier) => {
+    setSelectedDossier(dossier);
     setIsDetailsDialogOpen(true);
   };
 
-  // Handle validate dossier
-  const handleValider = async (candidat: CandidatResponse, commentaire?: string) => {
+  // Met à jour la ligne dans la liste et dans la fenêtre ouverte
+  const remplacer = (maj: ScolariteDossier) => {
+    setDossiers(prev =>
+      prev.map(d => (d.candidatId === maj.candidatId && d.sujetId === maj.sujetId ? maj : d))
+    );
+    setSelectedDossier(maj);
+  };
+
+  // Lance une action et affiche un message de succès ou d'erreur
+  const executer = async (action: () => Promise<ScolariteDossier>, succes: string) => {
+    if (actionLoading) return;
     setActionLoading(true);
     try {
-      const updatedCandidat = await scolariteService.validerDossier(candidat.id, commentaire);
-      
-      // Update the candidat in the list
-      setCandidats(prev => 
-        prev.map(c => c.id === candidat.id ? { ...c, etatDossier: 1, commentaireScolarite: commentaire } : c)
-      );
-      
-      toast({
-        title: "Succès",
-        description: `Le dossier de ${candidat.prenom} ${candidat.nom} a été validé`,
-      });
-      
-      setIsDetailsDialogOpen(false);
+      remplacer(await action());
+      toast({ title: "Succès", description: succes });
     } catch (error) {
-      console.error('Error validating dossier:', error);
-      toast({
-        title: "Erreur",
-        description: "Erreur lors de la validation du dossier",
-        variant: "destructive"
-      });
+      const reponse = (error as { response?: { data?: { message?: string }; status?: number } }).response;
+      const message = reponse?.data?.message || (reponse?.status === 409
+        ? "Vérifiez la période administrative, le choix final et la réception du dossier."
+        : "Action impossible. Actualisez le dossier et vérifiez vos droits.");
+      toast({ title: "Erreur", description: message, variant: "destructive" });
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Handle invalidate dossier
-  const handleInvalider = async (candidat: CandidatResponse, commentaire?: string) => {
-    setActionLoading(true);
-    try {
-      const updatedCandidat = await scolariteService.invaliderDossier(candidat.id, commentaire);
-      
-      // Update the candidat in the list
-      setCandidats(prev => 
-        prev.map(c => c.id === candidat.id ? { ...c, etatDossier: 0, commentaireScolarite: commentaire } : c)
-      );
-      
-      toast({
-        title: "Succès",
-        description: `Le dossier de ${candidat.prenom} ${candidat.nom} a été invalidé`,
-      });
-      
-      setIsDetailsDialogOpen(false);
-    } catch (error) {
-      console.error('Error invalidating dossier:', error);
-      toast({
-        title: "Erreur",
-        description: "Erreur lors de l'invalidation du dossier",
-        variant: "destructive"
-      });
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const handleRecevoir = (d: ScolariteDossier) =>
+    executer(() => scolariteService.recevoirDossier(d.candidatId, d.sujetId), "Le dossier a été reçu");
 
-  // Filter candidats based on search term
-  const filteredCandidats = candidats.filter(candidat =>
-    (candidat.nom||"").toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (candidat.prenom||"").toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (candidat.cne||"").toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (candidat.email||"").toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (candidat.sujetPostule && candidat.sujetPostule.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    (candidat.formationDoctorale && candidat.formationDoctorale.toLowerCase().includes(searchTerm.toLowerCase()))
+  const handleValider = (d: ScolariteDossier, valider: boolean) =>
+    executer(
+      () => scolariteService.validerInscription(d.inscriptionId as number, valider),
+      valider ? "L'inscription a été validée" : "La validation a été annulée"
+    );
+
+  const handleCommenter = (d: ScolariteDossier, remarque: string) =>
+    executer(
+      () => scolariteService.commenterDossier(d.inscriptionId as number, remarque),
+      "Le commentaire a été enregistré"
+    );
+
+  const recherche = searchTerm.toLowerCase();
+  const filtres = dossiers.filter(d => (!queue || d.statut === queue) &&
+    [d.nom, d.prenom, d.cne, d.email, d.sujetTitre, d.formationDoctorale]
+      .some(v => (v || '').toLowerCase().includes(recherche))
   );
 
-  // Statistics
-  const validatedCount = candidats.filter(c => c.etatDossier === 1).length;
-  const invalidatedCount = candidats.filter(c => c.etatDossier === 0).length;
-  const pendingCount = candidats.filter(c => c.etatDossier === undefined || c.etatDossier === null).length;
+  const totalPages = Math.max(1, Math.ceil(filtres.length / PAR_PAGE));
+  const pageCourante = Math.min(page, totalPages);
+  const affiches = filtres.slice((pageCourante - 1) * PAR_PAGE, pageCourante * PAR_PAGE);
+
+  const aRecevoir = dossiers.filter(d => d.statut === 'A_RECEVOIR').length;
+  const recus = dossiers.filter(d => d.statut === 'RECU').length;
+  const valides = dossiers.filter(d => d.statut === 'VALIDEE').length;
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      
-      {/* Header Section */}
-      <section className="py-8 lg:py-16 bg-gradient-to-r from-primary/5 to-secondary/5 mt-20">
-        <div className="container mx-auto px-4 lg:px-8">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="max-w-4xl mx-auto text-center"
-          >
-            <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground mb-4">
-              Espace Scolarité
-            </h1>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Gestion et validation des dossiers des candidats au doctorat
-            </p>
-          </motion.div>
+    <>
+      <Workspace role="scolarite">
+
+      <main className="sc-app">
+        <div className="sc-shell">
+          <header className="sc-hero">
+            <h1 className="sc-title">Inscriptions doctorales</h1>
+            <p className="sc-lead">Réception et validation des dossiers après choix final</p>
+          </header>
+
+          {/* Statistiques */}
+          <section className="sc-stats" aria-label="Filtrer les dossiers par état">
+            <button type="button" aria-pressed={queue===''} onClick={()=>{chooseQueue('');setPage(1)}}><StatCard icon={Users} value={dossiers.length} label="Choix définitifs" variante="total" /></button>
+            <button type="button" aria-pressed={queue==='A_RECEVOIR'} onClick={()=>{chooseQueue('A_RECEVOIR');setPage(1)}}><StatCard icon={Inbox} value={aRecevoir} label="Dossiers à recevoir" variante="attente" /></button>
+            <button type="button" aria-pressed={queue==='RECU'} onClick={()=>{chooseQueue('RECU');setPage(1)}}><StatCard icon={FileCheck} value={recus} label="Dossiers reçus" variante="recu" /></button>
+            <button type="button" aria-pressed={queue==='VALIDEE'} onClick={()=>{chooseQueue('VALIDEE');setPage(1)}}><StatCard icon={CheckCircle} value={valides} label="Inscriptions validées" variante="valide" /></button>
+          </section>
+
+          {/* Dossiers */}
+          <section className="sc-panel" aria-labelledby="sc-titre-dossiers">
+            <div className="sc-panel-head">
+              <div>
+                <h2 id="sc-titre-dossiers" className="sc-panel-title">Dossiers d'inscription</h2>
+                <p className="sc-hint">Double-cliquez sur un dossier, ou utilisez son bouton, pour le recevoir, le valider ou le commenter.</p>
+              </div>
+              <button type="button" className="sc-btn sc-btn-clair" onClick={fetchDossiers} disabled={loading} aria-label="Actualiser la liste des dossiers">
+                <RefreshCw className={loading ? 'sc-icon sc-spin' : 'sc-icon'} aria-hidden="true" />
+                Actualiser
+              </button>
+            </div>
+
+            <div className="sc-search">
+              <Search className="sc-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                className="sc-input sc-input-search"
+                aria-label="Rechercher un dossier"
+                placeholder="Rechercher par nom, CNE, email, sujet ou formation"
+                value={searchTerm}
+                onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
+              />
+            </div>
+
+            <CandidatsTable
+              dossiers={affiches}
+              onViewDetails={handleViewDetails}
+              loading={loading}
+            />
+
+            {!loading && filtres.length > 0 && (
+              <nav className="sc-pager" aria-label="Pages de la liste">
+                <span>{filtres.length} dossier(s)</span>
+                <div className="sc-pager-actions">
+                  <button type="button" className="sc-btn sc-btn-clair" aria-label="Page précédente" disabled={pageCourante <= 1} onClick={() => setPage(pageCourante - 1)}>
+                    <ChevronLeft className="sc-icon" aria-hidden="true" /> Précédent
+                  </button>
+                  <span aria-live="polite">Page {pageCourante} / {totalPages}</span>
+                  <button type="button" className="sc-btn sc-btn-clair" aria-label="Page suivante" disabled={pageCourante >= totalPages} onClick={() => setPage(pageCourante + 1)}>
+                    Suivant <ChevronRight className="sc-icon" aria-hidden="true" />
+                  </button>
+                </div>
+              </nav>
+            )}
+          </section>
         </div>
-      </section>
+      </main></Workspace>
 
-      <div className="container mx-auto px-4 lg:px-8 py-8">
-        {/* Info Banner */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
-          <Card className="mb-6 border-primary/20 bg-primary/5">
-            <CardContent className="py-4">
-              <p className="text-center text-primary font-medium">
-                💡 Double-cliquez sur une ligne pour valider ou invalider le dossier du candidat
-              </p>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Main Content Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          <Card className="mb-8">
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileCheck className="w-6 h-6" />
-                  Validation des Dossiers
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={fetchCandidats}
-                  disabled={loading}
-                  className="flex items-center gap-2"
-                >
-                  <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-                  Actualiser
-                </Button>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {/* Search */}
-              <div className="flex flex-col md:flex-row gap-4 mb-6">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Rechercher par nom, prénom, CNE, email, sujet ou formation..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10"
-                  />
-                </div>
-              </div>
-
-              {/* Candidats Table */}
-              <div className="overflow-x-auto">
-                <CandidatsTable
-                  candidats={filteredCandidats}
-                  onViewDetails={handleViewDetails}
-                  loading={loading}
-                />
-              </div>
-
-              {/* Pagination Info */}
-              {!loading && candidats.length > 0 && (
-                <div className="mt-4 text-sm text-muted-foreground text-center">
-                  Affichage de {filteredCandidats.length} sur {totalCount} candidat(s)
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Statistics Cards */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="grid grid-cols-1 md:grid-cols-4 gap-4"
-        >
-          <Card>
-            <CardContent className="p-6 text-center">
-              <div className="flex justify-center mb-2">
-                <Users className="w-8 h-8 text-blue-600" />
-              </div>
-              <div className="text-3xl font-bold text-blue-600">{totalCount}</div>
-              <div className="text-sm text-muted-foreground mt-2">Total Candidats</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-6 text-center">
-              <div className="flex justify-center mb-2">
-                <CheckCircle className="w-8 h-8 text-green-600" />
-              </div>
-              <div className="text-3xl font-bold text-green-600">{validatedCount}</div>
-              <div className="text-sm text-muted-foreground mt-2">Dossiers Validés</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-6 text-center">
-              <div className="flex justify-center mb-2">
-                <XCircle className="w-8 h-8 text-red-600" />
-              </div>
-              <div className="text-3xl font-bold text-red-600">{invalidatedCount}</div>
-              <div className="text-sm text-muted-foreground mt-2">Dossiers Invalidés</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-6 text-center">
-              <div className="flex justify-center mb-2">
-                <FileCheck className="w-8 h-8 text-yellow-600" />
-              </div>
-              <div className="text-3xl font-bold text-yellow-600">{pendingCount}</div>
-              <div className="text-sm text-muted-foreground mt-2">En Attente</div>
-            </CardContent>
-          </Card>
-        </motion.div>
-      </div>
-
-      {/* Candidat Details Dialog */}
       <CandidatDetailsDialog
         open={isDetailsDialogOpen}
         onOpenChange={setIsDetailsDialogOpen}
-        candidat={selectedCandidat}
+        dossier={selectedDossier}
+        onRecevoir={handleRecevoir}
         onValider={handleValider}
-        onInvalider={handleInvalider}
+        onCommenter={handleCommenter}
         loading={actionLoading}
       />
-    </div>
+
+      {/* Affiche les messages de succès et d'erreur (toast) */}
+      <Toaster />
+    </>
   );
 };
 

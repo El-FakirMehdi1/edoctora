@@ -1,0 +1,280 @@
+.jury {
+  --ink: #163554;
+  --line: #dbe4ec;
+  color: #354a60;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.jury h2 {
+  font:
+    680 clamp(24px, 2.4vw, 34px)/1.2 var(--ui);
+  color: var(--ink);
+}
+.jury h3 {
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.jury h4 {
+  font-weight: 650;
+  margin: 20px 0 8px;
+  color: var(--ink);
+}
+.jury small {
+  display: block;
+  color: #51677c;
+  font-size: 13px;
+  font-weight: 400;
+}
+.jury strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.jury-line,
+.jury-link,
+.jury-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.jury-link,
+.jury summary {
+  cursor: pointer;
+  color: #145d8c;
+  font-weight: 600;
+  padding: 9px 0;
+}
+.jury-link:hover,
+.jury summary:hover {
+  text-decoration: underline;
+}
+.jury button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.jury button {
+  white-space: normal;
+  height: auto;
+  min-height: 40px;
+  gap: 7px;
+}
+.jury button:focus-visible,
+.jury summary:focus-visible,
+.jury select:focus-visible,
+.jury input:focus-visible {
+  outline: 3px solid #2985bc;
+  outline-offset: 2px;
+}
+.jury select,
+.jury-search,
+.jury input[type="number"] {
+  background: white;
+  border: 1px solid #bdcddd;
+  min-height: 43px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--ink);
+}
+.jury select {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.jury-search {
+  flex: 1 1 230px;
+  flex-wrap: nowrap;
+}
+.jury-search input {
+  min-width: 0;
+  width: 100%;
+}
+.jury-session,
+.jury-row {
+  display: grid;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+  grid-template-columns: auto 1fr auto;
+}
+.jury-list,
+.jury-panel {
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: white;
+  box-shadow: 0 3px 10px #14355206;
+  overflow: hidden;
+}
+.jury-panel,
+.jury-summary {
+  padding: clamp(14px, 2vw, 24px);
+}
+.jury-panel h3 {
+  margin-bottom: 12px;
+}
+.jury-session + .jury-session,
+.jury-item {
+  border-top: 1px solid var(--line);
+}
+.jury-item {
+  padding: 14px 16px;
+  transition: background-color 0.15s;
+}
+.jury button.jury-item:hover {
+  background: #edf6fb;
+}
+.jury-calendar {
+  background: #eef4fa;
+  color: #254b72;
+  padding: 15px 12px;
+  border-radius: 12px;
+  text-align: center;
+  border-top: 3px solid #b58939;
+}
+.jury-calendar span {
+  display: block;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.jury-tag {
+  display: inline-flex;
+  width: fit-content;
+  background: #fff3d9;
+  color: #805315;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.jury-tag.ok {
+  background: #e2f6ef;
+  color: #13634d;
+}
+.jury-modal {
+  width: min(96vw, 1120px);
+  display: flex;
+  flex-direction: column;
+  max-height: 94dvh;
+  overflow: hidden;
+}
+.jury-head,
+.jury-summary {
+  background: #eef4fa;
+  border-bottom: 1px solid var(--line);
+}
+.jury-head {
+  padding: 20px 48px 18px 24px;
+  overflow: auto;
+  max-height: 25dvh;
+  flex: none;
+}
+.jury-head p {
+  margin-top: 6px;
+  color: #405a71;
+}
+.jury-body {
+  padding: clamp(14px, 2vw, 26px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #f8fafc;
+}
+.jury-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.jury-row {
+  grid-template-columns: 1.45fr 1fr 1fr 1fr 1.2fr auto;
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.jury-panel fieldset input,
+.jury-panel fieldset select {
+  display: block;
+  width: 100%;
+  margin: 6px 0 14px;
+}
+.jury-panel input[type="number"] {
+  font-size: 21px;
+}
+.jury-degree {
+  border-left: 3px solid #99bbd2;
+  padding-left: 12px;
+  margin: 12px 0;
+}
+.jury-scroll {
+  max-height: 39dvh;
+  overflow: auto;
+}
+.jury progress {
+  height: 7px;
+  accent-color: #087764;
+}
+.jury-empty {
+  padding: 32px;
+  text-align: center;
+  color: #51677c;
+}
+.jury-notice {
+  background: #e5f1fb;
+  color: #164269;
+  padding: 12px 15px;
+  margin: 12px 0;
+  border-radius: 10px;
+}
+.jury [role="alert"] {
+  color: #a02b32;
+}
+@media (max-width: 980px) {
+  .jury-session {
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+  }
+  .jury-session > div:last-child {
+    grid-column: 1/-1;
+  }
+  .jury-row {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .jury-line > div {
+    max-width: 100%;
+  }
+}
+@media (max-width: 700px) {
+  .jury-split,
+  .jury-session {
+    grid-template-columns: 1fr;
+  }
+  .jury-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .jury-calendar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+  }
+  .jury-modal {
+    width: 100vw;
+    max-height: 100dvh;
+    height: 100dvh;
+  }
+  .jury-session {
+    padding: 14px;
+  }
+  .jury select {
+    width: 100%;
+  }
+  .jury-search {
+    flex-basis: 100%;
+  }
+  .jury-panel .jury-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

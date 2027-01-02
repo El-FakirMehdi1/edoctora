@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import api from '@/api/api';
 import type { Inscription } from '@/models/Inscription';
 
+const headings=['CNE','Nom','Prénom','Sujet','Responsable','Formation','Dépôt du dossier','Validation']
 export default function InscritsTab({ searchTerm }: { searchTerm: string }) {
   const [rows, setRows] = useState<Inscription[]>();
   const [error, setError] = useState(false);
@@ -19,7 +20,7 @@ export default function InscritsTab({ searchTerm }: { searchTerm: string }) {
     [i.sujet?.professeur?.prenom, i.sujet?.professeur?.nom].filter(Boolean).join(' '),
     i.sujet?.formationDoctorale?.titre, i.dateDiposeDossier, 'Validée']);
   const visibles = donnees.filter(row => row.join(' ').toLowerCase().includes(searchTerm.trim().toLowerCase()));
-  const {pageRows,pagination}=usePagination(visibles)
+  const {pageRows,pagination}=usePagination(visibles,15,[searchTerm,perimetre.choix])
   if(error)return <p role="alert">Chargement des inscriptions impossible.</p>
   if(!rows)return <p>Chargement…</p>
   return <>
@@ -30,10 +31,10 @@ export default function InscritsTab({ searchTerm }: { searchTerm: string }) {
     </div>
     {!visibles.length ? <p>Aucune inscription trouvée.</p> :
       <table className="w-full text-left text-sm">
-        <thead><tr>{['CNE','Nom','Prénom','Sujet','Responsable','Formation','Dépôt du dossier','Validation'].map(t =>
+        <thead><tr>{headings.map(t =>
           <th className="p-3" key={t}>{t}</th>)}</tr></thead>
         <tbody>{pageRows.map((row, index) => <tr className="border-t" key={index}>
-          {row.map((v, i) => <td key={i} className="p-3">{v || '-'}</td>)}
+          {row.map((v, i) => <td data-field={headings[i]} key={i} className="p-3">{v || '-'}</td>)}
         </tr>)}</tbody>
       </table>}
   </>;

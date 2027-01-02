@@ -14,6 +14,9 @@ import com.tppartdeux.edoctorat.dto.auth.UserInfoResponse;
 import com.tppartdeux.edoctorat.dto.auth.VerifyTokenRequest;
 import com.tppartdeux.edoctorat.model.auth.User;
 import com.tppartdeux.edoctorat.service.auth.UserService;
+import com.tppartdeux.edoctorat.service.auth.VerificationResends;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.access.prepost.PreAuthorize;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Map;
@@ -33,6 +36,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthenticationController {
 
     private final UserService userService;
+    private final VerificationResends resends;
     @PostMapping("/exempleUsers")
     public ResponseEntity<String> createExampleUsers(@RequestBody LoginRequest request) {
         userService.createExampleUsers(request.getEmail(), request.getPassword());
@@ -176,22 +180,25 @@ public class AuthenticationController {
 
     // POST /api/resend-verification/ - Resend verification email
     @PostMapping("/resend-verification/")
-    public ResponseEntity<?> resendVerificationEmail(@RequestBody Map<String, String> request) {
+    public ResponseEntity<?> resendVerificationEmail(@RequestBody Map<String, String> request,
+                                                      HttpServletRequest http) {
+        String email = request.get("email");
+        if (email == null || email.length() > 254 || !email.strip().matches("[^\\s@]+@[^\\s@]+")) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Adresse email invalide."));
+        }
         try {
-            String email = request.get("email");
-            if (email == null || email.isEmpty()) {
-                return ResponseEntity.badRequest().body(Map.of("error", "Email is required"));
+            if (!resends.submit(email.strip().toLowerCase(java.util.Locale.ROOT), http.getRemoteAddr())) {
+                return ResponseEntity.status(429).header("Retry-After", "60").build();
             }
-            
-            userService.resendVerificationEmail(email);
-            return ResponseEntity.ok(Map.of("message", "Verification email sent"));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Requete invalide"));
+            return ResponseEntity.accepted().body(Map.of("message", "Demande prise en compte."));
+        } catch (org.springframework.core.task.TaskRejectedException e) {
+            return ResponseEntity.status(503).build();
         }
     }
 
     // GET /api/check-verification-status/{email} - Check if email is verified
     @GetMapping("/check-verification-status/{email}")
+    @PreAuthorize("isAuthenticated() and authentication.name == #email")
     public ResponseEntity<?> checkVerificationStatus(@PathVariable String email) {
         try {
 

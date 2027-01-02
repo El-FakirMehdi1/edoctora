@@ -98,7 +98,7 @@ const CandidatesTab: React.FC<CandidatesTabProps> = ({
                 <TableBody>
                     {pageRows.map((data) => (
                         <TableRow key={data.id}>
-                            <TableCell>
+                            <TableCell data-field="CNE">
                                 <Button
                                     variant="link"
                                     className="p-0 h-auto font-normal text-blue-600 hover:text-blue-800"
@@ -109,11 +109,11 @@ const CandidatesTab: React.FC<CandidatesTabProps> = ({
                                     {data.cne}
                                 </Button>
                             </TableCell>
-                            <TableCell className="font-medium">{data.nom} {data.prenom}</TableCell>
-                            <TableCell>{data.sujetPostule}</TableCell>
-                            <TableCell>{data.directeurNom} {data.directeurPrenom}</TableCell>
-                            <TableCell>{data.codirecteurNom || ''} {data.codirecteurPrenom || ''}</TableCell>
-                            <TableCell>{data.formationDoctorale}</TableCell>
+                            <TableCell data-field="Candidat" className="font-medium">{data.nom} {data.prenom}</TableCell>
+                            <TableCell data-field="Sujet">{data.sujetPostule}</TableCell>
+                            <TableCell data-field="Directeur">{data.directeurNom} {data.directeurPrenom}</TableCell>
+                            <TableCell data-field="Co-Directeur">{data.codirecteurNom || ''} {data.codirecteurPrenom || ''}</TableCell>
+                            <TableCell data-field="Formation Doctorale">{data.formationDoctorale}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>

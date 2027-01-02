@@ -1,3 +1,5 @@
+import {usePerimetre} from '@/components/usePerimetre'
+import {usePagination} from '@/components/usePagination'
 import React, { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -46,20 +48,23 @@ const CandidatsPage: React.FC = () => {
     setIsCandidateDetailDialogOpen(true);
   };
 
-  const filteredCandidatures = candidatures.filter(candidature =>
+  const scope=usePerimetre("pole",candidatures.map(item=>item.sujet))
+  const filteredCandidatures = candidatures.filter(candidature => scope.sujet(candidature.sujet?.id) && (
     candidature.candidat.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
     candidature.candidat.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
     candidature.candidat.cne.toLowerCase().includes(searchTerm.toLowerCase()) ||
     candidature.sujet.titre.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  ));
+
+  const {pageRows,pagination}=usePagination(filteredCandidatures,15,[searchTerm,scope.choix])
 
   return (
     <>
       <Card>
-        <CardContent className="p-6">
+        <CardContent className="p-6 register-search">
           <div className="relative mb-6">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
+            <Input type="search" aria-label="Rechercher dans le registre"
               placeholder="Rechercher par nom, prénom, CNE ou sujet..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -67,6 +72,7 @@ const CandidatsPage: React.FC = () => {
             />
           </div>
 
+          <div className="row-tools">{scope.filtres}<span role="status" className="text-sm text-muted-foreground">{filteredCandidatures.length} sur {candidatures.length}</span>{pagination}</div>
           {loading ? (
             <div className="flex justify-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
@@ -74,17 +80,12 @@ const CandidatsPage: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <CandidatsTab
-                candidatures={filteredCandidatures}
+                candidatures={pageRows}
                 onViewDetails={handleViewCandidatureDetails}
               />
             </div>
           )}
 
-          {/* Statistics */}
-          <div className="bg-green-50 p-4 rounded-lg text-center mt-6">
-            <div className="text-2xl font-bold text-green-600">{candidatures.length}</div>
-            <div className="text-sm text-muted-foreground">Candidatures</div>
-          </div>
         </CardContent>
       </Card>
 

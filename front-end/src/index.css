@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Source+Sans+3:wght@300;400;500;600;700&display=swap');
+@font-face{font-family:'DM Sans';src:url('./assets/fonts/dm-sans.woff2') format('woff2');font-weight:100 1000;font-display:swap}
+@font-face{font-family:'Source Serif 4';src:url('./assets/fonts/source-serif-4.woff2') format('woff2');font-weight:200 900;font-display:swap}
 
 @tailwind base;
 @tailwind components;
@@ -17,7 +18,7 @@
     --popover-foreground: 222 47% 11%;
 
     /* University Blue - Primary */
-    --primary: 217 71% 35%;
+    --primary: 218 76% 35%;
     --primary-foreground: 0 0% 100%;
 
     /* Golden Accent - Secondary */
@@ -25,23 +26,23 @@
     --secondary-foreground: 222 47% 11%;
 
     --muted: 210 20% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted-foreground: 215 19% 40%;
 
     /* Emerald Accent */
-    --accent: 160 84% 39%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 216 58% 94%;
+    --accent-foreground: 218 76% 29%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 217 71% 35%;
+    --input: 214 20% 79%;
+    --ring: 218 76% 35%;
 
     --radius: 0.75rem;
 
     /* Custom Colors */
-    --university-blue: 217 71% 35%;
+    --university-blue: 218 76% 35%;
     --university-blue-dark: 217 71% 25%;
     --university-blue-light: 217 71% 95%;
     --gold: 45 93% 47%;
@@ -50,23 +51,23 @@
     --emerald-light: 160 84% 92%;
 
     /* Gradients */
-    --gradient-hero: linear-gradient(135deg, hsl(217 71% 35%) 0%, hsl(217 71% 25%) 50%, hsl(222 47% 11%) 100%);
+    --gradient-hero: linear-gradient(135deg, hsl(218 76% 35%) 0%, hsl(217 71% 25%) 50%, hsl(222 47% 11%) 100%);
     --gradient-gold: linear-gradient(135deg, hsl(45 93% 47%) 0%, hsl(35 93% 52%) 100%);
     --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(210 33% 98%) 100%);
 
     /* Shadows */
-    --shadow-soft: 0 4px 6px -1px hsl(217 71% 35% / 0.1), 0 2px 4px -2px hsl(217 71% 35% / 0.1);
-    --shadow-medium: 0 10px 15px -3px hsl(217 71% 35% / 0.1), 0 4px 6px -4px hsl(217 71% 35% / 0.1);
-    --shadow-large: 0 25px 50px -12px hsl(217 71% 35% / 0.25);
+    --shadow-soft: 0 4px 6px -1px hsl(218 76% 35% / 0.1), 0 2px 4px -2px hsl(218 76% 35% / 0.1);
+    --shadow-medium: 0 10px 15px -3px hsl(218 76% 35% / 0.1), 0 4px 6px -4px hsl(218 76% 35% / 0.1);
+    --shadow-large: 0 25px 50px -12px hsl(218 76% 35% / 0.25);
 
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 217 71% 35%;
+    --sidebar-primary: 218 76% 35%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 210 20% 96%;
     --sidebar-accent-foreground: 222 47% 11%;
     --sidebar-border: 214 32% 91%;
-    --sidebar-ring: 217 71% 35%;
+    --sidebar-ring: 218 76% 35%;
   }
 
   .dark {
@@ -120,11 +121,11 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'Source Sans 3', system-ui, sans-serif;
+    font-family: 'DM Sans', system-ui, sans-serif;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Playfair Display', serif;
+    font-family: 'Source Serif 4', serif;
     @apply font-semibold tracking-tight;
   }
 }

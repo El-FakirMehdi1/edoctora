@@ -11,6 +11,13 @@ import java.util.List;
 @Repository
 public interface SujetRepository extends JpaRepository<Sujet, Long> {
     List<Sujet> findByProfesseur(Professeur professeur);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select distinct s.id from Commission c join c.sujets s
+            where s.professeur = :professeur
+            """)
+    java.util.Set<Long> sujetsEnCommission(
+            @org.springframework.data.repository.query.Param("professeur") Professeur professeur);
     List<Sujet> findByFormationDoctorale(FormationDoctorale formationDoctorale);
     List<Sujet> findByPublier(Boolean publier);
     List<Sujet> findByCoDirecteur(Professeur coDirecteur);

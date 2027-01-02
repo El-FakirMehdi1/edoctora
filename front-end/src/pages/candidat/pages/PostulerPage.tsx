@@ -1,45 +1,26 @@
 import { CascadeFilters } from '@/components/CascadeFilters'
 import { correspond, type AcademicSubject } from '@/components/perimetre'
 import { usePagination } from '@/components/usePagination'
-import { usePeriodes } from '@/components/Campagne';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  FileText,
-  Search,
-  ShoppingCart,
-  Loader2,
-  AlertCircle,
-  User,
-  Building2,
-  BookOpen
-} from 'lucide-react';
+import { AlertCircle, BookOpen, Building2, CalendarDays, Check, FileText, Loader2, Lock, Plus, Search, User, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { cn } from '@/lib/utils';
 import { 
   getPublishedSubjects, 
   getCandidatPostulations, 
   createPostulation, 
   deletePostulation,
   getBaseConfig,
+  getPeriodeMessage,
+  getErrorMessage,
+  ConfigResponse,
   SujetResponse,
   PostulationResponse
 } from '@/api/candidatService';
 
 interface Sujet {
-  fiche: AcademicSubject;
+  fiche?: AcademicSubject;
   description?: string;
   id: number;
   titre: string;
@@ -56,12 +37,8 @@ interface Sujet {
   laboratoire: string;
 }
 
-interface SelectedSujet extends Omit<Sujet,"fiche"> {
+interface SelectedSujet extends Sujet {
   postulerId?: number;
-}
-
-interface ApiError extends Error {
-  friendlyMessage?: string;
 }
 
 const PostulerPage: React.FC = () => {
@@ -72,6 +49,8 @@ const PostulerPage: React.FC = () => {
   const [searchSujet, setSearchSujet] = useState('');
   const [searchFormation, setSearchFormation] = useState('');
   const [maxSujets, setMaxSujets] = useState(3);
+  const [config, setConfig] = useState<ConfigResponse | null>(null);
+  const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -82,9 +61,10 @@ const PostulerPage: React.FC = () => {
         // Fetch configuration for max subjects
         try {
           const config = await getBaseConfig();
-          setMaxSujets(Math.min(3,config.maxSujetPostuler || 3));
-        } catch (configErr) {
-          console.error('Error fetching config:', configErr);
+          setConfig(config);
+          setMaxSujets(config.max_sujet_postuler || 3);
+        } catch {
+          setError('Période indisponible. Les modifications sont suspendues.');
         }
 
         // Fetch published subjects
@@ -115,7 +95,7 @@ const PostulerPage: React.FC = () => {
           formationDoctorale: {
             titre: s.formationDoctoraleTitre || s.formationDoctorale?.titre || '',
             ced: {
-              titre: s.cedTitre || ''
+              titre: s.cedTitre || s.formationDoctorale?.ced?.titre || ''
             }
           },
           laboratoire: s.laboratoireTitre || s.laboratoire || ''
@@ -143,14 +123,13 @@ const PostulerPage: React.FC = () => {
             laboratoire: p.sujet?.laboratoire || ''
           }));
           setSelectedSujets(selectedFromApi);
-        } catch (postErr) {
-          console.error('Error fetching postulations:', postErr);
+        } catch {
+          setConfig(null);
+          setError('Impossible de vérifier vos candidatures. Actualisez la page.');
         }
 
       } catch (err: unknown) {
-        console.error('Error fetching sujets:', err);
-        const apiError = err as ApiError;
-        setError(apiError.friendlyMessage || 'Impossible de charger les sujets disponibles.');
+        setError(getErrorMessage(err, 'Impossible de charger les sujets disponibles.'));
       } finally {
         setIsLoading(false);
       }
@@ -159,6 +138,8 @@ const PostulerPage: React.FC = () => {
   }, []);
 
   const handleSelectSujet = async (sujet: Sujet, checked: boolean) => {
+    setError(null);
+    setIsSending(true);
     if (checked) {
       if (selectedSujets.length < maxSujets) {
         try {
@@ -166,9 +147,7 @@ const PostulerPage: React.FC = () => {
           const response = await createPostulation(sujet.id);
           setSelectedSujets(prev => [...prev, { ...sujet, postulerId: response.id }]);
         } catch (err: unknown) {
-          console.error('Error creating postulation:', err);
-          const apiError = err as ApiError;
-          setError(apiError.friendlyMessage || 'Impossible de postuler à ce sujet.');
+          setError(getErrorMessage(err, 'Impossible de postuler à ce sujet.'));
         }
       }
     } else {
@@ -178,19 +157,16 @@ const PostulerPage: React.FC = () => {
           await deletePostulation(selected.postulerId);
           setSelectedSujets(prev => prev.filter(s => s.id !== sujet.id));
         } catch (err: unknown) {
-          console.error('Error deleting postulation:', err);
-          const apiError = err as ApiError;
-          setError(apiError.friendlyMessage || 'Impossible de supprimer cette candidature.');
+          setError(getErrorMessage(err, 'Impossible de supprimer cette candidature.'));
         }
       } else {
         setSelectedSujets(prev => prev.filter(s => s.id !== sujet.id));
       }
     }
+    setIsSending(false);
   };
 
-  const {data: periodes} = usePeriodes()
-  const ouvert = periodes?.some(p=>p.action==='CANDIDATURES' && p.etat==='Ouverte')
-  const [path,change]=useState({})
+  const [path,change] = useState({});
   const filteredSujets = sujets.filter(s => {
     const matchLabo = s.laboratoire.toLowerCase().includes(searchLabo.toLowerCase());
     const matchSujet = s.titre.toLowerCase().includes(searchSujet.toLowerCase());
@@ -198,185 +174,129 @@ const PostulerPage: React.FC = () => {
     return correspond({sujet:s.fiche},path) && matchLabo && matchSujet && matchFormation;
   });
 
-  const {pageRows,pagination,reset}=usePagination(filteredSujets)
+  const {pageRows,pagination,reset}=usePagination(filteredSujets,12);
+  const isOpen = config?.candidature_ouverte === true;
+  const isParcoursComplet = config?.parcours_complet === true;
+  const isMaxReached = selectedSujets.length >= maxSujets;
+
   const isSelected = (id: number) => selectedSujets.some(s => s.id === id);
 
+  // Texte du bouton d'un sujet non choisi, avec la raison quand c'est bloqué
+  const labelChoisir = !isOpen ? 'Candidatures fermées'
+    : !isParcoursComplet ? 'Parcours incomplet'
+    : isMaxReached ? `${maxSujets} sujets déjà choisis`
+    : 'Choisir ce sujet';
+
+  // L'API n'envoie pas toujours le laboratoire : sans lui, ce filtre ne trouverait rien
+  const hasLabos = sujets.some(s => s.laboratoire);
+
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto mb-4" />
-          <p className="text-gray-500">Chargement des sujets disponibles...</p>
-        </div>
-      </div>
-    );
+    return <div className="cd-loading" role="status"><Loader2 className="cd-spin" /> Chargement des sujets disponibles...</div>;
   }
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="bg-primary/10 p-2 rounded-lg">
-            <FileText className="w-6 h-6 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">Postuler aux sujets</h2>
-            <p className="text-gray-500">Choisissez jusqu'à {maxSujets} sujets de thèse</p>
-          </div>
+    <div className="cd-page">
+      <div>
+        <h2 className="cd-title">Postuler</h2>
+        <p className="cd-lead">Choisissez jusqu'à {maxSujets} sujets de thèse. Vous pouvez les remplacer jusqu'à la fermeture.</p>
+        {/* à remettre quand l'envoi existe :
+        <p className="cd-lead">Importez votre projet de thèse pour chaque sujet choisi.</p>
+        */}
+      </div>
+
+      {/* Période de candidature et choix actuels */}
+      <section className="cd-tray" aria-label="Période et sujets choisis">
+        <div className="cd-tray-period">
+          {isOpen ? <CalendarDays className="cd-note-icon" /> : <Lock className="cd-note-icon" />}
+          <p>{getPeriodeMessage(config)}{config && !isOpen && ' Vous ne pouvez ni ajouter ni retirer de sujet.'}</p>
         </div>
-        
-        <Link to="/candidat-dashboard/sujets-choisis">
-          <Button variant="outline" className="gap-2">
-            <ShoppingCart className="w-4 h-4" />
-            <span className="hidden sm:inline">Mes choix</span>
-            <Badge variant="secondary">{selectedSujets.length}</Badge>
-          </Button>
-        </Link>
-      </div>
+        <div className="cd-tray-slots">
+          {Array.from({ length: Math.max(maxSujets, selectedSujets.length) }).map((_, index) => {
+            const sujet = selectedSujets[index];
+            return sujet ? (
+              <div key={index} className="cd-tray-slot cd-tray-slot-full"><Check className="cd-icon" /><span className="cd-tray-text">{sujet.titre}</span></div>
+            ) : (
+              <div key={index} className="cd-tray-slot">Choix {index + 1} libre</div>
+            );
+          })}
+        </div>
+        {selectedSujets.length > 0 && (
+          <p><Link to="/candidat-dashboard/sujets-choisis" className="cd-link">{isOpen ? 'Voir et confirmer mes choix' : 'Voir mes choix'}</Link></p>
+        )}
+      </section>
 
-      <div className="flex flex-wrap gap-3">
-        <CascadeFilters rows={sujets.map(s=>({sujet:s.fiche}))} value={path} change={v=>{change(v);reset()}}/>
-        {!ouvert && <p>Candidatures fermées · consultation uniquement</p>}
-      </div>
-      {/* Instructions */}
-      <Card className="border-blue-200 bg-blue-50">
-        <CardContent className="p-4">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" />
-            <div className="text-sm text-blue-800 space-y-1">
-              <p className="font-medium">Instructions pour postuler:</p>
-              <ul className="list-disc list-inside space-y-1">
-                <li>Vous pouvez choisir jusqu'à {maxSujets} sujets maximum</li>
-                <li>Consultez régulièrement vos notifications pour les résultats</li>
-              </ul>
-            </div>
+      {config && !isParcoursComplet && (
+        <div className="cd-note cd-note-warn">
+          <AlertCircle className="cd-note-icon" />
+          <p>
+            Votre parcours est incomplet : joignez le diplôme et le relevé de notes de chaque étape pour pouvoir postuler.{' '}
+            <Link to="/candidat-dashboard/parcours" className="cd-link">Compléter mon parcours</Link>
+          </p>
+        </div>
+      )}
+
+      {isOpen && isParcoursComplet && isMaxReached && (
+        <div className="cd-note">
+          <AlertCircle className="cd-note-icon" />
+          <p>Vous avez choisi {maxSujets} sujets, le maximum. Retirez un sujet pour le remplacer.</p>
+        </div>
+      )}
+
+      {error && <div className="cd-note cd-note-error" role="alert"><AlertCircle className="cd-note-icon" /><p>{error}</p></div>}
+
+      <div className="topic-tools">
+      <div className="topic-keyword">
+        <div className="cd-search">
+          <Search className="cd-search-icon" />
+          <Input aria-label="Rechercher un sujet" placeholder="Rechercher un sujet" value={searchSujet} onChange={(e) => setSearchSujet(e.target.value)} className="pl-10 bg-white" />
+        </div></div><details className="topic-more"><summary>{hasLabos?'Formation et laboratoire':'Formation'}{(searchFormation||searchLabo)&&' · Filtre actif'}</summary>
+        <div className="cd-search">
+          <Search className="cd-search-icon" />
+          <Input aria-label="Rechercher une formation" placeholder="Rechercher une formation" value={searchFormation} onChange={(e) => setSearchFormation(e.target.value)} className="pl-10 bg-white" />
+        </div>
+        {hasLabos && (
+          <div className="cd-search">
+            <Search className="cd-search-icon" />
+            <Input aria-label="Rechercher un laboratoire" placeholder="Rechercher un laboratoire" value={searchLabo} onChange={(e) => setSearchLabo(e.target.value)} className="pl-10 bg-white" />
           </div>
-        </CardContent>
-      </Card>
+        )}
+      </details>
 
-      {/* Search Filters */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <Input
-                placeholder="Rechercher par laboratoire..."
-                value={searchLabo}
-                onChange={(e) => {setSearchLabo(e.target.value);reset()}}
-                className="pl-10"
-              />
-            </div>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <Input
-                placeholder="Rechercher par sujet..."
-                value={searchSujet}
-                onChange={(e) => {setSearchSujet(e.target.value);reset()}}
-                className="pl-10"
-              />
-            </div>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <Input
-                placeholder="Rechercher par formation..."
-                value={searchFormation}
-                onChange={(e) => {setSearchFormation(e.target.value);reset()}}
-                className="pl-10"
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <CascadeFilters rows={sujets.map(s=>({sujet:s.fiche}))} value={path} change={v=>{change(v);reset()}}/>
+      </div><h3 className="cd-card-title">Sujets disponibles ({filteredSujets.length})</h3>
+      {filteredSujets.length === 0 ? (
+        <div className="cd-card cd-empty">
+          <FileText className="cd-empty-icon" />
+          <p>Aucun sujet trouvé. Modifiez votre recherche.</p>
+        </div>
+      ) : (
+        <div className="cd-grid">
+          {pageRows.map((sujet) => {
+            const selected = isSelected(sujet.id);
+            // Retirer un sujet : période ouverte. Ajouter un sujet : il faut aussi un parcours complet et moins de 3 sujets.
+            const disabled = !isOpen || isSending || (!selected && (!isParcoursComplet || isMaxReached));
 
-      {/* Subjects Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Sujets disponibles</CardTitle>
-          <CardDescription>
-            {filteredSujets.length} sujet(s) trouvé(s)
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12">Choisir</TableHead>
-                  <TableHead>Laboratoire</TableHead>
-                  <TableHead>Professeur</TableHead>
-                  <TableHead>Sujet</TableHead>
-                  <TableHead>CED</TableHead>
-                  <TableHead>Formation Doctorale</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pageRows.map((sujet) => {
-                  const selected = isSelected(sujet.id);
-                  const disabled = !ouvert || selectedSujets.length >= maxSujets && !selected;
-                  
-                  return (
-                    <TableRow
-                      key={sujet.id}
-                      className={cn(
-                        selected && "bg-primary/5",
-                        disabled && "opacity-50"
-                      )}
-                    >
-                      <TableCell>
-                        <Checkbox
-                          aria-label={"Choisir "+sujet.titre}
-                          checked={selected}
-                          disabled={disabled}
-                          onCheckedChange={(checked) => handleSelectSujet(sujet, checked as boolean)}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Building2 className="w-4 h-4 text-gray-400" />
-                          <span className="text-sm">{sujet.laboratoire}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <User className="w-4 h-4 text-gray-400" />
-                          <span className="text-sm">
-                            {sujet.professeur.prenom} {sujet.professeur.nom}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <details><summary className="cursor-pointer font-medium">{sujet.titre}</summary>{sujet.description||"Aucun descriptif"}</details>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="text-xs">
-                          {sujet.formationDoctorale.ced.titre}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <BookOpen className="w-4 h-4 text-gray-400" />
-                          <span className="text-sm">{sujet.formationDoctorale.titre}</span>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-
-          {pagination}
-          {filteredSujets.length === 0 && (
-            <div className="text-center py-12">
-              <FileText className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-500">Aucun sujet trouvé</p>
-              <p className="text-sm text-gray-400">Modifiez vos critères de recherche</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            return (
+              <article key={sujet.id} className={selected ? 'cd-sujet cd-sujet-choisi cd-tilt' : 'cd-sujet cd-tilt'}>
+                {selected && <span className="cd-tag cd-tag-ok cd-plan-2"><Check className="cd-tag-icon" /> Choisi</span>}
+                <h4 className="cd-sujet-title cd-plan-1">{sujet.titre}</h4>
+                {sujet.description && <details><summary className="cd-link cursor-pointer">Descriptif</summary>{sujet.description}</details>}
+                <p className="cd-meta"><User className="cd-icon" /> {sujet.professeur.prenom} {sujet.professeur.nom}</p>
+                {sujet.formationDoctorale.titre && <p className="cd-meta"><BookOpen className="cd-icon" /> {sujet.formationDoctorale.titre}</p>}
+                {sujet.laboratoire && <p className="cd-meta"><Building2 className="cd-icon" /> {sujet.laboratoire}</p>}
+                {sujet.formationDoctorale.ced.titre && <span className="cd-tag">{sujet.formationDoctorale.ced.titre}</span>}
+                <div className="cd-sujet-foot cd-plan-1">
+                  <Button variant={selected ? 'outline' : 'default'} disabled={disabled} onClick={() => handleSelectSujet(sujet, !selected)}>
+                    {selected ? <X className="cd-icon" /> : isOpen && isParcoursComplet && !isMaxReached ? <Plus className="cd-icon" /> : <Lock className="cd-icon" />}
+                    {selected ? 'Retirer ce sujet' : labelChoisir}
+                  </Button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {pagination}
     </div>
   );
 };

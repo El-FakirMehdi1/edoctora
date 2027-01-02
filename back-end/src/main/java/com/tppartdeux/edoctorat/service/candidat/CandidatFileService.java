@@ -36,7 +36,7 @@ public class CandidatFileService {
         Candidat candidat = getCurrentCandidat(token);
         String extension = getExtension(file.getOriginalFilename());
         String fileName = "candidat-" + candidat.getId() + "-" + type + "-" + UUID.randomUUID() + "." + extension;
-        Path directory = getUploadDirectory();
+        Path directory = "photo".equals(type) ? photoDirectory(workingDirectory()) : getUploadDirectory();
         Files.createDirectories(directory);
         Path destination = directory.resolve(fileName).normalize();
         file.transferTo(destination);
@@ -61,7 +61,8 @@ public class CandidatFileService {
             throw new FileNotFoundException("No " + type + " is saved for this candidat");
         }
 
-        Path directory = getUploadDirectory();
+        Path directory = "photo".equals(type)
+                ? storedPhotoDirectory(workingDirectory(), fileName) : getUploadDirectory();
         Path filePath = directory.resolve(fileName).normalize();
         if (!filePath.startsWith(directory) || !Files.isRegularFile(filePath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             throw new FileNotFoundException("Saved candidat file was not found");
@@ -110,9 +111,35 @@ public class CandidatFileService {
                 .toLowerCase(Locale.ROOT);
     }
 
+    private Path workingDirectory() {
+        return Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
+    }
+
     private Path getUploadDirectory() {
-        return Paths.get(System.getProperty("user.dir"), "uploads", "candidats")
-                .toAbsolutePath()
-                .normalize();
+        return workingDirectory().resolve("uploads/candidats");
+    }
+
+    // IntelliJ peut démarrer depuis le dépôt ou depuis le module Maven.
+    private static Path backend(Path cwd) {
+        Path module = cwd.resolve("back-end");
+        return Files.isRegularFile(module.resolve("pom.xml")) ? module : cwd;
+    }
+
+    static Path photoDirectory(Path cwd) {
+        return backend(cwd).resolve("uploads/candidats");
+    }
+
+    static Path storedPhotoDirectory(Path cwd, String name) throws FileNotFoundException {
+        if (name.contains("/") || name.contains("\\") || name.contains(":") || name.equals("..")) {
+            throw new FileNotFoundException("Invalid photo name");
+        }
+        Path module = backend(cwd);
+        Path directory = module.resolve("uploads/candidats");
+        // Avant la correction, un démarrage depuis la racine écrivait ici.
+        if (module.endsWith("back-end") && Files.isRegularFile(module.resolve("pom.xml"))
+                && Files.notExists(directory.resolve(name))) {
+            return module.getParent().resolve("uploads/candidats");
+        }
+        return directory;
     }
 }

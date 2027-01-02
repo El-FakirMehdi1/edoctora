@@ -2,28 +2,30 @@ package com.tppartdeux.edoctorat.service.auth;
 
 import com.sendgrid.*;
 import com.sendgrid.helpers.mail.Mail;
+import com.sendgrid.helpers.mail.objects.ClickTrackingSetting;
+import com.sendgrid.helpers.mail.objects.TrackingSettings;
 import com.sendgrid.helpers.mail.objects.Content;
 import com.sendgrid.helpers.mail.objects.Email;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 
 @Service
-@RequiredArgsConstructor
+@Slf4j
 public class SendGridEmailService {
 
     @Value("${sendgrid.api.key}")
     private String sendGridApiKey;
 
-    @Value("${sender.email:edoctorat.est@gmail.com}")
+    @Value("${sender.email}")
     private String senderEmail;
 
-    @Value("${sender.name:E-Doctorat}")
+    @Value("${sender.name}")
     private String senderName;
 
-    @Value("${app.frontend.url:http://localhost:5173}")
+    @Value("${app.frontend.url}")
     private String frontendUrl;
 
     /**
@@ -33,7 +35,7 @@ public class SendGridEmailService {
         String subject = "Confirmez votre inscription - E-Doctorat";
         String verificationLink = frontendUrl + "/verify-email?token=" + verificationToken;
         String body = buildVerificationEmailBody(candidatName, verificationLink);
-        sendEmail(toEmail, subject, body);
+        sendEmail("verification", toEmail, subject, body);
     }
 
     /**
@@ -42,7 +44,7 @@ public class SendGridEmailService {
     public void sendWelcomeEmail(String toEmail, String candidatName) {
         String subject = "Bienvenue sur E-Doctorat";
         String body = buildWelcomeEmailBody(candidatName);
-        sendEmail(toEmail, subject, body);
+        sendEmail("bienvenue", toEmail, subject, body);
     }
 
     /**
@@ -52,19 +54,30 @@ public class SendGridEmailService {
         String subject = "Réinitialisation de votre mot de passe - E-Doctorat";
         String resetLink = frontendUrl + "/reset-password?token=" + resetToken;
         String body = buildPasswordResetEmailBody(resetLink);
-        sendEmail(toEmail, subject, body);
+        sendEmail("reinitialisation", toEmail, subject, body);
     }
 
     /**
      * Sends email using SendGrid API
      */
-    private void sendEmail(String toEmail, String subject, String htmlBody) {
+    private void sendEmail(String category, String toEmail, String subject, String htmlBody) {
+        if (sendGridApiKey.isBlank() || senderEmail.isBlank()) {
+            log.error("SendGrid ({}): clé ou expéditeur non configuré", category);
+            throw new IllegalStateException("Configuration SendGrid incomplète");
+        }
+        Response response;
         try {
 
             Email from = new Email(senderEmail, senderName);
             Email to = new Email(toEmail);
             Content content = new Content("text/html", htmlBody);
             Mail mail = new Mail(from, subject, to, content);
+            var clicks = new ClickTrackingSetting();
+            clicks.setEnable(false);
+            clicks.setEnableText(false);
+            var tracking = new TrackingSettings();
+            tracking.setClickTrackingSetting(clicks);
+            mail.setTrackingSettings(tracking);
 
             SendGrid sg = new SendGrid(sendGridApiKey);
             Request request = new Request();
@@ -72,20 +85,15 @@ public class SendGridEmailService {
             request.setMethod(Method.POST);
             request.setEndpoint("mail/send");
             request.setBody(mail.build());
-            
-            Response response = sg.api(request);
-
-
-
-            if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) {
-                throw new RuntimeException(
-                        "SendGrid failed with status: " + response.getStatusCode()
-                );
-            }
-        } catch (IOException e) {
-
-            e.printStackTrace();
-            throw new RuntimeException("Failed to send email: ", e);
+            response = sg.api(request);
+        } catch (IOException | RuntimeException e) {
+            log.error("SendGrid ({}): échec de la requête ({})", category, e.getClass().getSimpleName());
+            throw new IllegalStateException("Envoi du courriel impossible");
+        }
+        int status = response.getStatusCode();
+        if (status < 200 || status >= 300) {
+            log.error("SendGrid ({}): refus HTTP {}", category, status);
+            throw new IllegalStateException("Courriel refusé par SendGrid");
         }
     }
 

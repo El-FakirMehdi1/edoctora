@@ -19,9 +19,14 @@ interface ResultResponse<T> {
 // Candidat qui a postulé à un sujet
 export interface PostulerCandidateResponse {
   postulerId: number;
+  convoque: boolean;
+
   candidat: {
     id: number;
     cne: string;
+    nom?: string;
+    prenom?: string;
+    academie?: string;
     nomCandidatAr?: string;
     prenomCandidatAr?: string;
     ville?: string;

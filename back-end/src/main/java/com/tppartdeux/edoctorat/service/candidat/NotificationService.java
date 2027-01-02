@@ -20,6 +20,14 @@ public class NotificationService {
     @Autowired
     private final NotificationRepository notificationRepository;
 
+    public java.util.Set<Long> candidatsConvoques(Long commission, Long sujet) {
+        return notificationRepository.candidatsConvoques(commission, sujet);
+    }
+
+    public boolean existe(com.tppartdeux.edoctorat.model.professeur.Inscription i, String type) {
+        return notificationRepository.existsByCandidatAndSujetAndType(i.getCandidat(), i.getSujet(), type);
+    }
+
     //CRUD Functions
     // Create
     public Notification create(Notification notification) {

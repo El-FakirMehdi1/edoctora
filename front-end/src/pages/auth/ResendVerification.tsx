@@ -1,22 +1,24 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Mail, Loader2, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import Layout from '@/components/layout/Layout';
-import { toast } from 'sonner';
 import { API_BASE_URL, RESEND_VERIFICATION_ENDPOINT } from '@/config/auth';
 
 const ResendVerification = () => {
-  const navigate = useNavigate();
+  const { state } = useLocation();
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState<string>(state?.email ?? '');
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+    setError('');
     setIsLoading(true);
 
     try {
@@ -25,19 +27,20 @@ const ResendVerification = () => {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: email.trim() }),
       });
 
       if (response.ok) {
         setIsSuccess(true);
-        toast.success('Email de vérification renvoyé !');
+      } else if (response.status === 429) {
+        setError("Trop de demandes. Attendez une minute avant de réessayer.");
+      } else if (response.status === 400) {
+        setError("Vérifiez le format de votre adresse email.");
       } else {
-        const data = await response.json();
-        toast.error(data.error || 'Erreur lors du renvoi de l\'email');
+        setError("Le service est temporairement indisponible. Réessayez dans quelques minutes.");
       }
-    } catch (error) {
-      toast.error('Erreur de connexion au serveur');
-      console.error('Erreur:', error);
+    } catch {
+      setError("Connexion au serveur impossible. Vérifiez votre connexion puis réessayez.");
     } finally {
       setIsLoading(false);
     }
@@ -46,7 +49,7 @@ const ResendVerification = () => {
   if (isSuccess) {
     return (
       <Layout showFooter={false}>
-        <div className="min-h-[calc(100vh-5rem)] flex items-center justify-center py-12 px-4">
+        <div className="auth-hall min-h-[calc(100vh-5rem)] flex items-center justify-center py-12 px-4">
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -57,12 +60,11 @@ const ResendVerification = () => {
                 <CheckCircle className="w-10 h-10 text-emerald" />
               </div>
               <h1 className="text-2xl font-serif font-bold text-foreground mb-4">
-                Email renvoyé !
+                Demande prise en compte
               </h1>
-              <p className="text-muted-foreground mb-8">
-                Un nouvel email de vérification a été envoyé à{' '}
-                <span className="font-semibold text-foreground">{email}</span>. 
-                Veuillez vérifier votre boîte de réception.
+              <p role="status" className="text-muted-foreground mb-8">
+                Si un compte candidat attend une activation à cette adresse, vous recevrez un nouveau lien.
+                Vérifiez aussi vos courriers indésirables et utilisez le dernier email reçu.
               </p>
               <div className="space-y-3">
                 <Link to="/login">
@@ -85,7 +87,7 @@ const ResendVerification = () => {
 
   return (
     <Layout showFooter={false}>
-      <div className="min-h-[calc(100vh-5rem)] flex items-center justify-center py-12 px-4">
+      <div className="auth-hall min-h-[calc(100vh-5rem)] flex items-center justify-center py-12 px-4">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -108,7 +110,8 @@ const ResendVerification = () => {
                 Renvoyer l'email de vérification
               </h1>
               <p className="text-muted-foreground">
-                Entrez votre adresse email pour recevoir un nouveau lien de vérification
+                {state?.pending && "Votre compte doit être activé avant la connexion. "}
+                Confirmez votre adresse email pour demander un nouveau lien de vérification.
               </p>
             </div>
 
@@ -123,12 +126,15 @@ const ResendVerification = () => {
                     placeholder="exemple@email.com"
                     className="pl-11"
                     value={email}
+                    disabled={isLoading}
+                    maxLength={254}
                     onChange={(e) => setEmail(e.target.value)}
                     required
                   />
                 </div>
               </div>
 
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
               <Button type="submit" variant="gold" className="w-full" size="lg" disabled={isLoading}>
                 {isLoading ? (
                   <>

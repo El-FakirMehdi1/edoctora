@@ -16,6 +16,10 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @Builder
 public class ConfigResponse {
+    @JsonProperty("candidature_ouverte")
+    private boolean candidatureOuverte;
+    @JsonProperty("parcours_complet")
+    private boolean parcoursComplet;
     @JsonProperty("max_sujet_postuler")
     private Integer maxSujetPostuler;
     

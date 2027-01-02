@@ -45,7 +45,7 @@ const ForgotPassword = () => {
   if (isSuccess) {
     return (
       <Layout showFooter={false}>
-        <div className="min-h-[calc(100vh-5rem)] flex items-center justify-center py-12 px-4">
+        <div className="auth-hall min-h-[calc(100vh-5rem)] flex items-center justify-center py-12 px-4">
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -84,7 +84,7 @@ const ForgotPassword = () => {
 
   return (
     <Layout showFooter={false}>
-      <div className="min-h-[calc(100vh-5rem)] flex items-center justify-center py-12 px-4">
+      <div className="auth-hall min-h-[calc(100vh-5rem)] flex items-center justify-center py-12 px-4">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

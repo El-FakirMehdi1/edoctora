@@ -133,7 +133,7 @@ export const SujetsTab: React.FC<SujetsTabProps> = ({
 
                   {/* 1. Titre du sujet */}
 
-                  <TableCell className="font-medium min-w-[200px]">
+                  <TableCell data-field="Titre du sujet" className="font-medium min-w-[200px]">
 
                     {sujet.titre}
 
@@ -142,7 +142,7 @@ export const SujetsTab: React.FC<SujetsTabProps> = ({
 
                   {/* 2. Informations des professeurs */}
 
-                  <TableCell className="min-w-[180px]">
+                  <TableCell data-field="Professeurs" className="min-w-[180px]">
 
                     <div className="space-y-3">
 
@@ -203,7 +203,7 @@ export const SujetsTab: React.FC<SujetsTabProps> = ({
 
                   {/* 3. Formation doctorale */}
 
-                  <TableCell>
+                  <TableCell data-field="Formation Doctorale">
 
                     {sujet.formationDoctorale?.titre || '-'}
 
@@ -212,7 +212,7 @@ export const SujetsTab: React.FC<SujetsTabProps> = ({
 
                   {/* 4. Statut de publication */}
 
-                  <TableCell>
+                  <TableCell data-field="Statut">
 
                     {getPublicationBadge(sujet.publier)}
 
@@ -223,7 +223,7 @@ export const SujetsTab: React.FC<SujetsTabProps> = ({
 
                   {onChangerPublication && (
 
-                      <TableCell className="text-center">
+                      <TableCell data-field="Actions" className="text-center">
 
                         <Button
 

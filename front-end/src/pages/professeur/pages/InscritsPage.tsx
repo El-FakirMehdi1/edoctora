@@ -1,3 +1,4 @@
+import { usePagination } from './usePagination'
 import { usePerimetre } from '@/components/usePerimetre'
 import React, { useState, useEffect } from 'react';
 import { UserCheck, Search, BookOpen, Calendar, CheckCircle, XCircle } from 'lucide-react';
@@ -28,7 +29,7 @@ const InscritsPage: React.FC = () => {
   const fetchInscrits = async () => {
     setLoading(true);
     try {
-      const response = await ProfesseurService.getInscrits(50, 0);
+      const response = await ProfesseurService.getInscrits();
       setInscrits(response.results || []);
       setTotalCount(response.count || 0);
     } catch (error) {
@@ -39,8 +40,9 @@ const InscritsPage: React.FC = () => {
     }
   };
 
-  const perimetre = usePerimetre('professeur')
-  const filteredInscrits = inscrits.filter(inscrit => perimetre.sujet(inscrit.sujet?.id) && (
+  const [status, setStatus] = useState('')
+  const perimetre = usePerimetre('professeur', inscrits.map(row => row.sujet))
+  const filteredInscrits = inscrits.filter(inscrit => (!status || Boolean(inscrit.valider) === (status === 'yes')) && perimetre.sujet(inscrit.sujet?.id) && (
     inscrit.candidat?.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     inscrit.candidat?.prenom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     inscrit.sujet?.titre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -75,6 +77,7 @@ const InscritsPage: React.FC = () => {
     }
   };
 
+  const pagination = usePagination(filteredInscrits, [searchTerm, status, perimetre.choix])
   if (loading) {
     return (
       <Card>
@@ -102,17 +105,26 @@ const InscritsPage: React.FC = () => {
       </CardHeader>
       <CardContent>
         {/* Search */}
-        <div className="relative mb-6">
+        <div className="row-tools"><div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Rechercher par nom, CNE ou sujet..."
+            aria-label="Rechercher une inscription" type="search" placeholder="Nom, CNE ou sujet…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-10"
           />
         </div>
 
-        {perimetre.filtres}
+        <div className="flex flex-wrap items-center gap-3">
+          <select aria-label="Validation" value={status} onChange={e => setStatus(e.target.value)}
+                  className="rounded-md border bg-background p-2 text-sm">
+            <option value="">Tous les statuts</option>
+            <option value="yes">Validés</option>
+            <option value="no">En attente</option>
+          </select>
+          {perimetre.filtres}
+        </div>
+        {pagination.controls}</div>
         {filteredInscrits.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <UserCheck className="w-12 h-12 mx-auto mb-4 opacity-50" />
@@ -133,12 +145,12 @@ const InscritsPage: React.FC = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredInscrits.map((inscrit) => (
+                {pagination.items.map((inscrit) => (
                   <TableRow key={inscrit.id}>
-                    <TableCell className="font-mono">
+                    <TableCell data-field="CNE" className="font-mono">
                       {inscrit.candidat?.cne || '-'}
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-field="Candidat">
                       <div className="flex flex-col">
                         <span className="font-medium">
                           {inscrit.candidat 
@@ -152,22 +164,22 @@ const InscritsPage: React.FC = () => {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-field="Sujet">
                       <div className="flex items-center gap-2 max-w-xs">
                         <BookOpen className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                         <span className="truncate">{inscrit.sujet?.titre || '-'}</span>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-field="Date de dépôt">
                       <div className="flex items-center gap-2">
                         <Calendar className="w-4 h-4 text-muted-foreground" />
                         {formatDate(inscrit.dateDiposeDossier)}
                       </div>
                     </TableCell>
-                    <TableCell className="max-w-xs truncate">
+                    <TableCell data-field="Remarque" className="max-w-xs truncate">
                       {inscrit.remarque || '-'}
                     </TableCell>
-                    <TableCell>{getValidationBadge(inscrit.valider)}</TableCell>
+                    <TableCell data-field="Statut">{getValidationBadge(inscrit.valider)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

@@ -13,5 +13,6 @@ import lombok.NoArgsConstructor;
 public class PostulerCandidateResponse {
 
     private Long postulerId;
+    private boolean convoque;
     private CandidatResponse candidat;
 }

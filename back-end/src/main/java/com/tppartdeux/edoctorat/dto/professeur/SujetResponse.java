@@ -25,4 +25,5 @@ public class SujetResponse {
     private String description;
     private FormationDoctoraleResponse formationDoctorale;
     private Boolean publier;
+    private boolean enCommission;
 }

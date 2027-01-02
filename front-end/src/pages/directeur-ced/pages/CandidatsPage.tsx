@@ -1,3 +1,5 @@
+import {usePerimetre} from '@/components/usePerimetre'
+import {usePagination} from '@/components/usePagination'
 import React, { useState, useEffect } from 'react';
 import { Search, Download } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -30,13 +32,16 @@ const CandidatsPage: React.FC = () => {
     fetchCandidats();
   }, []);
 
-  const filteredCandidats = candidats.filter(examiner =>
+  const scope=usePerimetre("ced",candidats.map(item=>item.sujet))
+  const filteredCandidats = candidats.filter(examiner => scope.sujet(examiner.sujet?.id) && (
     examiner.candidat?.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     examiner.candidat?.prenom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     examiner.candidat?.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     examiner.candidat?.cne?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     examiner.cne?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  ));
+  const {pageRows,pagination}=usePagination(filteredCandidats,15,[searchTerm,scope.choix])
+
 
   const downloadReport = async () => {
     try {
@@ -61,11 +66,11 @@ const CandidatsPage: React.FC = () => {
 
   return (
     <Card>
-      <CardContent className="p-6">
+      <CardContent className="p-6 register-search">
         <div className="flex flex-col sm:flex-row gap-4 mb-6">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
+            <Input type="search" aria-label="Rechercher dans le registre"
               placeholder="Rechercher par nom, prénom, CNE ou email..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -82,21 +87,17 @@ const CandidatsPage: React.FC = () => {
           </Button>
         </div>
 
-        {loading ? (
+        <div className="row-tools">{scope.filtres}<span role="status" className="text-sm text-muted-foreground">{filteredCandidats.length} sur {candidats.length}</span>{pagination}</div>
+          {loading ? (
           <div className="flex justify-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <CandidatsTab candidats={filteredCandidats} />
+            <CandidatsTab candidats={pageRows} />
           </div>
         )}
 
-        {/* Statistics */}
-        <div className="bg-blue-50 p-4 rounded-lg text-center mt-6">
-          <div className="text-2xl font-bold text-blue-600">{candidats.length}</div>
-          <div className="text-sm text-muted-foreground">Candidats</div>
-        </div>
       </CardContent>
     </Card>
   );

@@ -1,6 +1,9 @@
 package com.tppartdeux.edoctorat.service.candidat;
 
 import com.tppartdeux.edoctorat.model.auth.User;
+import com.tppartdeux.edoctorat.model.candidat.Pays;
+import com.tppartdeux.edoctorat.repository.candidat.PaysRepository;
+import com.tppartdeux.edoctorat.dto.candidat.CandidatInfoRequest;
 import com.tppartdeux.edoctorat.model.candidat.Candidat;
 import com.tppartdeux.edoctorat.repository.candidat.CandidatRepository;
 
@@ -20,6 +23,38 @@ public class CandidatService {
 
     @Autowired
     private final CandidatRepository candidatRepository;
+
+    private final PaysRepository paysRepository;
+
+    public Candidat updateInfos(Long id, CandidatInfoRequest infos) {
+        Candidat candidat = candidatRepository.verrouiller(id).orElseThrow();
+        if (infos.getCne() != null && !infos.getCne().equals(candidat.getCne())
+                && candidatRepository.existsByCne(infos.getCne())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "CNE déjà utilisé.");
+        }
+        if (infos.getCne() != null) candidat.setCne(infos.getCne());
+        if (infos.getCin() != null) candidat.setCin(infos.getCin());
+        if (infos.getAdresse() != null) candidat.setAdresse(infos.getAdresse());
+        if (infos.getVille() != null) candidat.setVille(infos.getVille());
+        if (infos.getTelCandidat() != null) candidat.setTelCandidat(infos.getTelCandidat());
+        if (infos.getSexe() != null) candidat.setSexe(infos.getSexe());
+        if (infos.getNomCandidatAr() != null) candidat.setNomCandidatAr(infos.getNomCandidatAr());
+        if (infos.getPrenomCandidatAr() != null) candidat.setPrenomCandidatAr(infos.getPrenomCandidatAr());
+        if (infos.getVilleDeNaissance() != null) candidat.setVilleDeNaissance(infos.getVilleDeNaissance());
+        if (infos.getVilleDeNaissanceAr() != null) candidat.setVilleDeNaissanceAr(infos.getVilleDeNaissanceAr());
+        if (infos.getDateDeNaissance() != null) candidat.setDateDeNaissance(infos.getDateDeNaissance());
+        if (infos.getFonctionnaire() != null) candidat.setFonctionaire("oui".equals(infos.getFonctionnaire()));
+        if (infos.getPays() != null) candidat.setPays(findOrCreatePays(infos.getPays()));
+        if (infos.getNom() != null && !infos.getNom().isBlank()) candidat.getUser().setLastName(infos.getNom());
+        if (infos.getPrenom() != null && !infos.getPrenom().isBlank()) candidat.getUser().setFirstName(infos.getPrenom());
+        return candidatRepository.save(candidat);
+    }
+
+    private Pays findOrCreatePays(String nom) {
+        return paysRepository.findByNom(nom)
+                .orElseGet(() -> paysRepository.save(Pays.builder().nom(nom).build()));
+    }
 
     //CRUD Functions
     // Create

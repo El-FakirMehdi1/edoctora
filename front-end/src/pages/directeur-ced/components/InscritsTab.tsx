@@ -46,13 +46,13 @@ export const InscritsTab: React.FC<InscritsTabProps> = ({ inscrits }) => {
       <TableBody>
         {inscrits.map((inscrit) => (
           <TableRow key={inscrit.id}>
-            <TableCell className="font-medium">
+            <TableCell data-field="Candidat" className="font-medium">
               {inscrit.candidat ? `${inscrit.candidat.nom} ${inscrit.candidat.prenom}` : '-'}
             </TableCell>
-            <TableCell>{inscrit.sujet?.titre || '-'}</TableCell>
-            <TableCell>{inscrit.dateDiposeDossier ? new Date(inscrit.dateDiposeDossier).toLocaleDateString() : '-'}</TableCell>
-            <TableCell>{inscrit.remarque || '-'}</TableCell>
-            <TableCell>{getStatusBadge(inscrit.valider)}</TableCell>
+            <TableCell data-field="Sujet">{inscrit.sujet?.titre || '-'}</TableCell>
+            <TableCell data-field="Date dépôt">{inscrit.dateDiposeDossier ? new Date(inscrit.dateDiposeDossier).toLocaleDateString() : '-'}</TableCell>
+            <TableCell data-field="Remarque">{inscrit.remarque || '-'}</TableCell>
+            <TableCell data-field="Validé">{getStatusBadge(inscrit.valider)}</TableCell>
           </TableRow>
         ))}
       </TableBody>

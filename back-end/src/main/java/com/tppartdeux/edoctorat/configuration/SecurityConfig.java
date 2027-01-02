@@ -73,7 +73,7 @@ public class SecurityConfig {
                                 "/uploads/**", "/api/uploads/**").denyAll()
                         .requestMatchers("/api/flux/**").authenticated()
                         .requestMatchers("/api/pole/**", "/api/publier-liste-principale", "/api/publier-liste-attente", "/api/publication/**").hasRole("DIRECTEUR_POLE")
-                        .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/public/campagne").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET,"/api/public/campagne", "/api/public/catalogue").permitAll()
                         .requestMatchers("/api/campagne").authenticated()
                         .requestMatchers("/api/candidat/**").hasRole("CANDIDAT")
                         .requestMatchers("/api/scolarite/**").hasRole("SCOLARITE")

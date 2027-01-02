@@ -1,3 +1,4 @@
+import {usePagination} from '@/components/usePagination'
 import React, { useEffect, useState } from 'react';
 import { ClipboardList, Download, Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -64,6 +65,7 @@ export const InscriptionTab: React.FC = () => {
       .includes(searchTerm.toLowerCase())
   );
 
+  const {pageRows,pagination}=usePagination(inscriptionsFiltrees,15,searchTerm)
   return (
     <div className="space-y-6">
 
@@ -94,6 +96,7 @@ export const InscriptionTab: React.FC = () => {
         />
       </div>
 
+      {pagination}
       {loading ? (
 
         <p className="text-center py-8">Chargement des inscrits...</p>
@@ -126,15 +129,15 @@ export const InscriptionTab: React.FC = () => {
             </tr>
             </thead>
             <tbody>
-            {inscriptionsFiltrees.map(i => (
+            {pageRows.map(i => (
               <tr key={i.id} className="border-b">
-                <td className="p-4">
+                <td data-field="Candidat" className="p-4">
                   {i.candidat?.nom} {i.candidat?.prenom}
                 </td>
-                <td className="p-4">{i.candidat?.cne || '-'}</td>
-                <td className="p-4">{i.sujet?.titre || '-'}</td>
-                <td className="p-4">{i.sujet?.formationDoctorale?.titre || '-'}</td>
-                <td className="p-4">{formaterDate(i.dateDiposeDossier)}</td>
+                <td data-field="CNE" className="p-4">{i.candidat?.cne || '-'}</td>
+                <td data-field="Sujet" className="p-4">{i.sujet?.titre || '-'}</td>
+                <td data-field="Formation doctorale" className="p-4">{i.sujet?.formationDoctorale?.titre || '-'}</td>
+                <td data-field="Dépôt du dossier" className="p-4">{formaterDate(i.dateDiposeDossier)}</td>
               </tr>
             ))}
             </tbody>

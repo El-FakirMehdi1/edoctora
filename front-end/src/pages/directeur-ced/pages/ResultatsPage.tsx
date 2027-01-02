@@ -1,3 +1,4 @@
+import {usePagination} from '@/components/usePagination'
 import React, { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,7 @@ const ResultatsPage: React.FC = () => {
     resultat.sujet?.titre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     resultat.decision?.toLowerCase().includes(searchTerm.toLowerCase())
   );
+  const {pageRows,pagination}=usePagination(filteredResultats,15,searchTerm)
 
   // Statistics calculations
   const acceptedCount = resultats.filter(r =>
@@ -61,13 +63,14 @@ const ResultatsPage: React.FC = () => {
           />
         </div>
 
+        {pagination}
         {loading ? (
           <div className="flex justify-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <ResultatsTab resultats={filteredResultats} />
+            <ResultatsTab resultats={pageRows} />
           </div>
         )}
 

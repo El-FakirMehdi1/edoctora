@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Save, AlertCircle, CheckCircle, Loader2, FileText, Download } from 'lucide-react';
+import { useOutletContext } from 'react-router-dom';
+import { AlertCircle, CheckCircle, Download, FileCheck, FileUp, Loader2, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Annexe } from '@/models/Annexe';
 import { getCandidatParcours, addDiplome, updateDiplome, uploadDiplomeFile, getDiplomeFile, DiplomeDocumentType, DiplomeResponse } from '@/api/candidatService';
 
@@ -15,6 +14,7 @@ interface DiplomeFormProps {
 }
 
 const DiplomeForm: React.FC<DiplomeFormProps> = ({ type, titre, description }) => {
+  const onSaved = useOutletContext<() => void>();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +74,10 @@ const DiplomeForm: React.FC<DiplomeFormProps> = ({ type, titre, description }) =
       setError(null);
     } else {
       setError('Fichier invalide (PDF max 4 Mo).');
+      // On vide le champ pour ne pas garder un fichier refusé
+      e.target.value = '';
+      if (docType === 'diplome') setDiplomeFile(null);
+      else setReleveFile(null);
     }
   };
 
@@ -117,6 +121,7 @@ const DiplomeForm: React.FC<DiplomeFormProps> = ({ type, titre, description }) =
       const updated = await getCandidatParcours();
       const newSaved = updated.results.find(d => d.id === saved.id);
       setSavedAnnexes(newSaved?.annexes || []);
+      onSaved?.();
     } catch {
       setError("Erreur lors de l'enregistrement.");
     } finally {
@@ -124,59 +129,64 @@ const DiplomeForm: React.FC<DiplomeFormProps> = ({ type, titre, description }) =
     }
   };
 
-  if (isLoading) return <div className="p-8 text-center"><Loader2 className="animate-spin mx-auto" /></div>;
+  if (isLoading) return <div className="cd-loading" role="status"><Loader2 className="cd-spin" /> Chargement...</div>;
+
+  // Zone de dépôt d'un PDF (diplôme ou relevé)
+  const renderDepot = (
+    label: string, docType: DiplomeDocumentType, file: File | null,
+    inputRef: React.RefObject<HTMLInputElement>, name: 'diplome' | 'releve'
+  ) => {
+    const isSaved = savedAnnexes.some(a => a.typeAnnexe === docType);
+    return (
+      <div className="cd-drop-col">
+        <div className={isSaved || file ? 'cd-drop cd-drop-done' : 'cd-drop'}>
+          {isSaved || file ? <FileCheck className="cd-nav-icon" /> : <FileUp className="cd-nav-icon" />}
+          <span className="cd-drop-title">{label}</span>
+          <span className="cd-drop-file">
+            {file ? file.name : isSaved ? 'Fichier enregistré. Cliquez pour le remplacer.' : 'Cliquez ou déposez un PDF, 4 Mo maximum'}
+          </span>
+          <input ref={inputRef} type="file" accept="application/pdf" aria-label={`${label} (PDF)`} className="cd-drop-input"
+            onChange={(e) => handleFileChange(e, name)} required={!isSaved} />
+        </div>
+        {isSaved && (
+          <Button type="button" variant="outline" size="sm" onClick={() => handleDownload(docType)}>
+            <Download className="cd-icon" /> Télécharger le fichier
+          </Button>
+        )}
+      </div>
+    );
+  };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{titre}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {error && <Alert variant="destructive" className="mb-4"><AlertCircle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>}
-        {success && <Alert className="mb-4 border-green-500 bg-green-50"><CheckCircle className="h-4 w-4 text-green-600" /><AlertDescription className="text-green-800">{success}</AlertDescription></Alert>}
+    <section className="cd-card">
+      <h3 className="cd-card-title">{titre}</h3>
+      <p className="cd-card-desc">{description}</p>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div><Label>Intitulé</Label><Input value={formData.intitule} onChange={(e) => handleChange('intitule', e.target.value)} required /></div>
-            <div><Label>Spécialité</Label><Input value={formData.specialite} onChange={(e) => handleChange('specialite', e.target.value)} /></div>
-            <div><Label>Date d'obtention</Label><Input type="date" value={formData.dateCommission} onChange={(e) => handleChange('dateCommission', e.target.value)} required /></div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div><Label>Établissement</Label><Input value={formData.etablissement} onChange={(e) => handleChange('etablissement', e.target.value)} required /></div>
-            <div><Label>Ville</Label><Input value={formData.ville} onChange={(e) => handleChange('ville', e.target.value)} required /></div>
-            <div><Label>Moyenne</Label><Input type="number" step="0.01" min="0" max="20" value={formData.moyenGenerale} onChange={(e) => handleChange('moyenGenerale', e.target.value)} /></div>
-          </div>
+      <form onSubmit={handleSubmit} className="cd-card-body">
+        <div className="cd-fields">
+          <div className="cd-field"><Label htmlFor="intitule">Intitulé *</Label><Input id="intitule" value={formData.intitule} onChange={(e) => handleChange('intitule', e.target.value)} required /></div>
+          <div className="cd-field"><Label htmlFor="specialite">Spécialité</Label><Input id="specialite" value={formData.specialite} onChange={(e) => handleChange('specialite', e.target.value)} /></div>
+          <div className="cd-field"><Label htmlFor="etablissement">Établissement *</Label><Input id="etablissement" value={formData.etablissement} onChange={(e) => handleChange('etablissement', e.target.value)} required /></div>
+          <div className="cd-field"><Label htmlFor="ville">Ville *</Label><Input id="ville" value={formData.ville} onChange={(e) => handleChange('ville', e.target.value)} required /></div>
+          <div className="cd-field"><Label htmlFor="dateCommission">Date d'obtention *</Label><Input id="dateCommission" type="date" value={formData.dateCommission} onChange={(e) => handleChange('dateCommission', e.target.value)} required /></div>
+          <div className="cd-field"><Label htmlFor="moyenne">Moyenne sur 20</Label><Input id="moyenne" type="number" step="0.01" min="0" max="20" value={formData.moyenGenerale} onChange={(e) => handleChange('moyenGenerale', e.target.value)} /></div>
+        </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t">
-            <div>
-              <Label>Diplôme (PDF)</Label>
-              {savedAnnexes.find(a => a.typeAnnexe === 'DIPLOME') && (
-                <div className="text-sm text-green-600 mb-2 flex items-center gap-2">
-                  <FileText className="w-4 h-4" /> Fichier enregistré
-                  <Button type="button" variant="outline" size="sm" onClick={() => handleDownload('DIPLOME')}><Download className="w-4 h-4" /></Button>
-                </div>
-              )}
-              <Input ref={diplomeInputRef} type="file" accept="application/pdf" onChange={(e) => handleFileChange(e, 'diplome')} required={!savedAnnexes.find(a => a.typeAnnexe === 'DIPLOME')} />
-            </div>
-            <div>
-              <Label>Relevé de notes (PDF)</Label>
-              {savedAnnexes.find(a => a.typeAnnexe === 'RELEVE') && (
-                <div className="text-sm text-green-600 mb-2 flex items-center gap-2">
-                  <FileText className="w-4 h-4" /> Fichier enregistré
-                  <Button type="button" variant="outline" size="sm" onClick={() => handleDownload('RELEVE')}><Download className="w-4 h-4" /></Button>
-                </div>
-              )}
-              <Input ref={releveInputRef} type="file" accept="application/pdf" onChange={(e) => handleFileChange(e, 'releve')} required={!savedAnnexes.find(a => a.typeAnnexe === 'RELEVE')} />
-            </div>
-          </div>
+        <div className="cd-drops">
+          {renderDepot('Diplôme', 'DIPLOME', diplomeFile, diplomeInputRef, 'diplome')}
+          {renderDepot('Relevé de notes', 'RELEVE', releveFile, releveInputRef, 'releve')}
+        </div>
 
-          <Button type="submit" disabled={isSaving} className="w-full">
-            {isSaving ? <Loader2 className="animate-spin mr-2" /> : <Save className="mr-2" />} Enregistrer {titre}
+        {error && <div className="cd-note cd-note-error" role="alert"><AlertCircle className="cd-note-icon" /><p>{error}</p></div>}
+        {success && <div className="cd-note cd-note-ok" role="status"><CheckCircle className="cd-note-icon" /><p>{success}</p></div>}
+
+        <div className="cd-actions cd-actions-end">
+          <Button type="submit" size="lg" disabled={isSaving}>
+            {isSaving ? <Loader2 className="cd-icon animate-spin" /> : <Save className="cd-icon" />} Enregistrer
           </Button>
-        </form>
-      </CardContent>
-    </Card>
+        </div>
+      </form>
+    </section>
   );
 };
 

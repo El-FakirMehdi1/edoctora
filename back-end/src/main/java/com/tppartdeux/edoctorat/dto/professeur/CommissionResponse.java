@@ -30,4 +30,7 @@ public class CommissionResponse {
     private List<ProfesseurResponse> participants;
     private List<SujetResponse> sujets;
     private List<Long> sujetsResponsable;
+    private Integer candidatsResponsable;
+    private Boolean convocationOuverte;
+    private Boolean notationOuverte;
 }

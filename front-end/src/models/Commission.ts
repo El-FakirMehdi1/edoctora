@@ -13,5 +13,8 @@ export interface Commission {
    labo:number; 
    participants:Professeur[];
    sujetsResponsable?: number[];
+   candidatsResponsable?: number;
+   convocationOuverte?: boolean;
+   notationOuverte?: boolean;
    sujets: Sujet[];
 }
