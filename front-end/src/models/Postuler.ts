@@ -6,4 +6,5 @@ export interface Postuler {
   sujet: Sujet;
   candidat : Candidat;
   id: number;
+  confirmed?: boolean;
 }

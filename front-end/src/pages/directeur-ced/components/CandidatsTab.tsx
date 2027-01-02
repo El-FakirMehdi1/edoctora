@@ -58,13 +58,13 @@ export const CandidatsTab: React.FC<CandidatsTabProps> = ({ candidats }) => {
       <TableBody>
         {candidats.map((examiner) => (
           <TableRow key={examiner.id}>
-            <TableCell className="font-medium">{examiner.candidat?.cne || examiner.cne}</TableCell>
-            <TableCell>{examiner.candidat?.nom || '-'}</TableCell>
-            <TableCell>{examiner.candidat?.prenom || '-'}</TableCell>
-            <TableCell>{examiner.candidat?.email || '-'}</TableCell>
-            <TableCell>{examiner.candidat?.telCandidat || '-'}</TableCell>
-            <TableCell>{examiner.sujet?.titre || '-'}</TableCell>
-            <TableCell>{getDecisionBadge(examiner.decision)}</TableCell>
+            <TableCell data-field="CNE" className="font-medium">{examiner.candidat?.cne || examiner.cne}</TableCell>
+            <TableCell data-field="Nom">{examiner.candidat?.nom || '-'}</TableCell>
+            <TableCell data-field="Prénom">{examiner.candidat?.prenom || '-'}</TableCell>
+            <TableCell data-field="Email">{examiner.candidat?.email || '-'}</TableCell>
+            <TableCell data-field="Téléphone">{examiner.candidat?.telCandidat || '-'}</TableCell>
+            <TableCell data-field="Sujet">{examiner.sujet?.titre || '-'}</TableCell>
+            <TableCell data-field="Décision">{getDecisionBadge(examiner.decision)}</TableCell>
           </TableRow>
         ))}
       </TableBody>

@@ -25,23 +25,26 @@ export interface ResultDTO<T> {
 }
 
 export interface ConfigResponse {
-  maxSujetPostuler: number;
-  dateDebutPostulerSujetCandidat: string;
-  dateFinPostulerSujetCandidat: string;
-  dateDebutModifierSujetProf: string;
-  dateFinModifierSujetProf: string;
+  max_sujet_postuler: number;
+  date_debut_postuler_sujet_candidat: string | null;
+  date_fin_postuler_sujet_candidat: string | null;
+  date_debut_modifier_sujet_prof: string;
+  date_fin_modifier_sujet_prof: string;
+  candidature_ouverte: boolean;
+  parcours_complet: boolean;
 }
 
 export interface NotificationResponse {
-  id: number; type?: string, sujet?: { id?: number; titre: string }; sujetTitre?: string; dateCommission?: string; heure?: string; lieu?: string;
+  id: number; type?: string; sujet?: { titre: string }; sujetTitre?: string; dateCommission?: string; heure?: string; lieu?: string;
   commission?: { dateCommission: string; heure: string; lieu: string; };
 }
 
 export interface PostulationResponse {
   id: number;
-  sujet?: { id: number; titre: string; professeur?: { nom: string; prenom: string }; formationDoctorale?: { id: number; titre: string; ced?: { titre: string } }; laboratoire?: string; };
+  sujet?: { id: number; titre: string; professeur?: { nom: string; prenom: string }; formationDoctorale?: { titre: string; ced?: { titre: string } }; laboratoire?: string; };
   sujetId?: number; sujetTitre?: string; professeurNom?: string; professeurPrenom?: string;
   pathFile?: string; confirmed?: boolean; etat?: string; accepted?: boolean; rejected?: boolean; selected?: boolean;
+  resultat?: 'ACCEPTE' | 'REFUSE' | 'LISTE_ATTENTE' | 'EN_COURS';
 }
 
 export interface SujetResponse {
@@ -113,6 +116,33 @@ export const getDiplomeFile = async (id: number, type: DiplomeDocumentType): Pro
 export const getBaseConfig = async (): Promise<ConfigResponse> => {
   const response = await apiClient.get<ConfigResponse>(`${API_BASE}/get-base-config/`);
   return response.data;
+};
+
+// "2026-12-31" -> "31/12/2026"
+const formatDateFr = (date: string) => date.split('-').reverse().join('/');
+
+// Texte affiché en haut des pages Postuler et Sujets choisis
+export const getPeriodeMessage = (config: ConfigResponse | null): string => {
+  const debut = config?.date_debut_postuler_sujet_candidat;
+  const fin = config?.date_fin_postuler_sujet_candidat;
+  if (!config) return 'Impossible de vérifier la période de candidature.';
+  if (!debut || !fin) return "Candidatures fermées : aucune période n'est définie.";
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (config.candidature_ouverte) {
+    const jours = Math.round((new Date(`${fin}T00:00:00`).getTime() - today.getTime()) / 86400000);
+    const reste = jours <= 0 ? 'dernier jour' : `${jours} jour(s) restant(s)`;
+    return `Candidatures ouvertes jusqu'au ${formatDateFr(fin)} (${reste}).`;
+  }
+  if (today < new Date(`${debut}T00:00:00`)) return `Candidatures fermées : ouverture le ${formatDateFr(debut)}.`;
+  return `Candidatures fermées depuis le ${formatDateFr(fin)}.`;
+};
+
+// Message renvoyé par le serveur, sinon un message par défaut
+export const getErrorMessage = (err: unknown, defaut: string): string => {
+  const apiError = err as { response?: { data?: { message?: string } }; friendlyMessage?: string };
+  return apiError?.response?.data?.message || apiError?.friendlyMessage || defaut;
 };
 
 // --- NOTIFICATIONS ---

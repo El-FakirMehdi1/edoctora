@@ -477,7 +477,7 @@ const CalendrierPage: React.FC = () => {
 
                 <CalendarDays className="w-5 h-5" />
 
-                Gestion du calendrier
+                Périodes de la campagne
 
               </h2>
 
@@ -763,18 +763,6 @@ const CalendrierPage: React.FC = () => {
           )}
 
 
-          {/* Tableau du calendrier */}
-
-          {!loading && calendrier.length > 0 && (
-
-              <h3 className="font-semibold text-lg mb-2">
-
-                Périodes enregistrées
-
-              </h3>
-
-          )}
-
           {loading ? (
 
               <div className="text-center py-8">
@@ -796,6 +784,8 @@ const CalendrierPage: React.FC = () => {
 
           ) : (
 
+              <>
+              <h3 className="px-4 py-3 font-semibold">Périodes enregistrées ({calendrier.length})</h3>
               <div className="overflow-x-auto">
 
                 <table className="w-full text-sm text-left">
@@ -827,24 +817,24 @@ const CalendrierPage: React.FC = () => {
                           className="border-b"
                       >
 
-                        <td className="p-4">
+                        <td data-field="Événement" className="p-4">
                           {item.action}
                           {!item.diffuse && <span className="ml-2 text-xs text-muted-foreground">Brouillon</span>}
                         </td>
 
-                        <td className="p-4 whitespace-nowrap">
+                        <td data-field="Date de début" className="p-4 whitespace-nowrap">
                           {formaterDate(item.dateDebut)} {item.heureDebut?.slice(0, 5)}
                         </td>
 
-                        <td className="p-4 whitespace-nowrap">
+                        <td data-field="Date de fin" className="p-4 whitespace-nowrap">
                           {formaterDate(item.dateFin)} {item.heureFin?.slice(0, 5)}
                         </td>
 
-                        <td className="p-4">
+                        <td data-field="Personnes concernées" className="p-4">
                           {item.pour}
                         </td>
 
-                        <td className="p-4">
+                        <td data-field="Actions" className="p-4">
 
                           <div className="flex justify-end gap-2">
 
@@ -889,32 +879,7 @@ const CalendrierPage: React.FC = () => {
                   </tbody>
 
                 </table>
-
-              </div>
-
-          )}
-
-
-          {/* Statistiques */}
-
-          {!loading && (
-
-              <div className="mt-6 bg-blue-50
-                          rounded-lg p-4 text-center">
-
-                <div className="text-2xl font-bold text-blue-600">
-
-                  {calendrier.length}
-
-                </div>
-
-                <div className="text-sm text-muted-foreground">
-
-                  Périodes enregistrées
-
-                </div>
-
-              </div>
+              </div></>
 
           )}
 

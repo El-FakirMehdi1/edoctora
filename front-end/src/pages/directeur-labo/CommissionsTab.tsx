@@ -194,37 +194,37 @@ const CommissionsTab: React.FC<CommissionsTabProps> = ({
 
                                 <TableRow key={commission.id}>
 
-                                    <TableCell>
+                                    <TableCell data-field="Date">
                                         {new Date(
                                             commission.dateCommission
                                         ).toLocaleDateString('fr-FR')}
                                     </TableCell>
 
-                                    <TableCell>
+                                    <TableCell data-field="Lieu">
                                         {commission.lieu}
                                     </TableCell>
 
-                                    <TableCell>
+                                    <TableCell data-field="Heure">
                                         {commission.heure}
                                     </TableCell>
 
-                                    <TableCell>
+                                    <TableCell data-field="Membres">
                                         {commission.participants
                                             .map(participant => participant.nom)
                                             .join(', ')}
                                     </TableCell>
 
-                                    <TableCell>
+                                    <TableCell data-field="Sujets">
                                         <details><summary className="cursor-pointer">{commission.sujets.length} sujet(s)</summary>
                                             {commission.sujets.map(s => <p className="mt-1" key={s.id}>{s.titre}</p>)}
                                         </details>
                                     </TableCell>
 
-                                    <TableCell>
+                                    <TableCell data-field="Statut">
                                         {getStatusBadge(commission.valider)}
                                     </TableCell>
 
-                                    <TableCell>
+                                    <TableCell data-field="Actions">
 
                                         {!commission.valider && (!commission.statut || commission.statut === 'EN_ATTENTE') && (
 

@@ -16,7 +16,7 @@ export default function Suivi(){
   const suivi=useQuery({queryKey:['mon-dossier',pathname],gcTime:0,refetchInterval:30000,queryFn:async()=>{
     const [etat,info,diplomes]=await Promise.all([api.get<Etat>('/api/candidat/suivi'),getCandidatInfo(),getCandidatParcours()])
     const manques=[!info.cne&&'CNE',!info.cin&&'CIN',!info.pathCv&&'CV',!info.pathPhoto&&'photo',
-      !diplomes.results?.length&&'diplômes',diplomes.results?.some(d=>!d.annexes?.length)&&'justificatifs'].filter(Boolean)
+      !diplomes.results?.length&&'diplômes',diplomes.results?.some(d=>['DIPLOME','RELEVE'].some(type=>!d.annexes?.some(a=>a.typeAnnexe===type)))&&'justificatifs'].filter(Boolean)
     return {...etat.data,manques}
   }})
   if(suivi.error)return <p role="alert">Suivi indisponible</p>

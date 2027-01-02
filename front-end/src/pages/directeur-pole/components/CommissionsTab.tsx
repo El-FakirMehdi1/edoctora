@@ -47,25 +47,25 @@ export const CommissionsTab: React.FC<CommissionsTabProps> = ({ commissions }) =
       <TableBody>
         {commissions.map((commission) => (
           <TableRow key={commission.id}>
-            <TableCell>{new Date(commission.dateCommission).toLocaleDateString('fr-FR')}</TableCell>
-            <TableCell>{commission.heure}</TableCell>
-            <TableCell>{commission.lieu}</TableCell>
-            <TableCell>
+            <TableCell data-field="Date">{new Date(commission.dateCommission).toLocaleDateString('fr-FR')}</TableCell>
+            <TableCell data-field="Heure">{commission.heure}</TableCell>
+            <TableCell data-field="Lieu">{commission.lieu}</TableCell>
+            <TableCell data-field="Sujets">
               <ul className="list-disc list-inside text-sm">
                 {commission.sujets.map((sujet) => (
                   <li key={sujet.id} className="truncate max-w-xs">{sujet.titre}</li>
                 ))}
               </ul>
             </TableCell>
-            <TableCell>
+            <TableCell data-field="Membres">
               <ul className="list-disc list-inside text-sm">
                 {commission.participants.map((participant) => (
                   <li key={participant.id}>{participant.nom} {participant.prenom}</li>
                 ))}
               </ul>
             </TableCell>
-            <TableCell>{commission.labo}</TableCell>
-            <TableCell>{getStatusBadge(commission.valider)}</TableCell>
+            <TableCell data-field="Laboratoire">{commission.labo}</TableCell>
+            <TableCell data-field="Statut">{getStatusBadge(commission.valider)}</TableCell>
           </TableRow>
         ))}
       </TableBody>

@@ -1,3 +1,4 @@
+import {usePagination} from '@/components/usePagination'
 import React, { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -59,6 +60,7 @@ const ResultatsPage: React.FC = () => {
             .toLowerCase()
             .includes(searchTerm.toLowerCase())
     );
+  const {pageRows,pagination}=usePagination(filteredResultats,15,searchTerm)
 
     return (
         <Card>
@@ -81,7 +83,8 @@ const ResultatsPage: React.FC = () => {
 
                 </div>
 
-                {loading ? (
+                {pagination}
+        {loading ? (
 
                     <p className="text-center py-8">
                         Chargement des résultats...
@@ -121,34 +124,34 @@ const ResultatsPage: React.FC = () => {
 
                             <tbody>
 
-                            {filteredResultats.map((r, index) => (
+                            {pageRows.map((r, index) => (
 
                                 <tr
                                     key={`${r.candidatId}-${index}`}
                                     className="border-b"
                                 >
 
-                                    <td className="p-4">
+                                    <td data-field="Candidat" className="p-4">
                                         {r.nom} {r.prenom}
                                     </td>
 
-                                    <td className="p-4">
+                                    <td data-field="Sujet" className="p-4">
                                         {r.sujet}
                                     </td>
 
-                                    <td className="p-4">
+                                    <td data-field="Note dossier" className="p-4">
                                         {r.noteDossier ?? '-'}
                                     </td>
 
-                                    <td className="p-4">
+                                    <td data-field="Note entretien" className="p-4">
                                         {r.noteEntretien ?? '-'}
                                     </td>
 
-                                    <td className="p-4">
+                                    <td data-field="Décision" className="p-4">
                                         {r.decision || '-'}
                                     </td>
 
-                                    <td className="p-4">
+                                    <td data-field="Validation" className="p-4">
                                         <Badge
                                             variant={r.valider ? 'default' : 'secondary'}
                                         >
@@ -156,7 +159,7 @@ const ResultatsPage: React.FC = () => {
                                         </Badge>
                                     </td>
 
-                                    <td className="p-4">
+                                    <td data-field="Publication" className="p-4">
                                         <Badge
                                             variant={r.publier ? 'default' : 'secondary'}
                                         >

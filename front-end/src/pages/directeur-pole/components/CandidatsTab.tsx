@@ -45,22 +45,23 @@ export const CandidatsTab: React.FC<CandidatsTabProps> = ({ candidatures, onView
       <TableBody>
         {candidatures.map((candidature) => (
           <TableRow key={candidature.id}>
-            <TableCell className="font-medium max-w-xs truncate">{candidature.sujet.titre}</TableCell>
-            <TableCell>{candidature.sujet.professeur.nom} {candidature.sujet.professeur.prenom}</TableCell>
-            <TableCell>
+            <TableCell data-field="Titre Sujet" className="font-medium max-w-xs truncate">{candidature.sujet.titre}</TableCell>
+            <TableCell data-field="Directeur">{candidature.sujet.professeur.nom} {candidature.sujet.professeur.prenom}</TableCell>
+            <TableCell data-field="Co-Directeur">
               {candidature.sujet.coDirecteur
                 ? `${candidature.sujet.coDirecteur.nom} ${candidature.sujet.coDirecteur.prenom}`
                 : '-'}
             </TableCell>
-            <TableCell>{candidature.candidat.cne}</TableCell>
-            <TableCell>{candidature.candidat.nom}</TableCell>
-            <TableCell>{candidature.candidat.prenom}</TableCell>
-            <TableCell>{candidature.sujet.formationDoctorale.titre}</TableCell>
-            <TableCell>{candidature.sujet.formationDoctorale.ced?.titre ?? '-'}</TableCell>
-            <TableCell>
+            <TableCell data-field="CNE">{candidature.candidat.cne}</TableCell>
+            <TableCell data-field="Nom">{candidature.candidat.nom}</TableCell>
+            <TableCell data-field="Prénom">{candidature.candidat.prenom}</TableCell>
+            <TableCell data-field="Formation Doctorale">{candidature.sujet.formationDoctorale.titre}</TableCell>
+            <TableCell data-field="CED">{candidature.sujet.formationDoctorale.ced?.titre ?? '-'}</TableCell>
+            <TableCell data-field="Actions">
               <Button
                 variant="outline"
                 size="sm"
+                aria-label={"Consulter le dossier de "+candidature.candidat.prenom+" "+candidature.candidat.nom}
                 onClick={() => onViewDetails(candidature)}
               >
                 <Eye className="w-4 h-4" />

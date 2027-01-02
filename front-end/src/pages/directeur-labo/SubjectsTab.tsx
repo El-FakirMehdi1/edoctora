@@ -226,12 +226,12 @@ const SubjectsTab: React.FC<SubjectsTabProps> = ({
                     <TableBody>
                         {pageRows.map((sujet) => (
                             <TableRow key={sujet.id}>
-                                <TableCell className="font-medium">{sujet.titre}</TableCell>
-                                <TableCell>{sujet.professeur.prenom} {sujet.professeur.nom}</TableCell>
-                                <TableCell>{sujet.coDirecteur?.prenom} {sujet.coDirecteur?.nom}</TableCell>
-                                <TableCell>{sujet.formationDoctorale.titre}</TableCell>
-                                <TableCell>{getPublicationBadge(sujet.publier)}</TableCell>
-                                <TableCell
+                                <TableCell data-field="Titre" className="font-medium">{sujet.titre}</TableCell>
+                                <TableCell data-field="Directeur">{sujet.professeur.prenom} {sujet.professeur.nom}</TableCell>
+                                <TableCell data-field="Co-Directeur">{sujet.coDirecteur?.prenom} {sujet.coDirecteur?.nom}</TableCell>
+                                <TableCell data-field="Formation Doctorale">{sujet.formationDoctorale.titre}</TableCell>
+                                <TableCell data-field="Statut">{getPublicationBadge(sujet.publier)}</TableCell>
+                                <TableCell data-field="Actions"
   className="relative z-50 pointer-events-auto"
   onClick={(e) => e.stopPropagation()}
 >

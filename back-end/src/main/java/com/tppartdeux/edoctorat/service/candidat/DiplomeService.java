@@ -50,9 +50,7 @@ public class DiplomeService {
 
     /** Les deux parcours proposés par le formulaire de candidature. */
     public boolean parcoursComplet(Candidat candidat) {
-        var types = findByCandidat(candidat).stream()
-                .map(Diplome::getType)
-                .collect(java.util.stream.Collectors.toSet());
+        var types = diplomeRepository.typesAvecJustificatifs(candidat);
         return types.contains("BAC") && (types.contains("INGENIEUR")
                 || types.containsAll(java.util.Set.of("BAC+2", "LICENCE", "MASTER")));
     }

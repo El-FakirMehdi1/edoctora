@@ -318,16 +318,13 @@ public class UserService {
 
     public void resendVerificationEmail(String email) {
         User user = userRepository.findByEmail(email);
-        if (user == null) throw new RuntimeException("User not found");
-        if (user.getIsActive()) throw new RuntimeException("Email already verified");
+        if (user == null || !Boolean.FALSE.equals(user.getIsActive())) return;
+        if (user.getUserGroups().stream().noneMatch(ug -> ug.getGroup() != null
+                && "candidat".equalsIgnoreCase(ug.getGroup().getName()))) return;
 
-        String verificationToken = jwtTokenService.generateEmailVerificationToken(email);
-        try {
-            String fullName = user.getFirstName() + " " + user.getLastName();
-            emailSenderService.sendEmailVerification(email, fullName, verificationToken);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to send verification email");
-        }
+        String verificationToken = jwtTokenService.generateEmailVerificationToken(user.getEmail());
+        String fullName = user.getFirstName() + " " + user.getLastName();
+        emailSenderService.sendEmailVerification(user.getEmail(), fullName, verificationToken);
     }
 
     public void requestPasswordReset(String email, String redirectUrl) {

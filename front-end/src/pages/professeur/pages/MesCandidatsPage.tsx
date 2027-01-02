@@ -1,5 +1,8 @@
+import {StatusStrip} from '@/components/StatusStrip'
+import {useSearchParams} from 'react-router-dom'
+import { usePagination } from './usePagination'
 import { usePerimetre } from '@/components/usePerimetre'
-import DocumentsCandidat from '@/components/DocumentsCandidat';
+import { Dossier } from './Jury';
 import React, { useState, useEffect } from 'react';
 import { Users, Search, BookOpen, Mail, Phone, MapPin, FileText, Eye } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,7 +33,6 @@ const MesCandidatsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [totalCount, setTotalCount] = useState(0);
-  const [selectedCandidat, setSelectedCandidat] = useState<Postuler | null>(null);
 
   useEffect(() => {
     fetchCandidats();
@@ -39,7 +41,7 @@ const MesCandidatsPage: React.FC = () => {
   const fetchCandidats = async () => {
     setLoading(true);
     try {
-      const response = await ProfesseurService.getCandidats(50, 0);
+      const response = await ProfesseurService.getCandidats();
       setCandidats(response.results || []);
       setTotalCount(response.count || 0);
     } catch (error) {
@@ -50,8 +52,10 @@ const MesCandidatsPage: React.FC = () => {
     }
   };
 
-  const perimetre = usePerimetre('professeur')
-  const filteredCandidats = candidats.filter(postuler => perimetre.sujet(postuler.sujet?.id) && (
+  const [status, setStatus] = useState('')
+  const [params]=useSearchParams()
+  const perimetre = usePerimetre('professeur', candidats.map(row => row.sujet), {id:params.get('sujet')||''})
+  const filteredCandidats = candidats.filter(postuler => (!status || Boolean(postuler.confirmed) === (status === 'yes')) && perimetre.sujet(postuler.sujet?.id) && (
     postuler.candidat?.nom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     postuler.candidat?.prenom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     postuler.sujet?.titre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -69,6 +73,7 @@ const MesCandidatsPage: React.FC = () => {
     return acc;
   }, {} as Record<string, Postuler[]>);
 
+  const pagination = usePagination(filteredCandidats, [searchTerm, status, perimetre.choix])
   if (loading) {
     return (
       <Card>
@@ -87,7 +92,7 @@ const MesCandidatsPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <CardTitle className="flex items-center gap-2">
             <Users className="w-5 h-5" />
-            Mes Candidats
+            Mes candidats
           </CardTitle>
           <Badge variant="outline" className="text-sm">
             {totalCount} candidat(s) au total
@@ -96,17 +101,21 @@ const MesCandidatsPage: React.FC = () => {
       </CardHeader>
       <CardContent>
         {/* Search */}
-        <div className="relative mb-6">
+        <div className="row-tools"><div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Rechercher par nom, CNE, email ou sujet..."
+            type="search" aria-label="Rechercher un candidat" placeholder="Nom, CNE, e-mail ou sujet…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-10"
           />
         </div>
 
-        {perimetre.filtres}
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusStrip label="Confirmation" value={status} change={setStatus} items={[['','Toutes',candidats.length],['yes','Confirmées',candidats.filter(c=>c.confirmed).length],['no','Non confirmées',candidats.filter(c=>!c.confirmed).length]]}/>
+          {perimetre.filtres}
+        </div>
+        {pagination.controls}</div>
         {filteredCandidats.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <Users className="w-12 h-12 mx-auto mb-4 opacity-50" />
@@ -127,12 +136,12 @@ const MesCandidatsPage: React.FC = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredCandidats.map((postuler) => (
+                {pagination.items.map((postuler) => (
                   <TableRow key={postuler.id}>
-                    <TableCell className="font-mono">
+                    <TableCell data-field="CNE" className="font-mono">
                       {postuler.candidat?.cne || '-'}
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-field="Candidat">
                       <div className="flex flex-col">
                         <span className="font-medium">
                           {postuler.candidat 
@@ -147,7 +156,7 @@ const MesCandidatsPage: React.FC = () => {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-field="Email">
                       {postuler.candidat?.email ? (
                         <a 
                           href={`mailto:${postuler.candidat.email}`} 
@@ -158,7 +167,7 @@ const MesCandidatsPage: React.FC = () => {
                         </a>
                       ) : '-'}
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-field="Téléphone">
                       {postuler.candidat?.telCandidat ? (
                         <span className="flex items-center gap-1">
                           <Phone className="w-3 h-3 text-muted-foreground" />
@@ -166,25 +175,25 @@ const MesCandidatsPage: React.FC = () => {
                         </span>
                       ) : '-'}
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-field="Sujet postulé">
                       <div className="flex items-center gap-2 max-w-xs">
                         <BookOpen className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                        <span className="truncate">{postuler.sujet?.titre || '-'}</span>
+                        <span className="truncate">{postuler.sujet?.titre || '-'}<small className="block">{postuler.confirmed ? 'Confirmée' : 'Non confirmée'}</small></span>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-field="Actions">
                       <Dialog>
                         <DialogTrigger asChild>
                           <Button 
                             variant="outline" 
                             size="sm"
-                            onClick={() => setSelectedCandidat(postuler)}
+
                           >
                             <Eye className="w-4 h-4 mr-1" />
                             Détails
                           </Button>
                         </DialogTrigger>
-                        <DialogContent className="max-w-2xl">
+                        <DialogContent className="jury candidate-file max-h-[90dvh] max-w-6xl overflow-auto">
                           <DialogHeader>
                             <DialogTitle>Détails du candidat</DialogTitle>
                             <DialogDescription>
@@ -193,53 +202,7 @@ const MesCandidatsPage: React.FC = () => {
                           </DialogHeader>
                           {postuler.candidat && (
                             <div className="grid gap-4 py-4">
-                              <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                  <label className="text-sm font-medium text-muted-foreground">Nom complet</label>
-                                  <p className="text-lg font-semibold">
-                                    {postuler.candidat.prenom} {postuler.candidat.nom}
-                                  </p>
-                                </div>
-                                <div>
-                                  <label className="text-sm font-medium text-muted-foreground">CNE</label>
-                                  <p className="font-mono">{postuler.candidat.cne || '-'}</p>
-                  {postuler.candidat.cne && <DocumentsCandidat key={postuler.candidat.cne} cne={postuler.candidat.cne} />}
-                                </div>
-                              </div>
-                              <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                  <label className="text-sm font-medium text-muted-foreground">CIN</label>
-                                  <p>{postuler.candidat.cin || '-'}</p>
-                                </div>
-                                <div>
-                                  <label className="text-sm font-medium text-muted-foreground">Date de naissance</label>
-                                  <p>{postuler.candidat.dateDeNaissance || '-'}</p>
-                                </div>
-                              </div>
-                              <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                  <label className="text-sm font-medium text-muted-foreground">Email</label>
-                                  <p className="text-primary">{postuler.candidat.email || '-'}</p>
-                                </div>
-                                <div>
-                                  <label className="text-sm font-medium text-muted-foreground">Téléphone</label>
-                                  <p>{postuler.candidat.telCandidat || '-'}</p>
-                                </div>
-                              </div>
-                              <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                  <label className="text-sm font-medium text-muted-foreground">Ville</label>
-                                  <p>{postuler.candidat.ville || '-'}</p>
-                                </div>
-                                <div>
-                                  <label className="text-sm font-medium text-muted-foreground">Pays</label>
-                                  <p>{postuler.candidat.pays || '-'}</p>
-                                </div>
-                              </div>
-                              <div>
-                                <label className="text-sm font-medium text-muted-foreground">Adresse</label>
-                                <p>{postuler.candidat.adresse || '-'}</p>
-                              </div>
+                              <Dossier cne={postuler.candidat.cne} person={postuler.candidat} />
                               <div className="border-t pt-4">
                                 <label className="text-sm font-medium text-muted-foreground">Sujet postulé</label>
                                 <div className="flex items-center gap-2 mt-1">

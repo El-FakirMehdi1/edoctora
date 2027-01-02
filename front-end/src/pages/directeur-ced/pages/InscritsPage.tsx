@@ -1,3 +1,4 @@
+import {usePagination} from '@/components/usePagination'
 import React, { useState, useEffect } from 'react';
 import { Search, Download } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -34,6 +35,7 @@ const InscritsPage: React.FC = () => {
     inscrit.candidat?.prenom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     inscrit.sujet?.titre?.toLowerCase().includes(searchTerm.toLowerCase())
   );
+  const {pageRows,pagination}=usePagination(filteredInscrits,15,searchTerm)
 
   const downloadReport = async () => {
     try {
@@ -83,13 +85,14 @@ const InscritsPage: React.FC = () => {
           </Button>
         </div>
 
+        {pagination}
         {loading ? (
           <div className="flex justify-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <InscritsTab inscrits={filteredInscrits} />
+            <InscritsTab inscrits={pageRows} />
           </div>
         )}
 

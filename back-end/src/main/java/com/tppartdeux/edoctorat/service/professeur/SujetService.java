@@ -41,6 +41,7 @@ import java.util.Optional;
 public class SujetService {
 
     private final SujetRepository sujetRepository;
+    private final com.tppartdeux.edoctorat.repository.candidat.PostulerRepository postulations;
     private final FormationDoctoraleRepository formationRepository;
     private final ProfesseurRepository professeurRepository;
     private final UserRepository userRepository;
@@ -169,9 +170,14 @@ public class SujetService {
                 .orElseThrow(() ->
                         new RuntimeException("Profil professeur introuvable"));
 
+        var enCommission = sujetRepository.sujetsEnCommission(professeur);
         return sujetRepository.findByProfesseur(professeur)
                 .stream()
-                .map(this::mapSujet)
+                .map(sujet -> {
+                    var response = mapSujet(sujet);
+                    response.setEnCommission(enCommission.contains(sujet.getId()));
+                    return response;
+                })
                 .toList();
     }
 
@@ -228,6 +234,17 @@ public class SujetService {
         sujet.setProfesseur(sujetDetails.getProfesseur());
         
         return sujetRepository.save(sujet);
+    }
+
+    // Les deux routes Professeur partagent les mêmes règles de suppression.
+    public boolean supprimerBrouillon(Long id) {
+        var sujet = verrouillerPourCandidature(id).orElseThrow();
+        if (!appartientAuProfesseur(id)) throw new org.springframework.security.access.AccessDeniedException("Sujet hors périmètre");
+        if (Boolean.TRUE.equals(sujet.getPublier()) || !postulations.findBySujet(sujet).isEmpty()
+                || sujetRepository.sujetsEnCommission(sujet.getProfesseur()).contains(id)) return false;
+        sujetRepository.delete(sujet);
+        sujetRepository.flush();
+        return true;
     }
 
     // Delete

@@ -1,5 +1,5 @@
 import { accessForRequest } from '@/api/authService';
-import Coordonnateur from './pages/coordonnateur/Coordonnateur';
+
 import { hasRole, isTokenExpired } from '@/utils/authUtils';
 
 function EspaceAutorise({ role, children }: { role: string; children: React.ReactNode }) {
@@ -33,161 +33,89 @@ import {
   Routes,
   Route,
   Navigate,
-  Link
+  useLocation,
 } from "react-router-dom";
 
-import { useEffect, useState } from "react";
+import {lazy, Suspense, useEffect, useState} from "react";
+const Coordonnateur = lazy(() => import("./pages/coordonnateur/Coordonnateur"));
 
 // Pages publiques et authentification
 
+import { Editorial } from "./pages/home/Editorial";
+import Explorer from "./pages/home/Explorer";
 import Index from "./pages/home/Index";
-import Login from "./pages/auth/Login";
-import PreInscription from "./pages/auth/PreInscription";
-import VerifyEmail from "./pages/auth/VerifyEmail";
-import ResendVerification from "./pages/auth/ResendVerification";
-import ForgotPassword from "./pages/auth/ForgotPassword";
-import ResetPassword from "./pages/auth/ResetPassword";
+const Login = lazy(() => import("./pages/auth/Login"));
+const PreInscription = lazy(() => import("./pages/auth/PreInscription"));
+const VerifyEmail = lazy(() => import("./pages/auth/VerifyEmail"));
+const ResendVerification = lazy(() => import("./pages/auth/ResendVerification"));
+const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/auth/ResetPassword"));
 import Laboratoires from "./pages/home/Laboratoires";
 import Formations from "./pages/home/Formations";
 import Calendrier from "./pages/home/Calendrier";
 
 // Directeur CED
 
-import DirecteurCedLayout from "./pages/directeur-ced/DirecteurCedLayout";
+const DirecteurCedLayout = lazy(() => import("./pages/directeur-ced/DirecteurCedLayout"));
 
-import {
-  CandidatsPage as CedCandidatsPage,
-  SujetsPage as CedSujetsPage,
-  ResultatsPage as CedResultatsPage,
-  InscritsPage as CedInscritsPage
-} from "./pages/directeur-ced/pages";
+const CedCandidatsPage = lazy(() => import("./pages/directeur-ced/pages/CandidatsPage"));
+const CedSujetsPage = lazy(() => import("./pages/directeur-ced/pages/SujetsPage"));
+const CedResultatsPage = lazy(() => import("./pages/directeur-ced/pages/ResultatsPage"));
+const CedInscritsPage = lazy(() => import("./pages/directeur-ced/pages/InscritsPage"));
 
 // Directeur de laboratoire
 
-import DirecteurLaboInterface from "./pages/directeur-labo/DirecteurLabo";
+const DirecteurLaboInterface = lazy(() => import("./pages/directeur-labo/DirecteurLabo"));
 
 // Scolarité
 
-import Scolarite from "./pages/scolarite/Scolarite";
+const Scolarite = lazy(() => import("./pages/scolarite/Scolarite"));
 
 // Professeur
 
-import ProfesseurLayout from "./pages/professeur/ProfesseurLayout";
+const ProfesseurLayout = lazy(() => import("./pages/professeur/ProfesseurLayout"));
 
-import {
-  SujetsPage as ProfSujetsPage,
-  CommissionsPage as ProfCommissionsPage,
-  ResultatsPage as ProfResultatsPage,
-  InscritsPage as ProfInscritsPage,
-  MesCandidatsPage as ProfMesCandidatsPage
-} from "./pages/professeur/pages";
+const ProfSujetsPage = lazy(() => import("./pages/professeur/pages/SujetsPage"));
+const ProfCommissionsPage = lazy(() => import("./pages/professeur/pages/CommissionsPage"));
+const ProfResultatsPage = lazy(() => import("./pages/professeur/pages/ResultatsPage"));
+const ProfInscritsPage = lazy(() => import("./pages/professeur/pages/InscritsPage"));
+const ProfMesCandidatsPage = lazy(() => import("./pages/professeur/pages/MesCandidatsPage"));
 
 // Candidat
 
-import CandidatLayout from "./pages/candidat/CandidatLayout";
+const CandidatLayout = lazy(() => import("./pages/candidat/CandidatLayout"));
 
-import {
-  InfoPersonnellesPage,
-  ParcoursPage,
-  PostulerPage,
-  SujetsChoisisPage,
-  NotificationsPage
-} from "./pages/candidat/pages";
+const InfoPersonnellesPage = lazy(() => import("./pages/candidat/pages/InfoPersonnellesPage"));
+const ParcoursPage = lazy(() => import("./pages/candidat/pages/ParcoursPage"));
+const PostulerPage = lazy(() => import("./pages/candidat/pages/PostulerPage"));
+const SujetsChoisisPage = lazy(() => import("./pages/candidat/pages/SujetsChoisisPage"));
+const NotificationsPage = lazy(() => import("./pages/candidat/pages/NotificationsPage"));
 
-import DiplomeForm from "./pages/candidat/pages/parcours/DiplomeForm";
+const DiplomeForm = lazy(() => import("./pages/candidat/pages/parcours/DiplomeForm"));
 
 // Directeur de Pôle
 
-import DirecteurPoleLayout from "./pages/directeur-pole/DirecteurPoleLayout";
+const DirecteurPoleLayout = lazy(() => import("./pages/directeur-pole/DirecteurPoleLayout"));
 
-import {
-  SujetsPage,
-  CandidatsPage,
-  CalendrierPage,
-  CommuniquerPage,
-  InscriptionPage
-} from "./pages/directeur-pole/pages";
+const SujetsPage = lazy(() => import("./pages/directeur-pole/pages/SujetsPage"));
+const CandidatsPage = lazy(() => import("./pages/directeur-pole/pages/CandidatsPage"));
+const CalendrierPage = lazy(() => import("./pages/directeur-pole/pages/CalendrierPage"));
+const CommuniquerPage = lazy(() => import("./pages/directeur-pole/pages/CommuniquerPage"));
+const InscriptionPage = lazy(() => import("./pages/directeur-pole/pages/InscriptionPage"));
 
-import ResultatsPolePage from "./pages/directeur-pole/pages/ResultatsPage";
+const ResultatsPolePage = lazy(() => import("./pages/directeur-pole/pages/ResultatsPage"));
 
 // Autres imports
 
 import NotFound from "./pages/NotFound";
 
-import { getCandidatParcours } from "./api/candidatService";
-
-
-// =========================================
-// PROTECTION DE LA POSTULATION DU CANDIDAT
-// =========================================
-
-const CanPostuler = ({
-                       children
-                     }: {
-  children: JSX.Element
-}) => {
-
-  const [isAllowed, setIsAllowed] = useState<boolean | null>(null)
-  const [erreur, setErreur] = useState(false)
-
-  useEffect(() => {
-    let actif = true
-    getCandidatParcours().then(({ results }) => {
-      if (!actif) return
-      const types = new Set(results.map(d => d.type))
-      const universitaire = ['BAC+2', 'LICENCE', 'MASTER'].every(t => types.has(t))
-      setIsAllowed(types.has('BAC') && (universitaire || types.has('INGENIEUR')))
-    }).catch(() => {
-      if (actif) setErreur(true)
-    })
-    return () => { actif = false }
-  }, [])
-
-  if (erreur) return <p role="alert">Le parcours est indisponible. Actualisez la page pour réessayer.</p>
-  if (isAllowed === null) {
-
-    return (
-        <div className="p-10 text-center">
-          Vérification...
-        </div>
-    );
-  }
-
-  if (!isAllowed) {
-
-    return (
-
-        <div className="p-10 text-center text-red-600">
-
-          <h2 className="text-xl font-bold">
-            Accès refusé
-          </h2>
-
-          <p>
-            Veuillez compléter votre parcours académique
-            avant de postuler.
-          </p>
-
-          <Link
-              to="/candidat-dashboard/parcours"
-              className="text-blue-500 underline"
-          >
-            Aller au parcours
-          </Link>
-
-        </div>
-    );
-  }
-
-  return children;
-};
-
-
-// =========================================
-// APPLICATION PRINCIPALE
-// =========================================
-
 const queryClient = new QueryClient();
+
+function RoutePosition(){
+  const {pathname}=useLocation()
+  useEffect(()=>{window.scrollTo({top:0,behavior:"instant"})},[pathname])
+  return null
+}
 
 const App = () => (
 
@@ -196,13 +124,19 @@ const App = () => (
       <ToastProvider>
 
         <BrowserRouter>
+          <RoutePosition/>
 
+          <Suspense fallback={<div className="route-skeleton" role="status">Chargement de la page…</div>}>
           <Routes>
             <Route path="/coordonnateur-dashboard" element={<EspaceAutorise role="coordonnateur"><Coordonnateur /></EspaceAutorise>} />
 
             {/* PAGES PUBLIQUES */}
 
             <Route path="/" element={<Index />} />
+            {["/recherche","/ced","/sujets","/etablissements"].map(path=><Route key={path} path={path} element={<Explorer/>}/>)}
+            <Route path="/guide" element={<Editorial page="guide"/>}/>
+            <Route path="/description" element={<Editorial page="pole"/>}/>
+            <Route path="/actualites" element={<Editorial page="news"/>}/>
 
             <Route path="/login" element={<Login />} />
 
@@ -432,9 +366,7 @@ const App = () => (
               <Route
                   path="postuler"
                   element={
-                    <CanPostuler>
-                      <PostulerPage />
-                    </CanPostuler>
+                    <PostulerPage />
                   }
               />
 
@@ -516,6 +448,7 @@ const App = () => (
             />
 
           </Routes>
+          </Suspense>
 
         </BrowserRouter>
 

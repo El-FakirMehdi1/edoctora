@@ -74,7 +74,8 @@ public class ProfesseurController {
         return ResponseEntity.ok(ResultDTO.of(responses));
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     @PostMapping("/commissions/{commissionId}/sujets/{sujetId}/convocations/")
     public ResponseEntity<ResultDTO<NotificationResponse>> sendConvocations(
             @PathVariable Long commissionId,
@@ -158,7 +159,7 @@ public class ProfesseurController {
                 return ResponseEntity.status(409).build();
             }
             List<Notification> notifications = new ArrayList<>();
-            java.util.Set<Long> candidats = new java.util.HashSet<>();
+            var candidats = new java.util.HashSet<>(notificationService.candidatsConvoques(commissionId, sujetId));
             List<Examiner> examens = examinerService.findByCommissionAndSujet(commission, sujet);
             if (examens.stream().anyMatch(e -> e.getTransmisProf()!=null || Boolean.TRUE.equals(e.getValider())
                     || Boolean.TRUE.equals(e.getPublier()))) return ResponseEntity.status(409).build();
@@ -169,11 +170,7 @@ public class ProfesseurController {
                         || !Boolean.TRUE.equals(postuler.getConfirmed()) || postuler.getCandidat() == null) return ResponseEntity.status(403).build();
                 var candidat = postuler.getCandidat();
                 if (!candidats.add(candidat.getId())) continue;
-                boolean dejaConvoque = notificationService.findByCandidat(candidat).stream()
-                        .anyMatch(n -> "CONVOCATION".equals(n.getType()) && n.getCommission() != null
-                                && commissionId.equals(n.getCommission().getId()) && n.getSujet() != null
-                                && sujetId.equals(n.getSujet().getId()));
-                if (!dejaConvoque) notifications.add(Notification.builder().type("CONVOCATION")
+                notifications.add(Notification.builder().type("CONVOCATION")
                         .candidat(candidat).commission(commission).sujet(sujet).build());
             }
             for (Notification notification : notifications) {
@@ -289,15 +286,13 @@ public class ProfesseurController {
     @DeleteMapping("/sujets/{id}/")
     public ResponseEntity<Void> deleteSujet(@PathVariable Long id) {
         fenetres.exiger("PROPOSITION");
+        if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
         try {
-            if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
-            Sujet sujet = sujetService.findById(id).orElseThrow();
-            if (Boolean.TRUE.equals(sujet.getPublier()) || !postulerService.findBySujet(sujet).isEmpty()) {
-                return ResponseEntity.status(409).build();
-            }
-            sujetService.delete(id);
-            return ResponseEntity.noContent().build();
-        } catch (Exception e) {
+            return sujetService.supprimerBrouillon(id)
+                    ? ResponseEntity.noContent().build() : ResponseEntity.status(409).build();
+        } catch (org.springframework.dao.DataIntegrityViolationException linked) {
+            return ResponseEntity.status(409).build();
+        } catch (java.util.NoSuchElementException missing) {
             return ResponseEntity.notFound().build();
         }
     }
@@ -409,8 +404,13 @@ public class ProfesseurController {
             List<Postuler> postulers = postulerService.findBySujet(sujet).stream()
                     .filter(p -> Boolean.TRUE.equals(p.getConfirmed())).toList();
 
+            var convoques = notificationService.candidatsConvoques(commissionId, sujetId);
             List<PostulerCandidateResponse> responses = postulers.stream()
-                    .map(dtoMapper::toPostulerCandidateResponse)
+                    .map(p -> {
+                        var dto = dtoMapper.toPostulerCandidateResponse(p);
+                        dto.setConvoque(convoques.contains(p.getCandidat().getId()));
+                        return dto;
+                    })
                     .collect(Collectors.toList());
 
             return ResponseEntity.ok(ResultDTO.of(responses));
@@ -578,7 +578,8 @@ public class ProfesseurController {
                     || !professeur.getId().equals(examiner.getSujet().getProfesseur().getId())) {
                 return ResponseEntity.status(403).build();
             }
-            if (java.time.LocalDateTime.of(commission.getDateCommission(),commission.getHeure()).isAfter(
+            if (!fenetres.contient("ENTRETIENS", commission.getDateCommission(), commission.getHeure())
+                    || java.time.LocalDateTime.of(commission.getDateCommission(),commission.getHeure()).isAfter(
                     java.time.LocalDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE)))
                 return ResponseEntity.status(409).build();
             persistence.refresh(examiner, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
@@ -641,12 +642,24 @@ public class ProfesseurController {
                                         .map(CommissionProfesseurs::getProfesseur)
                                         .collect(Collectors.toList());
 
-                        List<Sujet> sujets = commissionService.sujets(commission, examinerService.findByCommission(commission));
+                        var examens = examinerService.findByCommission(commission);
+                        List<Sujet> sujets = commissionService.sujets(commission, examens);
 
                         CommissionResponse response = dtoMapper.toCommissionResponse(commission, participants, sujets);
                         response.setSujetsResponsable(sujets.stream()
                                 .filter(s -> s.getProfesseur() != null && s.getProfesseur().getId().equals(professeur.getId()))
                                 .map(Sujet::getId).toList());
+                        response.setCandidatsResponsable((int) examens.stream()
+                                .filter(e -> response.getSujetsResponsable().contains(e.getSujet().getId()))
+                                .map(e -> e.getCandidat().getId()).distinct().count());
+                        if (commission.getDateCommission() != null && commission.getHeure() != null) {
+                            boolean future = java.time.LocalDateTime.of(commission.getDateCommission(), commission.getHeure())
+                                    .isAfter(java.time.LocalDateTime.now(com.tppartdeux.edoctorat.model.professeur.DirecteurPoleCalendrier.ZONE));
+                            response.setConvocationOuverte(future && fenetres.active("CONVOCATIONS")
+                                    && fenetres.contient("ENTRETIENS", commission.getDateCommission(), commission.getHeure()));
+                            response.setNotationOuverte(!future && fenetres.active("NOTES")
+                                    && fenetres.contient("ENTRETIENS", commission.getDateCommission(), commission.getHeure()));
+                        }
                         return response;
                     })
                     .collect(Collectors.toList());
@@ -686,7 +699,7 @@ public class ProfesseurController {
         List<Examiner> examens = examinerService.findByCommissionAndSujet(commission, sujet);
         var section = new ProcesVerbal.Section(commission, sujet, membres, examens);
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).header("Content-Disposition", "attachment; filename=PV-" + commissionId + "-" + sujetId + ".pdf")
-                .body(ProcesVerbal.generer(List.of(section)));
+                .body(com.tppartdeux.edoctorat.service.professeur.PvIndividuel.generer(section));
     }
 
     @GetMapping("/examiner/")

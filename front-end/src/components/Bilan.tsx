@@ -23,9 +23,10 @@ export function Stats({rows}:{rows:Ligne[]}){
     const d=r.decision||'En cours'
     decisions.set(d,(decisions.get(d)||0)+1)
   })
-  return <div className="flex flex-wrap gap-2 text-sm">
-    <strong>{rows.filter(x=>x.id).length} évaluations · {new Set(rows.filter(r=>r.candidatId).map(r=>r.candidatId)).size} candidats</strong>
-    <span>{candidatures.size} candidatures · {new Set(rows.map(r=>r.sujet.id)).size} sujets · {rows.filter(r=>r.publie).length} publiés</span>
+  const count=(value:number,label:string,plural=label+"s")=>value+" "+(value>1?plural:label)
+  return <div className="jury-metrics flex flex-wrap gap-2 text-sm">
+    <strong>{count(rows.filter(x=>x.id).length,"évaluation")} · {count(new Set(rows.filter(r=>r.candidatId).map(r=>r.candidatId)).size,"candidat")}</strong>
+    <span>{count(candidatures.size,"candidature")} · {count(new Set(rows.map(r=>r.sujet.id)).size,"sujet")} · {count(rows.filter(r=>r.publie).length,"résultat publié","résultats publiés")}</span>
     {[...decisions].map(([k,n])=><span className="rounded bg-muted px-2" key={k}>{k} · {n}</span>)}
   </div>
 }
@@ -101,15 +102,15 @@ export default function Bilan({role}:{role:Role}) {
         const groupe=groupes.get(cle(r)) || []
         const possible=action && groupe.some(x=>x.etat===action.source) && groupe.every(x=>x.etat===action.source||x.etat===action.cible)
         return <tr className="border-b" key={r.id}>
-          <td className="p-2">{r.candidat} · #{r.candidatId}</td>
-          <td className="min-w-40 p-2">{r.sujet.titre} · #{r.sujet.id}</td>
-          <td>{r.sujet.professeur}</td><td>#{r.commission}</td>
-          <td>{r.dossier??'—'} / {r.entretien??'—'}</td>
-          <td><DecisionBadge decision={r.decision}/>
+          <td data-field="Candidat" className="p-2">{r.candidat} · #{r.candidatId}</td>
+          <td data-field="Sujet" className="min-w-40 p-2">{r.sujet.titre} · #{r.sujet.id}</td>
+          <td data-field="Professeur">{r.sujet.professeur}</td><td data-field="Commission">#{r.commission}</td>
+          <td data-field="Dossier / entretien">{r.dossier??'—'} / {r.entretien??'—'}</td>
+          <td data-field="Décision"><DecisionBadge decision={r.decision}/>
             {(conflits.get(dossier(r))?.size||0)>1 && <p role="alert">Décisions contradictoires à vérifier</p>}
           </td>
-          <td>{r.etat}</td>
-          <td className="p-2"><details><summary className="cursor-pointer text-primary">Consulter</summary>
+          <td data-field="État">{r.etat}</td>
+          <td data-field="Détails" className="p-2"><details><summary className="cursor-pointer text-primary">Consulter</summary>
             <p>{r.sujet.ced} / {r.sujet.laboratoire} / {r.sujet.formation}</p>
             <p>{groupe.length} évaluations pour ce sujet dans la commission #{r.commission}</p>
             {role==='professeur'&&<DocumentFlux rows={groupe} role={role}>PV individuel</DocumentFlux>}

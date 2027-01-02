@@ -121,15 +121,15 @@ public class SujetController {
     // Delete
     @DeleteMapping({"/professeur/sujets/{id}", "/professeur/sujets/{id}/"})
     public ResponseEntity<Void> delete(@PathVariable Long id) {
+        fenetres.exiger("PROPOSITION");
         if (!sujetService.appartientAuProfesseur(id)) return ResponseEntity.status(403).build();
-        return sujetService.findById(id)
-                .map(existing -> {
-                    if (Boolean.TRUE.equals(existing.getPublier()) || !postulerService.findBySujet(existing).isEmpty()) {
-                        return ResponseEntity.status(409).<Void>build();
-                    }
-                    sujetService.delete(id);
-                    return ResponseEntity.noContent().<Void>build();
-                })
-                .orElse(ResponseEntity.notFound().build());
+        try {
+            return sujetService.supprimerBrouillon(id)
+                    ? ResponseEntity.noContent().build() : ResponseEntity.status(409).build();
+        } catch (org.springframework.dao.DataIntegrityViolationException linked) {
+            return ResponseEntity.status(409).build();
+        } catch (java.util.NoSuchElementException missing) {
+            return ResponseEntity.notFound().build();
+        }
     }
 }

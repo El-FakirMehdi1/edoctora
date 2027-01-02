@@ -89,7 +89,7 @@ public class FluxController {
 
     record Ligne(Long id, FicheSujet sujet, Long commission, String candidat, Long candidatId,
                  Float dossier, Integer entretien, String decision, String etat, boolean publie,
-                 boolean eligible, Instant datePublication) {}
+                 boolean eligible, Instant datePublication, String cne) {}
 
     record Acces(String role, String username, Professeur prof) {
         boolean autorise(Laboratoire labo) {
@@ -143,13 +143,17 @@ public class FluxController {
     }
 
     private Ligne ligne(Commission c, Sujet s, Examiner e) {
+        return ligne(c, s, e, false);
+    }
+
+    private Ligne ligne(Commission c, Sujet s, Examiner e, boolean professeur) {
         var fiche = FicheSujet.of(s);
         var candidat = e.getCandidat();
         var u = candidat.getUser();
         return new Ligne(e.getId(),fiche,c.getId(),u.getFirstName()+" "+u.getLastName(),candidat.getId(),
                 e.getNoteDossier(),e.getNoteEntretien(),e.getDecision(),etat(e),Boolean.TRUE.equals(e.getPublier()),
                 e.valideLabo()
-                    && !Boolean.TRUE.equals(e.getPublier()),e.getDatePublication());
+                    && !Boolean.TRUE.equals(e.getPublier()),e.getDatePublication(), professeur ? candidat.getCne() : null);
     }
 
     @GetMapping("/{role}/resultats")
@@ -168,7 +172,7 @@ public class FluxController {
                 if (groupe.isEmpty()) continue;
                 for (var e : groupe) {
                     if (role.equals("professeur") || (role.equals("labo") ? e.transmis() : e.valideLabo())) {
-                        lignes.add(ligne(c,s,e));
+                        lignes.add(ligne(c,s,e,role.equals("professeur")));
                     }
                 }
             }

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import api from '@/api/api'
 
 export const etapes: Record<string,string> = {
+  RESULTATS:'Résultats', MODIFICATION:'Modification des candidatures',
   COMPTES:"Création des comptes",
   INSCRIPTION_LP:"Inscription des admis (LP)", INSCRIPTION_LA:"Inscription liste d’attente (LA)",
   PROPOSITION:'Proposition des sujets', SUJETS:'Publication des sujets', CANDIDATURES:'Candidatures, modifications et confirmation',

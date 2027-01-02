@@ -21,6 +21,21 @@ public class PostulerService {
 
     private final PostulerRepository postulerRepository;
 
+    // Les résultats historiques peuvent concerner plusieurs commissions du même sujet.
+    public static String resultatPublie(Long sujetId, List<com.tppartdeux.edoctorat.model.professeur.Examiner> examens) {
+        var decisions = examens.stream()
+                .filter(e -> Boolean.TRUE.equals(e.getPublier()) && Boolean.TRUE.equals(e.getValider())
+                        && sujetId.equals(e.getSujet().getId()))
+                .map(e -> java.util.Objects.toString(e.getDecision(), "").toUpperCase(java.util.Locale.ROOT))
+                .map(code -> switch (code) {
+                    case "LP", "ACCEPTE" -> "ACCEPTE";
+                    case "LA" -> "LISTE_ATTENTE";
+                    case "ABSENT", "NOT_ADMIS", "REJECT", "REFUS" -> "REFUSE";
+                    default -> "EN_COURS";
+                }).distinct().toList();
+        return decisions.size() == 1 ? decisions.getFirst() : "EN_COURS";
+    }
+
     public Postuler create(Postuler postuler) {
         return postulerRepository.save(postuler);
     }

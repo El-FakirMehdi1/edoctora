@@ -265,9 +265,12 @@ class EDoctoratApplicationTests {
         commission.setDateCommission(java.time.LocalDate.now().plusDays(2));
         commission.setHeure(java.time.LocalTime.NOON);
         commission.setLieu("A");
+        var catalogue = factory.getBean(com.tppartdeux.edoctorat.repository.professeur.SujetRepository.class);
+        assertFalse(catalogue.sujetsEnCommission(prof).contains(sujet.getId()));
         commission.getSujets().add(sujet);
         em.persist(commission);
         em.flush();
+        assertTrue(catalogue.sujetsEnCommission(prof).contains(sujet.getId()));
         em.clear();
         service.valider(commission.getId(), prof.getId());
         em.flush();
@@ -291,6 +294,15 @@ class EDoctoratApplicationTests {
         contexte.setAuthentication(auth);
         org.springframework.security.core.context.SecurityContextHolder.setContext(contexte);
         try {
+            assertTrue(sujets.findAllForProfesseur().stream().anyMatch(s -> s.getId().equals(sujet.getId()) && s.isEnCommission()));
+            assertFalse(sujets.supprimerBrouillon(sujet.getId()));
+            var libre = Sujet.builder().titre("Brouillon de test").publier(false)
+                    .formationDoctorale(em.getReference(FormationDoctorale.class, formation.getId()))
+                    .professeur(em.getReference(Professeur.class, prof.getId())).build();
+            em.persist(libre);
+            em.flush();
+            assertTrue(sujets.supprimerBrouillon(libre.getId()));
+            assertTrue(sujets.findById(libre.getId()).isEmpty());
             assertEquals(403, professeurApi.downloadSujetPV(commission.getId(), sujet.getId(), auth).getStatusCode().value());
             em.persist(CommissionProfesseurs.builder().commission(relue)
                     .professeur(em.getReference(Professeur.class, prof.getId())).build());
@@ -319,6 +331,8 @@ class EDoctoratApplicationTests {
                     () -> dossiersApi.pieces(candidat.getCne(), auth));
             // Le même dossier passe chronologiquement de la publication du sujet au choix final.
             var jour = java.time.LocalDate.now(DirecteurPoleCalendrier.ZONE);
+            var publicApi = factory.getBean(com.tppartdeux.edoctorat.controller.professeur.CataloguePublicController.class);
+            assertTrue(publicApi.catalogue().sujets().isEmpty());
             var phaseSujets = DirecteurPoleCalendrier.builder().action("SUJETS").diffuse(true).pour("Tous")
                     .dateDebut(jour.minusDays(1)).dateFin(jour.plusDays(1)).build();
             em.persist(phaseSujets);
@@ -328,6 +342,10 @@ class EDoctoratApplicationTests {
             assertFalse(em.find(Sujet.class,sujet.getId()).getPublier());
             var cible = java.util.Set.of(sujet.getId());
             assertEquals(1, pole.publierSujets(cible).get("nombrePublies"));
+            var offre = publicApi.catalogue().sujets().getFirst();
+            assertEquals(sujet.getId(), offre.id());
+            assertEquals(labo.getId(), offre.laboId());
+            assertEquals(formation.getId(), offre.formationId());
             em.flush();
             assertEquals(0, pole.publierSujets(cible).get("nombrePublies"));
             phaseSujets.setDateFin(jour.minusDays(1));
@@ -346,6 +364,13 @@ class EDoctoratApplicationTests {
                     com.tppartdeux.edoctorat.model.candidat.Postuler.class)
                     .setParameter("c",candidat).getSingleResult();
             var confirmation = java.util.Map.<String,Object>of("postulationIds", java.util.List.of(candidature.getId()));
+            var releve = em.createQuery("select a from Annexe a where a.diplome.type='INGENIEUR' and a.typeAnnexe='RELEVE'",
+                    com.tppartdeux.edoctorat.model.candidat.Annexe.class).getSingleResult();
+            releve.setTypeAnnexe("AUTRE");
+            em.flush();
+            assertEquals(403, espace.confirmPostulations(jetonCandidat,confirmation).getStatusCode().value());
+            releve.setTypeAnnexe("RELEVE");
+            em.flush();
             assertEquals(200, espace.confirmPostulations(jetonCandidat,confirmation).getStatusCode().value());
             fenetre.setDateFin(jour.minusDays(1));
             contexte.setAuthentication(auth);
@@ -366,6 +391,9 @@ class EDoctoratApplicationTests {
             }
             em.flush();
             assertEquals(1, notifications.findByCandidat(candidat).size());
+            var eligibles = professeurApi.getCandidatsBySujetAndCommission(commission.getId(), sujet.getId(), bearer);
+            assertTrue(eligibles.getBody().getResults().stream()
+                    .anyMatch(r -> r.getPostulerId().equals(candidature.getId()) && r.isConvoque()));
             assertEquals(1, examens.findByCandidat(candidat).size());
             assertNull(examens.findByCandidat(candidat).getFirst().getNoteDossier());
             for (String code : java.util.List.of("NOTES","LP","LA"))
@@ -392,6 +420,10 @@ class EDoctoratApplicationTests {
             assertNull(exam.getNoteDossier());
             assertTrue(exam.complet());
             saisie.setDecision(null);
+            saisie.setNoteDossier(21f);
+            saisie.setNoteEntretien(12);
+            assertEquals(400, professeurApi.updateEvaluation(commission.getId(), sujet.getId(), exam.getId(), saisie, bearer)
+                    .getStatusCode().value());
             saisie.setNoteDossier(0f);
             saisie.setNoteEntretien(12);
             assertEquals(200,professeurApi.updateEvaluation(commission.getId(),sujet.getId(),exam.getId(),saisie,bearer)
@@ -522,7 +554,7 @@ class EDoctoratApplicationTests {
             assertEquals(0, importSujets.importer(prof, contenu, false).importes());
             assertEquals(1, importSujets.importer(prof, contenu, true).importes());
             assertEquals(1, importSujets.importer(prof, contenu, true).rejetes());
-            assertTrue(dossiersApi.pieces(candidat.getCne(), auth).isEmpty());
+            assertEquals(4, dossiersApi.pieces(candidat.getCne(), auth).size());
             contexte.setAuthentication(authCandidat);
             em.persist(DirecteurPoleCalendrier.builder().action("CHOIX").diffuse(true).pour("Tous")
                     .dateDebut(jour.minusDays(1)).dateFin(jour.plusDays(1)).build());
@@ -567,10 +599,15 @@ class EDoctoratApplicationTests {
 
     private void ajouterDiplome(com.tppartdeux.edoctorat.model.candidat.Candidat candidat, String type,
                                 java.time.LocalDate date) {
-        em.persist(com.tppartdeux.edoctorat.model.candidat.Diplome.builder()
+        var diplome = com.tppartdeux.edoctorat.model.candidat.Diplome.builder()
                 .candidat(em.getReference(com.tppartdeux.edoctorat.model.candidat.Candidat.class,candidat.getId()))
                 .type(type).intitule(type).dateCommission(date.minusYears(1))
-                .mention("Test").pays("Test").etablissement("Test").ville("Test").province("Test").build());
+                .mention("Test").pays("Test").etablissement("Test").ville("Test").province("Test").build();
+        em.persist(diplome);
+        for (var piece : java.util.List.of("DIPLOME", "RELEVE")) {
+            em.persist(com.tppartdeux.edoctorat.model.candidat.Annexe.builder()
+                    .diplome(diplome).typeAnnexe(piece).titre(piece).pathFile(type + "-" + piece + ".pdf").build());
+        }
     }
 
     @Test
@@ -643,6 +680,13 @@ class EDoctoratApplicationTests {
                 .get("/api/debug-user/essai").header("Authorization", bearer)).andReturn().getResponse().getStatus());
         assertEquals(403, mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                 .get("/api/coordonnateur/inscrits/").header("Authorization", bearer)).andReturn().getResponse().getStatus());
+        assertEquals(403, mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/scolarite/dossiers/").header("Authorization", bearer)).andReturn().getResponse().getStatus());
+        var config = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/candidat/get-base-config/").header("Authorization", bearer)).andReturn().getResponse();
+        assertEquals(200, config.getStatus());
+        assertTrue(config.getContentAsString().contains("\"candidature_ouverte\""));
+        assertTrue(config.getContentAsString().contains("\"parcours_complet\""));
         var candidatAuth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
                 user.getUsername(), null, java.util.List.of(
                     new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDAT")));
@@ -656,6 +700,15 @@ class EDoctoratApplicationTests {
             em.flush();
             assertEquals(403, espace.postuler(bearer, java.util.Map.of("sujet", sujet.getId())).getStatusCode().value());
             var sujets = new java.util.ArrayList<Sujet>();
+            var profil = new com.tppartdeux.edoctorat.dto.candidat.CandidatInfoRequest();
+            profil.setNomCandidatAr("العلوي");
+            profil.setVilleDeNaissance("Fès");
+            profil.setFonctionnaire("oui");
+            var fiche = espace.updateCandidatInfo(candidatAuth, profil).getBody();
+            assertEquals("العلوي", fiche.getNomCandidatAr());
+            assertEquals("Fès", fiche.getVilleDeNaissance());
+            assertEquals("true", fiche.getFonctionnaire());
+            assertFalse(espace.getBaseConfig(candidatAuth).getBody().isParcoursComplet());
             for (int i = 0; i < 4; i++) {
                 Sujet publie = new Sujet();
                 publie.setTitre("These de test " + i);
@@ -673,6 +726,16 @@ class EDoctoratApplicationTests {
                             assertEquals(403, espace.postuler(bearer, demande).getStatusCode().value());
                         }
                         ajouterDiplome(candidat,type,date);
+                        if ("MASTER".equals(type)) {
+                            var piece = em.createQuery("select a from Annexe a where a.diplome.type='MASTER' and a.typeAnnexe='DIPLOME'",
+                                    com.tppartdeux.edoctorat.model.candidat.Annexe.class).getSingleResult();
+                            piece.setTypeAnnexe("AUTRE");
+                            em.flush();
+                            assertEquals(403, espace.postuler(bearer, demande).getStatusCode().value());
+                            piece.setTypeAnnexe("DIPLOME");
+                            em.flush();
+                            assertTrue(espace.getBaseConfig(candidatAuth).getBody().isParcoursComplet());
+                        }
                     }
                 }
                 assertEquals(i == 3 ? 409 : 201, espace.postuler(bearer, demande).getStatusCode().value());
@@ -719,6 +782,8 @@ class EDoctoratApplicationTests {
             em.persist(resultat);
             em.flush();
             assertEquals(403, espace.chooseFinalSujet(bearer, choix).getStatusCode().value());
+            assertEquals("EN_COURS", espace.getCandidatPostules(bearer).getBody().getResults().stream()
+                    .filter(p -> p.getId().equals(demande.getId())).findFirst().orElseThrow().getResultat());
             var autreDemande = dossiers.get(1);
             autreDemande.setConfirmed(true);
             em.persist(Examiner.builder().commission(commission).candidat(demande.getCandidat())
@@ -743,6 +808,33 @@ class EDoctoratApplicationTests {
                     "agent", null, java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_SCOLARITE")));
             org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(agent);
             Long dossierId = demande.getCandidat().getId();
+            var liste = scolarite.getDossiers().getBody().getResults();
+            assertEquals(1, liste.size());
+            assertEquals("A_RECEVOIR", liste.getFirst().getStatut());
+            var reception = new com.tppartdeux.edoctorat.dto.candidat.RecevoirDossierRequest();
+            reception.setCandidatId(dossierId);
+            reception.setSujetId(autreDemande.getSujet().getId());
+            assertEquals(400, scolarite.recevoirDossier(reception).getStatusCode().value());
+            reception.setSujetId(liste.getFirst().getSujetId());
+            assertEquals(200, scolarite.recevoirDossier(reception).getStatusCode().value());
+            assertEquals(400, scolarite.recevoirDossier(reception).getStatusCode().value());
+            var recu = scolarite.getDossiers().getBody().getResults().getFirst();
+            assertEquals("RECU", recu.getStatut());
+            var commentaire = new com.tppartdeux.edoctorat.dto.candidat.CommenterDossierRequest();
+            commentaire.setRemarque("Contrôle administratif");
+            assertEquals(200, scolarite.commenterDossier(recu.getInscriptionId(), commentaire).getStatusCode().value());
+            var decision = new com.tppartdeux.edoctorat.dto.candidat.ValiderInscriptionRequest();
+            decision.setValider(true);
+            assertEquals(200, scolarite.validerInscription(recu.getInscriptionId(), decision).getStatusCode().value());
+            em.flush();
+            em.clear();
+            var valide = scolarite.getDossiers().getBody().getResults().getFirst();
+            assertEquals("VALIDEE", valide.getStatut());
+            assertEquals("Contrôle administratif", valide.getRemarque());
+            assertEquals(1L, em.createQuery("select count(i) from Inscription i", Long.class).getSingleResult());
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(candidatAuth);
+            assertThrows(org.springframework.security.access.AccessDeniedException.class, scolarite::getDossiers);
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(agent);
             for (int etat : new int[]{0, 1}) {
                 var corps = java.util.Map.<String, Object>of("etatDossier", etat, "commentaireScolarite", "controle " + etat);
                 assertEquals(200, scolarite.updateCandidatDossier(dossierId, corps).getStatusCode().value());

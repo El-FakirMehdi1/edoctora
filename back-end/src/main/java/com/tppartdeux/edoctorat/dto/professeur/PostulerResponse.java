@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 @Builder
 public class PostulerResponse {
     private Long id;
+    private String resultat;
     private String pathFile;
     private Boolean confirmed;
     private Boolean selected;

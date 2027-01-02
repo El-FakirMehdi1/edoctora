@@ -1,89 +1,48 @@
 import { api } from './api';
-import { CandidatResponse } from '../models/CandidatResponse';
 import Result from '../models/Result';
 
-/**
- * Interface for updating candidat dossier status
- */
-export interface UpdateDossierRequest {
-  etatDossier?: number;
-  commentaireScolarite?: string;
+// Une ligne de la page Scolarité : un candidat accepté pour un sujet
+export interface ScolariteDossier {
+  candidatId: number;
+  cne: string;
+  nom: string;
+  prenom: string;
+  email: string;
+  telCandidat?: string;
+  sujetId: number;
+  sujetTitre: string;
+  formationDoctorale?: string;
+  directeurNom?: string;
+  directeurPrenom?: string;
+  inscriptionId?: number;
+  dateDiposeDossier?: string;
+  valider?: boolean;
+  remarque?: string;
+  statut: 'A_RECEVOIR' | 'RECU' | 'VALIDEE';
 }
 
-/**
- * Get all candidats for scolarite validation
- * GET /api/scolarite/
- */
-export const getScolariteCandidats = async (
-  limit?: number,
-  offset?: number
-): Promise<Result<CandidatResponse>> => {
-  let url = '/api/scolarite/';
-  const params = new URLSearchParams();
-  
-  if (limit !== undefined) {
-    params.append('limit', limit.toString());
-  }
-  if (offset !== undefined) {
-    params.append('offset', offset.toString());
-  }
-  
-  if (params.toString()) {
-    url += `?${params.toString()}`;
-  }
-  
-  const response = await api.get(url, {});
-  return response.data as Result<CandidatResponse>;
+// GET /api/scolarite/dossiers/
+export const getDossiers = async (): Promise<Result<ScolariteDossier>> => {
+  const response = await api.get('/api/scolarite/dossiers/', {});
+  return response.data as Result<ScolariteDossier>;
 };
 
-/**
- * Update candidat dossier status (validate or invalidate)
- * PATCH /api/scolarite/{id}/
- * @param id - Candidat ID
- * @param data - Object containing etatDossier (1 = valid, 0 = invalid)
- */
-export const updateCandidatDossier = async (
-  id: number,
-  data: UpdateDossierRequest
-): Promise<CandidatResponse> => {
-  const response = await api.patch(`/api/scolarite/${id}/`, data, {});
-  return response.data as CandidatResponse;
+// 1. Recevoir le dossier
+export const recevoirDossier = async (candidatId: number, sujetId: number): Promise<ScolariteDossier> => {
+  const response = await api.post('/api/scolarite/dossiers/recevoir/', { candidatId, sujetId }, {});
+  return response.data as ScolariteDossier;
 };
 
-/**
- * Validate a candidat's dossier
- * @param id - Candidat ID
- * @param commentaire - Optional comment from scolarite
- */
-export const validerDossier = async (id: number, commentaire?: string): Promise<CandidatResponse> => {
-  return updateCandidatDossier(id, { etatDossier: 1, commentaireScolarite: commentaire });
+// 2. Valider l'inscription (ou annuler la validation)
+export const validerInscription = async (inscriptionId: number, valider: boolean): Promise<ScolariteDossier> => {
+  const response = await api.patch(`/api/scolarite/inscriptions/${inscriptionId}/valider/`, { valider }, {});
+  return response.data as ScolariteDossier;
 };
 
-/**
- * Invalidate a candidat's dossier
- * @param id - Candidat ID
- * @param commentaire - Optional comment from scolarite
- */
-export const invaliderDossier = async (id: number, commentaire?: string): Promise<CandidatResponse> => {
-  return updateCandidatDossier(id, { etatDossier: 0, commentaireScolarite: commentaire });
+// 3. Commenter le dossier
+export const commenterDossier = async (inscriptionId: number, remarque: string): Promise<ScolariteDossier> => {
+  const response = await api.patch(`/api/scolarite/inscriptions/${inscriptionId}/commentaire/`, { remarque }, {});
+  return response.data as ScolariteDossier;
 };
 
-/**
- * Update only the comment on a candidat's dossier
- * @param id - Candidat ID
- * @param commentaire - Comment from scolarite
- */
-export const updateCommentaire = async (id: number, commentaire: string): Promise<CandidatResponse> => {
-  return updateCandidatDossier(id, { commentaireScolarite: commentaire });
-};
-
-// Export all functions as a service object for convenience
-const scolariteService = {
-  getScolariteCandidats,
-  updateCandidatDossier,
-  validerDossier,
-  invaliderDossier,
-  updateCommentaire,
-};
-
-export default scolariteService;
+export default { getDossiers, recevoirDossier, validerInscription, commenterDossier };

@@ -1,44 +1,21 @@
-import Suivi from '@/components/Suivi';
-import { clearSession } from '@/utils/session';
+import Suivi from "@/components/Suivi";
 import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import {
-  User, GraduationCap, FileText, Bell, BookOpen, LogOut,
-  ChevronRight, Mail, CheckCircle2
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
-  AlertDialogTitle, AlertDialogTrigger
-} from '@/components/ui/alert-dialog';
-import { cn } from '@/lib/utils';
-import Header from '@/components/layout/Header';
-import { getCandidatFile, getCandidatInfo, getCandidatNotifications, getCandidatParcours } from '@/api/candidatService';
+import { motion, useReducedMotion } from 'framer-motion';
+import { User, GraduationCap, FileText, Bell, BookOpen, Loader2 } from 'lucide-react';
+import Workspace from '@/components/layout/Workspace';
+import { getCandidatInfo, getCandidatFile, getCandidatNotifications, getCandidatParcours, CandidatResponse } from '@/api/candidatService';
+import './candidat-theme.css';
 
 const CandidatLayout: React.FC = () => {
-  const [candidatInfo, setCandidatInfo] = useState<Awaited<ReturnType<typeof getCandidatInfo>> | null>(null);
-  const location = useLocation();
-  const [photo,setPhoto]=useState<string>()
-  const photoDisponible=candidatInfo?.pathPhoto
-  useEffect(()=>{
-    let url:string|undefined
-    let actif=true
-    setPhoto(undefined)
-    if(photoDisponible) getCandidatFile('photo').then(image=>{
-      if(!actif)return
-      url=URL.createObjectURL(image)
-      setPhoto(url)
-    }).catch(()=>{if(actif)setPhoto(undefined)})
-    return ()=>{actif=false;if(url)URL.revokeObjectURL(url)}
-  },[photoDisponible,location.pathname])
+  const [candidatInfo, setCandidatInfo] = useState<CandidatResponse | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
   const [notificationCount, setNotificationCount] = useState(0);
   const [progressPercentage, setProgressPercentage] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const reduceMotion = useReducedMotion();
+  const location = useLocation(); // <-- ÉCOUTE LES CHANGEMENTS DE PAGE
 
   useEffect(() => {
     const fetchCandidatData = async () => {
@@ -65,139 +42,125 @@ const CandidatLayout: React.FC = () => {
         // 4. Calculer la progression
         try {
           const parcours = await getCandidatParcours();
-          const diplomesCount = parcours.results?.length || 0;
+          const complets = new Set(parcours.results?.filter(d =>
+            ['DIPLOME', 'RELEVE'].every(type => d.annexes?.some(a => a.typeAnnexe === type))
+          ).map(d => d.type.toUpperCase()));
+          const fraction = (types: string[]) => types.filter(type => complets.has(type)).length / types.length;
           const personalInfoCompleted = candidatData.cne && candidatData.cin ? 25 : 0;
-          const parcoursCompleted = (diplomesCount ? 25 : 0) + (candidatData.pathCv ? 25 : 0) + (candidatData.pathPhoto ? 25 : 0);
-          setProgressPercentage(Math.min(personalInfoCompleted + parcoursCompleted, 100));
+          const parcoursCompleted = Math.round(50 * Math.max(fraction(["BAC", "INGENIEUR"]), fraction(["BAC", "BAC+2", "LICENCE", "MASTER"])));
+          setProgressPercentage(Math.min(personalInfoCompleted + parcoursCompleted + (candidatData.pathCv ? 15 : 0) + (candidatData.pathPhoto ? 10 : 0), 100));
         } catch { setProgressPercentage(25); }
 
-      } catch (error) {
-        // Fallback sur le localStorage si l'API échoue
-        const storedUser = localStorage.getItem('user');
-        if (storedUser) {
-          setCandidatInfo(JSON.parse(storedUser));
-        }
+      } catch {
+        setCandidatInfo(null);
+        setNotificationCount(0);
+        setProgressPercentage(0);
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchCandidatData();
-  }, [location.pathname]); // <-- SE DÉCLENCHE À CHAQUE CHANGEMENT DE PAGE
+  }, [location.pathname, refreshKey]); // <-- SE DÉCLENCHE À CHAQUE CHANGEMENT DE PAGE
 
-  const handleLogout = () => {
-    clearSession();
-    window.location.href = '/login';
-  };
+  useEffect(() => {
+    if (document.querySelector('meta[name=viewport]')) return;
+    const meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width, initial-scale=1';
+    document.head.appendChild(meta);
+    return () => {
+      meta.remove();
+    };
+  }, []);
+
+  // La photo est protégée : on la télécharge avec le token, puis on crée une adresse locale
+  const pathPhoto = candidatInfo?.pathPhoto;
+  useEffect(() => {
+    if (!pathPhoto) {
+      setPhotoUrl(undefined);
+      return;
+    }
+    let active = true;
+    let url: string | undefined;
+    getCandidatFile('photo')
+      .then((file) => {
+        if (!active) return;
+        url = URL.createObjectURL(file);
+        setPhotoUrl(url);
+      })
+      .catch(() => { if (active) setPhotoUrl(undefined); });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [pathPhoto, refreshKey]);
+
+  // Appelé par les pages après un enregistrement, pour mettre à jour la photo, le nom et la progression
+  const refreshMenu = () => setRefreshKey((key) => key + 1);
 
   const navItems = [
-    { path: '/candidat-dashboard/info-personnelles', label: 'Informations Personnelles', icon: User, description: 'Gérer vos données' },
-    { path: '/candidat-dashboard/parcours', label: 'Parcours Académique', icon: GraduationCap, description: 'Votre historique' },
-    { path: '/candidat-dashboard/postuler', label: 'Postuler', icon: FileText, description: 'Choisir des sujets' },
-    { path: '/candidat-dashboard/sujets-choisis', label: 'Sujets Choisis', icon: BookOpen, description: 'Vos candidatures' },
-    { path: '/candidat-dashboard/notifications', label: 'Notifications', icon: Bell, description: 'Convocations et résultats', badge: notificationCount }
+    { path: '/candidat-dashboard/info-personnelles', label: 'Informations personnelles', court: 'Infos', icon: User },
+    { path: '/candidat-dashboard/parcours', label: 'Parcours académique', court: 'Parcours', icon: GraduationCap },
+    { path: '/candidat-dashboard/postuler', label: 'Postuler', court: 'Postuler', icon: FileText },
+    { path: '/candidat-dashboard/sujets-choisis', label: 'Sujets choisis', court: 'Choix', icon: BookOpen },
+    { path: '/candidat-dashboard/notifications', label: 'Notifications', court: 'Alertes', icon: Bell, badge: notificationCount }
   ];
+
+  // "info-personnelles", "parcours"... : sert à animer seulement le changement de page
+  const suivi = React.useRef<HTMLDetailsElement>(null);
+  const section = location.pathname.split('/')[2];
 
   const getInitials = (nom: string, prenom: string) => `${prenom?.charAt(0) || ''}${nom?.charAt(0) || ''}`.toUpperCase();
 
-  if (isLoading) return <div className="p-10 text-center">Chargement...</div>;
+  // Au premier chargement seulement : ensuite le menu reste affiché quand on change de page
+  if (isLoading && !candidatInfo) return (
+    <>
+      <Workspace role="candidat">
+      <div className="cd-app">
+        <div className="cd-loading" role="status"><Loader2 className="cd-spin" /> Chargement de votre espace...</div>
+      </div>
+      </Workspace>
+    </>
+  );
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      <div className="container mx-auto px-4 lg:px-8 py-6 mt-16">
-        <div className="flex flex-col lg:flex-row gap-6">
-          
-          <aside className="w-full lg:w-[30%] lg:max-w-xs">
-            <div className="lg:sticky lg:top-32 space-y-4">
-              
-              {/* CARTE PROFIL */}
-              <Card className="overflow-hidden">
-                <div className="bg-gradient-to-r from-primary to-primary/80 p-6 text-center">
-                  <Avatar className="w-20 h-20 mx-auto border-4 border-white shadow-lg">
-                   <AvatarImage src={photo} />
-                    <AvatarFallback className="text-lg font-semibold bg-white text-primary">
-                      {candidatInfo ? getInitials(candidatInfo.nom, candidatInfo.prenom) : 'C'}
-                    </AvatarFallback>
-                  </Avatar>
-                </div>
-                <CardContent className="p-4 text-center">
-                  <h3 className="font-semibold text-gray-900">
-                    {candidatInfo?.prenom} {candidatInfo?.nom}
-                  </h3>
-                  <div className="flex items-center justify-center gap-1 text-sm text-gray-500 mt-1">
-                    <Mail className="w-3 h-3" />
-                    <span className="truncate">{candidatInfo?.email}</span>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* NAVIGATION */}
-              <Card>
-                <CardContent className="p-2">
-                  <nav className="space-y-1">
-                    {navItems.map((item) => {
-                      const isActive = location.pathname === item.path || 
-                        (item.path.includes('parcours') && location.pathname.includes('parcours'));
-                      return (
-                        <NavLink key={item.path} to={item.path}
-                          className={cn(
-                            "flex items-center gap-3 px-3 py-3 rounded-lg transition-all duration-200 group",
-                            isActive ? "bg-primary text-white shadow-sm" : "text-gray-700 hover:bg-gray-100"
-                          )}
-                        >
-                          <item.icon className={cn("w-5 h-5", isActive ? "text-white" : "text-gray-400")} />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between">
-                              <span className="font-medium text-sm">{item.label}</span>
-                              {item.badge && item.badge > 0 && (
-                                <Badge variant={isActive ? "secondary" : "destructive"} className="ml-2 text-xs">
-                                  {item.badge}
-                                </Badge>
-                              )}
-                            </div>
-                            <p className={cn("text-xs truncate mt-0.5", isActive ? "text-white/80" : "text-gray-400")}>
-                              {item.description}
-                            </p>
-                          </div>
-                          <ChevronRight className={cn("w-4 h-4", isActive ? "text-white" : "text-gray-300")} />
-                        </NavLink>
-                      );
-                    })}
-                  </nav>
-                </CardContent>
-              </Card>
-
-              {/* PROGRESSION */}
-              <Card>
-                <CardContent className="p-4">
-                  <h4 className="font-medium text-gray-900 mb-3 flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-green-500" /> Progression du dossier
-                  </h4>
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-600">Complétude</span>
-                      <span className="font-medium text-primary">{progressPercentage}%</span>
-                    </div>
-                    <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                      <motion.div initial={{ width: 0 }} animate={{ width: `${progressPercentage}%` }}
-                        transition={{ duration: 0.8 }} className="h-full bg-gradient-to-r from-primary to-green-500 rounded-full" />
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+    <>
+      <Workspace role="candidat">
+      <div className="cd-app">
+        <div className="student">
+          <aside className="student-pass"><header className="passport">
+            <div className="portrait">{photoUrl?<img src={photoUrl} alt="Votre photo de profil"/>:getInitials(candidatInfo?.nom,candidatInfo?.prenom)}</div>
+            <div className="student-name">
+             <strong dir="auto">{candidatInfo?.prenom} {candidatInfo?.nom}</strong>
+             <span>{candidatInfo?.email}</span>
             </div>
-          </aside>
+            <div className="completion">
+             <label htmlFor="dossier">Dossier rempli <b>{progressPercentage} %</b></label>
+             <progress id="dossier" value={progressPercentage} max="100"/>
+            </div>
+            <a href="#suivi" onClick={() => { if (suivi.current) suivi.current.open = true; }}>Suivi du dossier ↓</a>
+          </header>
+          <nav className="student-nav" aria-label="Menu candidat">
+           {navItems.map(item=><NavLink key={item.path} to={item.path}>
+            <item.icon size={19}/><span>{item.label}</span><small>{item.court}</small>{!!item.badge&&<b>{item.badge}</b>}
+           </NavLink>)}
+          </nav></aside>
 
-          <main className="flex-1 lg:w-[70%]">
-            <motion.div key={location.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-              <Suivi />
-              <Outlet />
+          <main className="student-content">
+            <motion.div key={section}
+              initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+              style={{ transformOrigin: 'left center' }}>
+              <Outlet context={refreshMenu} />
+              <details ref={suivi} className="cd-card mt-4" id="suivi"><summary className="cursor-pointer font-semibold">Suivi du dossier</summary><Suivi /></details>
             </motion.div>
           </main>
         </div>
       </div>
-    </div>
+      </Workspace>
+    </>
   );
 };
 

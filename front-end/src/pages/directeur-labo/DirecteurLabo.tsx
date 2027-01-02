@@ -1,10 +1,8 @@
 import Bilan from '@/components/Bilan';
-import { clearSession } from '@/utils/session';
 import DocumentsCandidat from '@/components/DocumentsCandidat';
 import ImportSujets from './ImportSujets';
 import InscritsTab from './InscritsTab';
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import { 
   Users, 
   BookOpen, 
@@ -45,7 +43,7 @@ import SubjectsTab from './SubjectsTab';
 import CommissionsTab from './CommissionsTab';
 import PvGlobalTab from './PvGlobalTab';
 import CreateCommissionWizard from './CreateCommissionWizard';
-import Header from '../../components/layout/Header';
+import Workspace from '@/components/layout/Workspace';
 
 // Import models
 import { Candidat, JoinedCandidate } from '@/models/Candidat';
@@ -82,8 +80,6 @@ const DirecteurLaboInterface: React.FC = () => {
   const [selectedCandidate, setSelectedCandidate] = useState<JoinedCandidate | null>(null);
   const [candidateDiplomes, setCandidateDiplomes] = useState<Diplome[]>([]);
   
-  // Logout confirmation state
-  const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
 
   // Form states
   const [sujetFormData, setSujetFormData] = useState({
@@ -314,16 +310,6 @@ const DirecteurLaboInterface: React.FC = () => {
     await DirecteurLaboService.validateCommission(commissionId, { valider: true });
   };
 
-  const handleLogout = () => {
-    // Clear authentication tokens from localStorage
-    clearSession();
-    
-    // Redirect to login page
-    window.location.href = '/login';
-    
-    // Close the confirmation dialog
-    setShowLogoutConfirmation(false);
-  };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleViewCandidateDetails = async (candidateData: any) => {
@@ -408,80 +394,8 @@ const DirecteurLaboInterface: React.FC = () => {
 
   return (
     
-    <div className="min-h-screen bg-background">
-      <Header activeRole="directeur_labo" />
-        {/* Header Section */}
-        <section className="py-8 lg:py-16 bg-gradient-to-r from-primary/5 to-secondary/5 mt-20">
-          <div className="container mx-auto px-4 lg:px-8">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="max-w-4xl mx-auto text-center"
-            >
-              <h1 className="text-3xl md:text-4xl font-serif font-bold text-foreground mb-4">
-                Espace Directeur de Laboratoire
-              </h1>
-              <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-                Gestion et supervision des candidats, sujets et commissions
-              </p>
-            </motion.div>
-          </div>
-        </section>
-      <div className="container mx-auto px-4 lg:px-8 py-8">
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <GraduationCap className="w-6 h-6" />
-              Actions Directeur de Laboratoire
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6 mb-6">
-              <Button
-                variant={activeTab === 'candidats' ? 'default' : 'outline'}
-                onClick={() => setActiveTab('candidats')}
-                className="flex items-center gap-2"
-              >
-                <Users className="w-4 h-4" />
-                Candidats
-              </Button>
-              <Button
-                variant={activeTab === 'sujets' ? 'default' : 'outline'}
-                onClick={() => setActiveTab('sujets')}
-                className="flex items-center gap-2"
-              >
-                <BookOpen className="w-4 h-4" />
-                Sujets
-              </Button>
-              <Button
-                variant={activeTab === 'commissions' ? 'default' : 'outline'}
-                onClick={() => setActiveTab('commissions')}
-                className="flex items-center gap-2"
-              >
-                <Calendar className="w-4 h-4" />
-                Commissions
-              </Button>
-              <Button
-                variant={activeTab === 'resultats' ? 'default' : 'outline'}
-                onClick={() => setActiveTab('resultats')}
-                className="flex items-center gap-2"
-              >
-                <FileText className="w-4 h-4" />
-                Résultats
-              </Button>
-              <Button variant={activeTab === 'inscrits' ? 'default' : 'outline'} onClick={() => setActiveTab('inscrits')}>
-                Inscrits
-              </Button>
-              <Button
-                variant={activeTab === 'pv' ? 'default' : 'outline'}
-                onClick={() => setActiveTab('pv')}
-                className="flex items-center gap-2"
-              >
-                <Download className="w-4 h-4" />
-                PV Global
-              </Button>
-            </div>
-
+    <Workspace role="labo" name={[loggedDirector?.prenom,loggedDirector?.nom].filter(Boolean).join(" ")||undefined} active={activeTab} onSelect={key=>setActiveTab(key as typeof activeTab)}>
+      <main className="lab-panel">
             <div className="flex flex-col sm:flex-row gap-4 mb-6">
               {activeTab !== 'resultats' && activeTab !== 'pv' && <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -555,9 +469,7 @@ const DirecteurLaboInterface: React.FC = () => {
                 Aucun sujet trouvé
               </div>
             )}
-          </CardContent>
-        </Card>
-      </div>
+      </main>
 
       {/* Dialog pour ajouter un sujet */}
       <Dialog open={isSujetDialogOpen} onOpenChange={setIsSujetDialogOpen}>
@@ -917,7 +829,7 @@ const DirecteurLaboInterface: React.FC = () => {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </Workspace>
   );
 };
 

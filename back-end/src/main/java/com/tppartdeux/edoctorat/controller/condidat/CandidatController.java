@@ -117,33 +117,11 @@ public class CandidatController {
     }
 
     @PutMapping("/info/")
-    public ResponseEntity<CandidatResponse> updateCandidatInfo(
-            @RequestHeader("Authorization") String authHeader,
-            @RequestBody Map<String, Object> candidatData) {
-        try {
-            String token = authHeader.replace("Bearer ", "");
-            String username = jwtTokenService.getUsernameFromToken(token);
-            User user = userService.findByUsername(username).orElse(null);
-            if (user == null) return ResponseEntity.status(401).build();
-
-            Candidat candidat = candidatService.findByUser(user).orElse(null);
-            if (candidat == null) return ResponseEntity.notFound().build();
-
-            updateCandidatFromMap(candidat, candidatData);
-            Candidat updated = candidatService.update(candidat.getId(), candidat);
-            return ResponseEntity.ok(dtoMapper.toCandidatResponse(updated));
-        } catch (Exception e) {
-            return ResponseEntity.status(400).build();
-        }
-    }
-
-    private void updateCandidatFromMap(Candidat candidat, Map<String, Object> data) {
-        if (data.containsKey("cne")) candidat.setCne((String) data.get("cne"));
-        if (data.containsKey("cin")) candidat.setCin((String) data.get("cin"));
-        if (data.containsKey("adresse")) candidat.setAdresse((String) data.get("adresse"));
-        if (data.containsKey("ville")) candidat.setVille((String) data.get("ville"));
-        if (data.containsKey("telCandidat")) candidat.setTelCandidat((String) data.get("telCandidat"));
-        if (data.containsKey("sexe")) candidat.setSexe((String) data.get("sexe"));
+    public ResponseEntity<CandidatResponse> updateCandidatInfo(java.security.Principal principal,
+            @RequestBody com.tppartdeux.edoctorat.dto.candidat.CandidatInfoRequest infos) {
+        var candidat = userService.findByUsername(principal.getName()).flatMap(candidatService::findByUser);
+        if (candidat.isEmpty()) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(dtoMapper.toCandidatResponse(candidatService.updateInfos(candidat.get().getId(), infos)));
     }
 
     @PostMapping(value = "/info/{type}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -285,10 +263,13 @@ public class CandidatController {
     // --- CONFIGURATION ---
 
     @GetMapping("/get-base-config/")
-    public ResponseEntity<ConfigResponse> getBaseConfig() {
+    public ResponseEntity<ConfigResponse> getBaseConfig(java.security.Principal principal) {
+        var candidat = userService.findByUsername(principal.getName()).flatMap(candidatService::findByUser);
         var periode = periodes.candidatures();
         ConfigResponse config = ConfigResponse.builder()
                 .maxSujetPostuler(3)
+                .candidatureOuverte(periodes.peutPostuler())
+                .parcoursComplet(candidat.map(diplomeService::parcoursComplet).orElse(false))
                 .dateDebutPostulerSujetCandidat(periode.map(p -> p.getDateDebut()).orElse(null))
                 .dateFinPostulerSujetCandidat(periode.map(p -> p.getDateFin()).orElse(null))
                 .dateDebutModifierSujetProf(LocalDate.now().minusMonths(2))
@@ -334,7 +315,12 @@ public class CandidatController {
             if (candidat == null) return ResponseEntity.ok(ResultDTO.of(Collections.emptyList()));
 
             List<Postuler> postules = postulerService.findByCandidat(candidat);
-            List<PostulerResponse> responses = postules.stream().map(dtoMapper::toPostulerResponse).collect(Collectors.toList());
+            var examens = examinerService.findByCandidat(candidat);
+            var responses = postules.stream().map(p -> {
+                var dto = dtoMapper.toPostulerResponse(p);
+                dto.setResultat(PostulerService.resultatPublie(p.getSujet().getId(), examens));
+                return dto;
+            }).toList();
             return ResponseEntity.ok(ResultDTO.of(responses));
         } catch (Exception e) {
             return ResponseEntity.status(401).build();
@@ -489,7 +475,9 @@ public class CandidatController {
         suivi.put("etat", moi.getEtatDossier());
         suivi.put("inscription", dossier.isEmpty() ? "Aucun choix final" :
                 Boolean.TRUE.equals(dossier.getFirst().getValider()) ? "Validée" :
-                dossier.getFirst().getDateDiposeDossier() == null ? "En attente de dépôt" : moi.getEtatDossier()==null ? "Dépôt déclaré" : "Dossier à compléter");
+                dossier.getFirst().getDateDiposeDossier() == null ? "En attente de dépôt" :
+                notificationService.existe(dossier.getFirst(), "DOSSIER_INCOMPLET") ? "Dossier à compléter" :
+                notificationService.existe(dossier.getFirst(), "DOSSIER_RECU") ? "Dossier reçu" : "Dépôt déclaré");
         suivi.put("resultats", notes.stream().filter(e -> Boolean.TRUE.equals(e.getPublier()))
                 .map(e -> Map.of("reference",e.getId(),"sujet", e.getSujet().getTitre(), "decision", java.util.Objects.toString(e.getDecision(), "-"))).toList());
         suivi.put("convocations", notificationService.findByCandidat(moi).stream()
@@ -577,11 +565,8 @@ public class CandidatController {
             }
 
             // 1. Marquer ce sujet comme sélectionné
-            var decisionsPubliees = examinerService.findByCandidat(candidat).stream()
-                    .filter(e -> e.getSujet().getId().equals(chosen.getSujet().getId())
-                            && Boolean.TRUE.equals(e.getPublier()) && Boolean.TRUE.equals(e.getValider())).toList();
-            boolean admis = !decisionsPubliees.isEmpty() && decisionsPubliees.stream().allMatch(e ->
-                    "LP".equalsIgnoreCase(e.getDecision()) || "accepte".equalsIgnoreCase(e.getDecision()));
+            boolean admis = "ACCEPTE".equals(PostulerService.resultatPublie(
+                    chosen.getSujet().getId(), examinerService.findByCandidat(candidat)));
             if (!periodes.active("CHOIX")) return ResponseEntity.status(403).build();
             if (!admis || !Boolean.TRUE.equals(chosen.getConfirmed())) return ResponseEntity.status(403).build();
             var inscriptions = inscriptionService.findByCandidat(candidat);

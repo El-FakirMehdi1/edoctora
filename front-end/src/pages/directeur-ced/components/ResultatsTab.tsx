@@ -66,12 +66,12 @@ export const ResultatsTab: React.FC<ResultatsTabProps> = ({ resultats }) => {
       <TableBody>
         {resultats.map((resultat) => (
           <TableRow key={resultat.id}>
-            <TableCell className="font-medium">{resultat.sujet?.titre || '-'}</TableCell>
-            <TableCell>{resultat.candidat ? `${resultat.candidat.nom} ${resultat.candidat.prenom}` : '-'}</TableCell>
-            <TableCell>{resultat.noteDossier ?? '-'}</TableCell>
-            <TableCell>{resultat.noteEntretien ?? '-'}</TableCell>
-            <TableCell>{getDecisionBadge(resultat.decision)}</TableCell>
-            <TableCell>{getPublicationBadge(resultat.publier)}</TableCell>
+            <TableCell data-field="Sujet" className="font-medium">{resultat.sujet?.titre || '-'}</TableCell>
+            <TableCell data-field="Candidat">{resultat.candidat ? `${resultat.candidat.nom} ${resultat.candidat.prenom}` : '-'}</TableCell>
+            <TableCell data-field="Note dossier">{resultat.noteDossier ?? '-'}</TableCell>
+            <TableCell data-field="Note entretien">{resultat.noteEntretien ?? '-'}</TableCell>
+            <TableCell data-field="Décision">{getDecisionBadge(resultat.decision)}</TableCell>
+            <TableCell data-field="Publié">{getPublicationBadge(resultat.publier)}</TableCell>
           </TableRow>
         ))}
       </TableBody>

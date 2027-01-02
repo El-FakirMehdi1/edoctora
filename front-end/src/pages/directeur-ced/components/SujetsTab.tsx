@@ -46,15 +46,15 @@ export const SujetsTab: React.FC<SujetsTabProps> = ({ sujets }) => {
       <TableBody>
         {sujets.map((sujet) => (
           <TableRow key={sujet.id}>
-            <TableCell className="font-medium">{sujet.titre}</TableCell>
-            <TableCell className="max-w-xs truncate">{sujet.description}</TableCell>
-            <TableCell>{sujet.professeur ? `${sujet.professeur.nom} ${sujet.professeur.prenom}` : '-'}</TableCell>
-            <TableCell>
+            <TableCell data-field="Titre" className="font-medium">{sujet.titre}</TableCell>
+            <TableCell data-field="Description" className="max-w-xs truncate">{sujet.description}</TableCell>
+            <TableCell data-field="Professeur">{sujet.professeur ? `${sujet.professeur.nom} ${sujet.professeur.prenom}` : '-'}</TableCell>
+            <TableCell data-field="Co-directeur">
               {sujet.coDirecteur
                 ? `${sujet.coDirecteur.nom} ${sujet.coDirecteur.prenom}`
                 : '-'}
             </TableCell>
-            <TableCell>{getPublicationBadge(sujet.publier)}</TableCell>
+            <TableCell data-field="Statut">{getPublicationBadge(sujet.publier)}</TableCell>
           </TableRow>
         ))}
       </TableBody>
